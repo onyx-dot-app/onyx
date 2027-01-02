@@ -148,10 +148,13 @@ function prepareClipboardElements(
   }
 }
 
-/** Render the same Markdown blocks as the answer, without interactive controls. */
+/** Render the same Markdown blocks as the answer, without interactive
+ * controls. A block of `blockResolvers` resolves its citations with its own
+ * resolver, such as a named agent's answer, whose numbers are its own run's. */
 export function answerToClipboard(
   blocks: string[],
-  resolveCitation: CitationResolver
+  resolveCitation: CitationResolver,
+  blockResolvers: readonly (CitationResolver | undefined)[] = []
 ) {
   return {
     text: blocks.map(convertMarkdownTablesToTsv).join("\n\n"),
@@ -161,7 +164,11 @@ export function answerToClipboard(
         const processor = answerParser()
           .use(
             () => (root: Root) =>
-              prepareClipboardElements(root, resolveCitation, idPrefix)
+              prepareClipboardElements(
+                root,
+                blockResolvers[index] ?? resolveCitation,
+                idPrefix
+              )
           )
           .use(rehypeSanitize, { clobberPrefix: idPrefix })
           .use(rehypeKatex, { output: "mathml", trust: false })

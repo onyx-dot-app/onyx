@@ -4,6 +4,7 @@ from onyx.server.features.sandbox.harness_base import (
     AGENT_FILES_DIR,
     ARTIFACT_FILES_DIR,
     CHAT_FILES_DIR,
+    DELEGATED_AGENTS_FILES_DIR,
     ONYX_VM_FILES_ROOT,
     PROJECT_FILES_DIR,
     SEARCH_FILES_DIR,
@@ -24,7 +25,9 @@ from onyx.tools.tool_implementations.sandbox.models import (
 CHAT_FILES_LAYOUT = (
     f"{CHAT_FILES_DIR}/ has copies of the chat's files: the user's uploads, "
     f"the project's files in {PROJECT_FILES_DIR}/ and the agent's files in "
-    f"{AGENT_FILES_DIR}/. Each name starts with a short file ID. Onyx can "
+    f"{AGENT_FILES_DIR}/. The files of the agents that Onyx called in this "
+    f"turn are in {DELEGATED_AGENTS_FILES_DIR}/<agent ID>/. Each name starts "
+    "with a short file ID. Onyx can "
     f"put back the original files at any turn, so changes in {CHAT_FILES_DIR}/ "
     f"can be lost. Files from search results are in {SEARCH_FILES_DIR}/. "
     f"Files that tools returned are in {TOOL_FILES_DIR}/; a file from the "
@@ -44,6 +47,19 @@ ENVIRONMENT_SECTION = f"""
 - Fonts: none for Chinese, Japanese or Korean. That text shows as boxes in rendered images, such as charts.
 - Chat files: {CHAT_FILES_LAYOUT}
 - Long tool results: the result shows part of the text and the path of a file in the VM that holds the text.
+""".strip()
+
+# The system prompt's last section when the turn offers no sandbox tools, so
+# that the model names the real cause when the user asks for a file.
+# FILES_NEED_ADMIN_SECTION: the workspace cannot use sandboxes now.
+# FILES_NEED_REGULAR_CHAT_SECTION: it can, but this turn gets none.
+FILES_NEED_ADMIN_SECTION = """
+# Files
+You cannot create files such as PDF, Word, Excel or PowerPoint documents, because chat sandboxes are not available in this Onyx workspace. When the user asks for a file that none of your tools can create, say this first and tell them to ask an Onyx admin to enable chat sandboxes or check that they run. Then offer the content as text in the chat.
+""".strip()
+FILES_NEED_REGULAR_CHAT_SECTION = """
+# Files
+You cannot create files such as PDF, Word, Excel or PowerPoint documents here, because this chat has no sandbox. When the user asks for a file that none of your tools can create, say this first and tell them to ask in their own regular chat in the Onyx web app, not incognito, with one model selected that supports tools. Then offer the content as text in the chat.
 """.strip()
 
 # The tools section's lines for the sandbox tools that the turn offers.
@@ -189,6 +205,7 @@ Usage:
 - A snippet has no line number. To find it in the file, find a phrase from the snippet in that file. `result_format` "metadata_only" leaves out the snippets.
 - When more results exist, the result has a `next_cursor`. Send it with the same other arguments to get the next page.
 - When the result has `content_search` "unavailable", this deployment matches names and titles only.
+- A result with `shared_by` is an artifact that this person shared with the user: say whose it is. Only its newest version can be searched and read, by its `file_id`. The library tools cannot change it or copy it into the VM. While its `content_indexed` is false, it matches by name and title only and has no snippets. Its url opens it for the user.
 """
 
 LIBRARY_PREPARE_MATERIALIZE_DESCRIPTION = f"""Copies published files from the user's chats into this chat's working directory. The call ends when the copies are done, and gives each item's path and status.
@@ -250,7 +267,7 @@ Actions:
 - publish (the default): gives `file_path`, or up to {PUBLISH_FILES_MAX_FILES} `file_paths`, from the VM to the user; all are published, or none. Each file is at most {PUBLISH_FILES_MAX_BYTES >> 20} MiB, in the working directory or under {ONYX_VM_FILES_ROOT}. Publishing the same path again adds a new version. Publish only finished deliverables, and do not paste their contents into your reply.
 - publish with `url` and `file_path`: adds a version to that published file, also one of another chat; it keeps its name and type, so `file_path` needs its extension. Use the url from your last result: if the file has a newer version than the url names, the call fails and changes nothing. `force` adds the version anyway; older versions stay. `label` is a short note on why the version exists.
 - publish with `url` and `path`: adds a copy of the published file that `path` names (a file ID or a url), of the same type, as the url's newest version, with the same version rule.
-- list: the user's published files from all their chats, newest first. `type` keeps one type (image, sheet, slides, report, other); `after` takes the `next_cursor` of the previous page. With `query`, list searches the content, names and titles of the files and gives the best matches first, with snippets of the matching text. A result with `content_indexed` false is not searchable by content yet, usually for a minute after its publish: it matches by name and title, and its content matches and snippets can come from its previous version.
+- list: the user's published files from all their chats, newest first. `type` keeps one type (image, sheet, slides, report, other); `after` takes the `next_cursor` of the previous page. With `query`, list searches the content, names and titles of the files and gives the best matches first, with snippets of the matching text. A result with `content_indexed` false is not searchable by content yet, usually for a minute after its publish: it matches by name and title, and its content matches and snippets can come from its previous version. A result with `shared_by` is an artifact that this person shared with the user: say whose it is. Only its newest version can be searched and read, by its `file_id` as `path`. This tool cannot change it, and a read with `out_dir` refuses it. While its `content_indexed` is false, it matches by name and title only and has no snippets. Its url opens it for the user.
 - read: shows the text of published files as numbered lines, without starting the VM. Name them with `url` (a url from an earlier result; one that ends in /v<N> names that version), or with `path` or `paths`, each a url or a file ID, up to {ARTIFACT_TEXT_MAX_ITEMS} files. `offset` is the first line and `limit` the most lines ({READ_DEFAULT_LINES} by default); a long result gives `next_start_line`. `offset` takes one file: page one file at a time. Images and files over {ARTIFACT_TEXT_MAX_FILE_BYTES >> 20} MiB have no text here.
 - read with `query`: finds the lines that contain the text, in any case, with their line and page numbers; `limit` caps the matches and `offset` skips matches (`next_match_offset`).
 - read with `out_dir`: copies up to {ARTIFACTS_MATERIALIZE_MAX_ITEMS} published files into `out_dir`, in the working directory, outside {CHAT_FILES_DIR}/ or in {ARTIFACT_FILES_DIR}/, to work with them in the VM. To change a file, read it into a directory outside {CHAT_FILES_DIR}/, change it there, and publish it with its url.

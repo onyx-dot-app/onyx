@@ -14,7 +14,6 @@ from onyx.db.models import User
 from onyx.document_index.interfaces import DocumentIndex, DocumentSectionRequest
 from onyx.llm.decisions.client import DecisionClient
 from onyx.llm.interfaces import LLM
-from onyx.prompts.prompt_utils import clean_up_source
 from onyx.secondary_llm_flows.decision_rerank_expansion import decide_context_expansion
 from onyx.secondary_llm_flows.document_filter import classify_section_relevance
 from onyx.tools.tool_implementations.search.constants import (
@@ -123,21 +122,6 @@ def weighted_reciprocal_rank_fusion_with_scores(
         ),
     )
     return [(id_to_item[item_id], rrf_scores[item_id]) for item_id in sorted_ids]
-
-
-def section_to_dict(section: InferenceSection, section_num: int) -> dict:
-    doc_dict = {
-        "document_number": section_num + 1,
-        "title": section.center_chunk.semantic_identifier,
-        "content": section.combined_content,
-        "source": clean_up_source(section.center_chunk.source_type),
-        "metadata": section.center_chunk.metadata,
-    }
-    if section.center_chunk.updated_at:
-        doc_dict["updated_at"] = section.center_chunk.updated_at.strftime(
-            "%B %d, %Y %H:%M"
-        )
-    return doc_dict
 
 
 def _retrieve_adjacent_chunks(

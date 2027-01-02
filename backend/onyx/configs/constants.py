@@ -18,7 +18,6 @@ MASK_CREDENTIAL_SHORT = MASK_CREDENTIAL_CHAR * 12
 # Pattern produced by mask_string for strings >= 14 chars: "abcd...wxyz" (exactly 11 chars)
 MASK_CREDENTIAL_LONG_RE = re.compile(r"^.{4}\.{3}.{4}$")
 
-SOURCE_TYPE = "source_type"
 # stored in the `metadata` of a chunk. Used to signify that this chunk should
 # not be used for QA. For example, Google Drive file types which can't be parsed
 # are still useful as a search result but not for QA.
@@ -60,6 +59,7 @@ NO_AUTH_PLACEHOLDER_USER_EMAIL = "no-auth-placeholder@onyx.app"
 # Real anonymous user in DB for anonymous access feature
 ANONYMOUS_USER_UUID = "00000000-0000-0000-0000-000000000002"
 ANONYMOUS_USER_EMAIL = "anonymous@onyx.app"
+
 
 # For chunking/processing chunks
 RETURN_SEPARATOR = "\n\r\n"
@@ -118,6 +118,7 @@ KV_ALLOW_SAME_PROVIDER_SUBJECT_RELINK_KEY = (
     "allow_same_provider_subject_relink_override"
 )
 KV_ALLOW_RENAMED_ACCOUNT_CLAIM_KEY = "allow_renamed_account_claim_override"
+KV_EMAIL_DOMAINS_RESTRICTED_KEY = "email_domains_restricted_override"
 KV_LEGACY_SAML_IMPORTED_KEY = "legacy_saml_conf_imported"
 KV_REINDEX_KEY = "needs_reindexing"
 KV_UNSTRUCTURED_API_KEY = "unstructured_api_key"
@@ -139,6 +140,10 @@ KV_SUGGESTED_QUESTIONS_USER_KEY = "suggested_questions_user:{}"
 KV_PLAYGROUND_ONBOARDING_KEY = "playground_onboarding"
 # Formatted with the user id: the lifecycle emails sent to that person.
 KV_LIFECYCLE_EMAILS_KEY = "lifecycle_emails:{}"
+# Formatted with the user id: when that person unsubscribed from the optional
+# lifecycle emails. It is not in the sent record, because older code rewrites
+# that record without it.
+KV_LIFECYCLE_EMAILS_OPT_OUT_KEY = "lifecycle_emails_opt_out:{}"
 
 # NOTE: we use this timeout / 4 in various places to refresh a lock
 # might be worth separating this timeout into separate timeouts for each situation
@@ -288,6 +293,10 @@ CELERY_DOCUMENT_SYNC_TASK_EXPIRES = 60 * 60  # 1 hour (in seconds)
 # Generous: a big prune can queue thousands of cleanup tasks on a busy fleet.
 CELERY_DOCUMENT_CLEANUP_TASK_EXPIRES = 6 * 60 * 60  # 6 hours (in seconds)
 
+# Scheduled prune interval of personal index user pairs when the template sets
+# none. The prune is their safety net, not the happy path (that is the re-check).
+PERSONAL_INDEX_DEFAULT_PRUNE_FREQ_S = 30 * 24 * 60 * 60  # 30 days
+
 # The cleanup checks send a task for every stale row on each run and do not
 # track what is queued. A worker drops a copy older than the check interval
 # when it takes it: the next run has sent the row again.
@@ -377,6 +386,7 @@ class DocumentSource(str, Enum):
     YOUTRACK = "youtrack"
     AZURE_DATALAKE = "azure_datalake"
     SMB = "smb"
+    DEALCLOUD = "dealcloud"
 
     # Special case just for integration tests
     MOCK_CONNECTOR = "mock_connector"
@@ -422,6 +432,12 @@ class NotificationType(str, Enum):
     SKILL_REVIEW_DENIED = "skill_review_denied"
     # An ALERT_ONLY spending limit was reached, for admins and group managers.
     SPENDING_LIMIT_ALERT = "spending_limit_alert"
+    # A hosted page that nobody opens will be deleted in a week, for its owner.
+    HOSTED_PAGE_EXPIRING = "hosted_page_expiring"
+    # An admin handed a hosted page to the user, who owns it now.
+    HOSTED_PAGE_HANDED_OVER = "hosted_page_handed_over"
+    # An editor published other data requests for a hosted page, for its owner.
+    HOSTED_PAGE_REQUESTS_CHANGED = "hosted_page_requests_changed"
 
 
 class BlobType(str, Enum):
@@ -944,6 +960,10 @@ class OnyxCeleryTask:
     DOCUMENT_BATCH_BY_CC_PAIR_CLEANUP_TASK = "document_batch_by_cc_pair_cleanup_task"
     DOCUMENT_INDEX_METADATA_SYNC_TASK = "document_index_metadata_sync_task"
 
+    # Personal index: a re-check found REVOKED; check again, then clean up
+    PERSONAL_INDEX_REVOKE_DOCUMENTS = "personal_index_revoke_documents"
+    PERSONAL_INDEX_REVOKE_NODES = "personal_index_revoke_nodes"
+
     # Credential capability checks (granular runs of the registered checks)
     RUN_CAPABILITY_CHECKS = "run_capability_checks"
     RUN_DRAFT_CAPABILITY_CHECKS = "run_draft_capability_checks"
@@ -953,6 +973,9 @@ class OnyxCeleryTask:
     # Draft credentials of connector forms that were never submitted
     CLEANUP_STALE_DRAFT_CREDENTIALS = "cleanup_stale_draft_credentials"
     CLEANUP_OLD_CAPABILITY_CHECK_RUNS = "cleanup_old_capability_check_runs"
+
+    # Hosted pages that no person opened for the retention period
+    CHECK_FOR_UNUSED_HOSTED_PAGES = "check_for_unused_hosted_pages"
 
     # Files uploaded for a connector edit that no applied plan claimed
     CHECK_FOR_STAGED_CONNECTOR_FILE_CLEANUP = "check_for_staged_connector_file_cleanup"
@@ -1087,6 +1110,7 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.YOUTRACK: "Issues and project tracking",
     DocumentSource.AZURE_DATALAKE: "Files in Azure Data Lake Storage containers",
     DocumentSource.SMB: "Files on Windows file shares (SMB)",
+    DocumentSource.DEALCLOUD: "Deals, companies, contacts, and CRM records",
 }
 
 # Prefix of the file id of a query-history report in the file store.

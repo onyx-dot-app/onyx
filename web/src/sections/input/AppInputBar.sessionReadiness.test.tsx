@@ -35,6 +35,7 @@ Element.prototype.scrollIntoView = jest.fn();
 let mockSearchMode = false;
 let mockIncognito = false;
 let mockInterruptOnSend = false;
+let mockUserLoaded = true;
 let pending: PendingChatMessage[] = [];
 let mockMessageFiles: ProjectFile[] = [];
 let fetchSpy: jest.SpiedFunction<typeof fetch>;
@@ -50,10 +51,12 @@ jest.mock("@/lib/chat/sessionReadiness", () => ({
 
 jest.mock("@/providers/UserProvider", () => ({
   useUser: () => ({
-    user: {
-      id: "test-user",
-      preferences: { interrupt_on_send: mockInterruptOnSend },
-    },
+    user: mockUserLoaded
+      ? {
+          id: "test-user",
+          preferences: { interrupt_on_send: mockInterruptOnSend },
+        }
+      : null,
     isAdmin: false,
     permissions: [],
     adminCapabilities: [],
@@ -91,8 +94,21 @@ jest.mock("@/lib/navigation/hooks", () => ({
     agent: () => null,
   }),
 }));
+jest.mock("@/lib/agents/hooks", () => ({
+  useAgentChip: () => ({ key: null }),
+  useSessionAgent: () => ({ id: 0, name: "Onyx" }),
+  useAgentStates: () => ({ isLoading: false, error: undefined }),
+  useAgents: () => ({ agents: [] }),
+  setAgentChip: jest.fn(),
+}));
 jest.mock("@/lib/settings/hooks", () => ({
   useSettings: () => ({ appName: "Onyx" }),
+}));
+jest.mock("@/lib/projects/hooks", () => ({
+  ...jest.requireActual<typeof import("@/lib/projects/hooks")>(
+    "@/lib/projects/hooks"
+  ),
+  useActiveProject: () => null,
 }));
 jest.mock("@/lib/projects/providers", () => ({
   useProjectsContext: () => ({
@@ -223,6 +239,7 @@ beforeEach(() => {
   mockSearchMode = false;
   mockIncognito = false;
   mockInterruptOnSend = false;
+  mockUserLoaded = true;
   pending = [
     {
       id: "queued",
@@ -413,6 +430,34 @@ test("a send before the tool options load waits for them and then sends", async 
   await waitFor(() => expect(inputProps.onSubmit).toHaveBeenCalledTimes(1));
   expect(inputProps.onSubmit).toHaveBeenCalledWith(
     expect.objectContaining({ message: "Keep this draft" })
+  );
+});
+
+test("a send before the user loads is kept and then sends", async () => {
+  const user = setupUser();
+  mockUserLoaded = false;
+  const inputProps = { ...props("input"), initialContent: null };
+  const notLoaded = {
+    ...inputProps,
+    toolConfiguration: {
+      optionsLoaded: false,
+      approvalMode: "default",
+    } as AppInputBarProps["toolConfiguration"],
+  };
+  const { rerender } = render(<ChatInput {...notLoaded} />);
+  const textbox = screen.getByRole("textbox", { name: "Message input" });
+  await user.type(textbox, "Sent early");
+  await user.keyboard("{Enter}");
+
+  mockUserLoaded = true;
+  rerender(<ChatInput {...notLoaded} />);
+  expect(textbox).toHaveTextContent("Sent early");
+  expect(inputProps.onSubmit).not.toHaveBeenCalled();
+
+  rerender(<ChatInput {...inputProps} />);
+  await waitFor(() => expect(inputProps.onSubmit).toHaveBeenCalledTimes(1));
+  expect(inputProps.onSubmit).toHaveBeenCalledWith(
+    expect.objectContaining({ message: "Sent early" })
   );
 });
 
@@ -1093,6 +1138,41 @@ test("a successful queue request keeps text typed while it was pending", async (
   expect(mockClearDraft).toHaveBeenCalled();
 });
 
+test("a queued message keeps its one place when a list read returns it before its own request ends", async () => {
+  const user = setupUser();
+  const submission = deferred<Response>();
+  fetchSpy.mockImplementation(async (url, init) =>
+    init?.method === "POST" ? submission.promise : readResponse(url)
+  );
+  render(<ChatInput {...props("streaming")} />);
+  await user.click(screen.getByRole("textbox", { name: "Message input" }));
+  await user.keyboard("{Control>}{Enter}{/Control}");
+  const item: PendingChatMessage = {
+    id: "new",
+    message: "Keep this draft",
+    delivery: "queue",
+    target_response_id: 2,
+    llm_override: null,
+    mentions: [],
+  };
+  // Another tab queued a message after this one.
+  pending.push(item, { ...item, id: "later", message: "From another tab" });
+  await act(async () => {
+    await swrMutate(SWR_KEYS.pendingChatMessages("session"));
+  });
+  const queued = () =>
+    screen.getAllByTestId("queued-message-bar").map((row) => row.textContent);
+  const inOrder = ["Queued follow-up", "Keep this draft", "From another tab"];
+  expect(queued()).toEqual(inOrder);
+
+  // The read after the write stays open, so the list is the local one.
+  fetchSpy.mockImplementation(() => new Promise<Response>(() => {}));
+  await act(async () => {
+    submission.resolve(new Response(JSON.stringify(item)));
+  });
+  expect(queued()).toEqual(inOrder);
+});
+
 test.each([true, false])(
   "an idle chat polls for a server-started turn only while input can start one (%s)",
   async (startable) => {
@@ -1440,6 +1520,36 @@ test("an edited queued message keeps its picks, and a send carries them into the
     message: "/code-review queued",
     delivery: "send",
     mentions: [{ type: "skill", name: "code-review" }],
+  });
+});
+
+test("a message that names an agent waits for its own turn", async () => {
+  const user = setupUser();
+  render(
+    <ChatInput
+      {...props("streaming")}
+      initialContent={{
+        message: "@Budget check this",
+        mentions: [{ type: "agent", persona_id: 5, name: "Budget" }],
+      }}
+    />
+  );
+  const textbox = screen.getByRole("textbox", { name: "Message input" });
+  await waitFor(() =>
+    expect(textbox.querySelector('[data-mention-type="agent"]')).not.toBeNull()
+  );
+  await user.click(textbox);
+  // The send button's tooltip carries the hint while a message can wait.
+  await user.hover(document.getElementById("onyx-chat-input-send-button")!);
+  expect(
+    await screen.findAllByText("Send after this response finishes")
+  ).not.toHaveLength(0);
+  await user.keyboard("{Enter}");
+  await waitFor(() => expect(pending).toHaveLength(2));
+  expect(pending[1]).toMatchObject({
+    message: "@Budget check this",
+    delivery: "queue",
+    mentions: [{ type: "agent", persona_id: 5, name: "Budget" }],
   });
 });
 

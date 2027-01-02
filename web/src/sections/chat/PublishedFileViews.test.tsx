@@ -7,6 +7,7 @@ import {
   within,
 } from "@tests/setup/test-utils";
 import { fileResponse } from "@tests/setup/fileResponse";
+import { mockFetch, requestBody } from "@tests/setup/integrationTestUtils";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
   PublishedFilePreview,
@@ -311,4 +312,96 @@ test("a text tile whose preview fails loads nothing again when it mounts again",
   await waitFor(() => expect(tile.querySelector("svg")).not.toBeNull());
   expect(tile.querySelector("img")).toBeNull();
   expect(fetchFile).toHaveBeenCalledTimes(1);
+});
+
+describe("a file that the user can host as a page", () => {
+  const STATE = "/api/chat/artifacts/artifact-2/page";
+
+  const VALUE = "/api/chat/pages/artifact-2/data/tasks";
+  const RUN = "/api/chat/pages/artifact-2/requests/open_issues/run";
+  let fetchMock: ReturnType<typeof mockFetch>;
+
+  async function expectPreviewFrame(hosted: boolean) {
+    jest
+      .mocked(fetchChatFile)
+      .mockResolvedValue(fileResponse(HTML, "text/html", "report.html"));
+    fetchMock = mockFetch({
+      [STATE]: { hosted },
+      [VALUE]: null,
+      [`POST ${RUN}`]: {
+        name: "open_issues",
+        version: 4,
+        result: [],
+        fetched_at: "2026-12-29T18:00:00Z",
+      },
+    });
+    render(
+      <PublishedFilePreview
+        file={file("file-2", "report.html", "Q3 report")}
+        pageArtifactId="artifact-2"
+        pageVersion={4}
+      />
+    );
+    const preview = screen.getByRole("region", {
+      name: "Preview of Q3 report",
+    });
+    await within(preview).findByTitle("report.html");
+    await act(async () => {});
+    expect(fetchMock).toHaveBeenCalledWith(STATE);
+    return within(preview).getByTitle("report.html");
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test("runs in its preview once it is a hosted page", async () => {
+    const frame = await expectPreviewFrame(true);
+    expect(frame).toHaveAttribute("sandbox", "allow-scripts");
+    expect(frame.closest("[data-testid='widget-card']")).toHaveAttribute(
+      "data-page",
+      "true"
+    );
+  });
+
+  test("stays a static preview while it is not hosted", async () => {
+    const frame = await expectPreviewFrame(false);
+    expect(frame).toHaveAttribute("sandbox", "");
+  });
+
+  test("a page that runs in the preview reads its saved data", async () => {
+    const frame = await expectPreviewFrame(true);
+    if (!(frame instanceof HTMLIFrameElement))
+      throw new Error("The preview has no frame");
+    const secret = /"secret\\?":\\?"([0-9a-f]+)/.exec(
+      frame.getAttribute("srcdoc") ?? ""
+    )?.[1];
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { secret, type: "getData", id: 1, name: "tasks" },
+          origin: "null",
+          source: frame.contentWindow,
+        })
+      );
+    });
+    expect(fetchMock).toHaveBeenCalledWith(VALUE);
+  });
+
+  test("a page that runs in the preview runs its data requests for the file's version", async () => {
+    const frame = await expectPreviewFrame(true);
+    if (!(frame instanceof HTMLIFrameElement))
+      throw new Error("The preview has no frame");
+    const secret = /"secret\\?":\\?"([0-9a-f]+)/.exec(
+      frame.getAttribute("srcdoc") ?? ""
+    )?.[1];
+    await act(async () => {
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { secret, type: "runRequest", id: 1, name: "open_issues" },
+          origin: "null",
+          source: frame.contentWindow,
+        })
+      );
+    });
+    expect(requestBody(fetchMock, "POST", RUN)).toEqual({ version: 4 });
+  });
 });

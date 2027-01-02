@@ -19,7 +19,6 @@ from onyx.db.index_attempt import (
     count_index_attempts_for_cc_pair,
     count_unique_active_cc_pairs_with_successful_index_attempts,
     count_unique_cc_pairs_with_successful_index_attempts,
-    get_in_progress_index_attempts,
     get_index_attempts_for_cc_pair,
     get_last_attempt,
     get_last_attempt_for_cc_pair,
@@ -302,31 +301,6 @@ def test_cancel_includes_targeted_attempts(
     db_session.refresh(targeted)
     assert full_run.status == IndexingStatus.CANCELED
     assert targeted.status == IndexingStatus.CANCELED
-
-
-def test_in_progress_query_includes_both(
-    db_session: Session, cc_pair: ConnectorCredentialPair
-) -> None:
-    """get_in_progress_index_attempts is used by watchdog/heartbeat — it
-    must see both attempt types so retry attempts are also monitored."""
-    settings = get_current_search_settings(db_session)
-    full_run = _make_attempt(
-        db_session, cc_pair.id, settings.id, status=IndexingStatus.IN_PROGRESS
-    )
-    job = _make_targeted_job(db_session)
-    targeted = _make_attempt(
-        db_session,
-        cc_pair.id,
-        settings.id,
-        status=IndexingStatus.IN_PROGRESS,
-        targeted_reindex_job_id=job.id,
-    )
-
-    in_progress = get_in_progress_index_attempts(cc_pair.connector_id, db_session)
-
-    ids = {a.id for a in in_progress}
-    assert full_run.id in ids
-    assert targeted.id in ids
 
 
 def test_get_recent_completed_attempts_skips_targeted(

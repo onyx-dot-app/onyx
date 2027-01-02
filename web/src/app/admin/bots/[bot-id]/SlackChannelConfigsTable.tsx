@@ -19,6 +19,7 @@ import { deleteSlackChannelConfig, isPersonaASlackBotPersona } from "./lib";
 import { Card } from "@/components/ui/card";
 import { Button } from "@opal/components";
 import { SvgPlusCircle, SvgSettings, SvgTrash } from "@opal/icons";
+import { agentEditHref } from "@/lib/customize/paths";
 const numToDisplay = 50;
 
 export interface SlackChannelConfigsTableProps {
@@ -110,7 +111,10 @@ export default function SlackChannelConfigsTable({
                           slackChannelConfig.persona
                         ) ? (
                           <NavLink
-                            href={`/app/agents/edit/${slackChannelConfig.persona.id}`}
+                            href={agentEditHref(
+                              slackChannelConfig.persona.id,
+                              "customize"
+                            )}
                             className="text-primary hover:underline"
                           >
                             {slackChannelConfig.persona.name}

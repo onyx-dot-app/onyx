@@ -9,6 +9,7 @@ from urllib.parse import parse_qs, quote, urljoin, urlparse
 import bs4
 import requests
 from pydantic import BaseModel
+from urllib3.exceptions import ProtocolError
 
 from onyx.configs.app_configs import (
     CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD,
@@ -280,6 +281,19 @@ def confluence_refresh_tokens(
     new_credentials["scope"] = token_response.scope
     new_credentials["cloud_id"] = cloud_id
     return new_credentials
+
+
+def is_dropped_connection(error: requests.RequestException) -> bool:
+    """Whether the server closed an open connection before its full answer. A
+    host that is unknown or refuses the connection is not one: that is usually
+    a wrong site URL, which a retry cannot fix."""
+    if isinstance(error, requests.exceptions.ChunkedEncodingError):
+        return True
+    return (
+        isinstance(error, requests.ConnectionError)
+        and bool(error.args)
+        and isinstance(error.args[0], ProtocolError)
+    )
 
 
 def _handle_http_error(e: requests.HTTPError, attempt: int, max_retries: int) -> int:

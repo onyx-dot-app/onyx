@@ -1,0 +1,47 @@
+import { fireEvent, render, screen } from "@tests/setup/test-utils";
+import { SvgUser } from "@opal/icons";
+import UsageTable from "@/sections/usage/UsageTable";
+
+test("opens a row from the keyboard", () => {
+  const onRowClick = jest.fn();
+  const row = {
+    id: "ada@example.com",
+    name: "ada@example.com",
+    cost_cents: 25,
+    total_tokens: 1_200,
+    input_tokens: 1_000,
+    output_tokens: 200,
+  };
+
+  render(
+    <UsageTable
+      rows={[row]}
+      nameHeader="User"
+      icon={() => SvgUser}
+      onRowClick={onRowClick}
+      getRowLabel={(item) => `View usage details for ${item.id}`}
+    />
+  );
+
+  const tableRow = screen.getByRole("row", {
+    name: "View usage details for ada@example.com",
+  });
+
+  expect(
+    screen.getByRole("columnheader", { name: "Tokens" })
+  ).toBeInTheDocument();
+
+  tableRow.focus();
+  fireEvent.keyDown(tableRow, { key: "Enter" });
+
+  expect(onRowClick).toHaveBeenCalledWith(row);
+});
+
+test("renders nothing when the period has no usage", () => {
+  const { container } = render(
+    <UsageTable rows={[]} nameHeader="User" icon={() => SvgUser} />
+  );
+
+  expect(screen.queryByRole("table")).not.toBeInTheDocument();
+  expect(container).toBeEmptyDOMElement();
+});

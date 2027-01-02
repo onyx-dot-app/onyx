@@ -127,3 +127,19 @@ test("answer copy keeps a mermaid diagram's source as a code block", () => {
   expect(body.querySelector("pre > code")?.textContent).toBe(source + "\n");
   expect(body.querySelector("svg")).toBeNull();
 });
+
+test("a block with its own resolver links its citations to its own sources", () => {
+  const block = "See [[1]](https://placeholder.invalid).";
+  const { html } = answerToClipboard(
+    [block, block],
+    () => ({ text: "Turn source", href: "https://example.com/turn" }),
+    [
+      undefined,
+      () => ({ text: "Agent source", href: "https://example.com/agent" }),
+    ]
+  );
+  const body = new DOMParser().parseFromString(html, "text/html").body;
+  expect(
+    Array.from(body.querySelectorAll("a"), (link) => link.getAttribute("href"))
+  ).toEqual(["https://example.com/turn", "https://example.com/agent"]);
+});

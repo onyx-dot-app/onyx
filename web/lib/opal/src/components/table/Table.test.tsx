@@ -407,6 +407,27 @@ describe("Table row click", () => {
     await user.click(screen.getByText("Row a"));
     expect(onRowClick).toHaveBeenCalledWith(ROWS[0]);
   });
+
+  it("opens a row that drags on a click on the row", async () => {
+    // dnd-kit's screen-reader notes must not render inside the table.
+    const consoleError = jest.spyOn(console, "error");
+    const onRowClick = jest.fn();
+    renderTable({
+      columns: withButton,
+      onRowClick,
+      getRowLabel: (row) => `Open ${row.name}`,
+      draggable: { onReorder: jest.fn() },
+    });
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Act on Row a" }));
+    expect(onRowClick).not.toHaveBeenCalled();
+
+    await user.click(screen.getByText("Row a"));
+    expect(onRowClick).toHaveBeenCalledWith(ROWS[0]);
+    expect(consoleError).not.toHaveBeenCalled();
+    consoleError.mockRestore();
+  });
 });
 
 describe("Table truncate", () => {

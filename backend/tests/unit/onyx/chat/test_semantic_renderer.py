@@ -94,6 +94,7 @@ from onyx.server.query_and_chat.streaming_models import (
     PacketException,
     PythonToolDelta,
     PythonToolStart,
+    QuietEnd,
     ReasoningDelta,
     SearchToolStart,
     SectionEnd,
@@ -1456,3 +1457,23 @@ def test_a_completed_call_closes_its_open_command_approval_cards() -> None:
     resolved = [p.obj for p in output if isinstance(p.obj, ToolApprovalResolved)]
     assert [(r.approval_id, r.outcome) for r in resolved] == [("open", "cancelled")]
     assert isinstance(output[-1].obj, SectionEnd)
+
+
+@pytest.mark.parametrize(
+    ("message", "quiet"),
+    [
+        (AssistantMessage(content=[]), True),
+        (AssistantMessage(content=[TextContent(text="One more thing.")]), False),
+    ],
+)
+def test_a_quiet_step_that_ends_with_no_answer_sends_quiet_end(
+    message: AssistantMessage, quiet: bool
+) -> None:
+    """A step that the chat agent marks as quiet (its steps only read after
+    the named agents' answers) sends `QuietEnd` only when it ends with no
+    answer; live and replay share this renderer."""
+    renderer = MessageRenderer(
+        MessageRendering(ends_quietly=True), RunDocuments(), ResponseLayout()
+    )
+    sent = renderer.complete(message)
+    assert any(isinstance(packet.obj, QuietEnd) for packet in sent) is quiet

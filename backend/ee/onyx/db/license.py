@@ -7,13 +7,14 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from typing import NamedTuple
 
-from sqlalchemy import func, select, text
-from sqlalchemy.orm import Session
+from sqlalchemy import event, func, select, text
+from sqlalchemy.orm import Session, SessionTransaction
 
 from ee.onyx.server.license.models import LicenseMetadata, LicensePayload
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLock
 from onyx.configs.constants import ANONYMOUS_USER_EMAIL
+from onyx.db.engine.shard_registry import get_catalog_engine
 from onyx.db.enums import AccountType
 from onyx.db.models import License, User
 from onyx.utils.logger import setup_logger
@@ -34,6 +35,8 @@ _LICENSE_CACHE_LOCK_TIMEOUT_SEC = 30
 # and the lock id can't collide with other advisory locks in the codebase.
 _SEAT_LOCK_NAMESPACE = "onyx_seat_lock"
 _LICENSE_STORE_LOCK_NAMESPACE = "onyx_license_store_lock"
+
+_SEAT_LOCK_HOLDER = "seat_lock_holder"
 
 
 def advisory_lock_id(namespace: str, tenant_id: str) -> int:
@@ -67,6 +70,38 @@ def acquire_seat_lock(db_session: Session, tenant_id: str | None = None) -> None
     acquire_advisory_xact_lock(
         db_session, seat_lock_id_for_tenant(tenant_id or get_current_tenant_id())
     )
+
+
+def hold_seat_lock(db_session: Session, tenant_id: str) -> None:
+    """Take the tenant's seat lock on the catalog database, and hold it until
+    ``db_session``'s transaction ends.
+
+    For a seat write that happens in the tenant's own database. Invites and
+    SCIM take the lock on a catalog session, and an advisory lock on another
+    database would not exclude them.
+    """
+    if _SEAT_LOCK_HOLDER in db_session.info:
+        return
+    # The release runs when a transaction ends, so there has to be one.
+    db_session.connection()
+    holder = Session(get_catalog_engine())
+    try:
+        acquire_seat_lock(holder, tenant_id)
+    except Exception:
+        holder.close()
+        raise
+    db_session.info[_SEAT_LOCK_HOLDER] = holder
+    if not event.contains(db_session, "after_transaction_end", _release_seat_lock):
+        event.listen(db_session, "after_transaction_end", _release_seat_lock)
+
+
+def _release_seat_lock(session: Session, transaction: SessionTransaction) -> None:
+    # A savepoint ends inside the transaction that the write belongs to.
+    if transaction.parent is not None:
+        return
+    holder = session.info.pop(_SEAT_LOCK_HOLDER, None)
+    if holder is not None:
+        holder.close()
 
 
 def acquire_advisory_xact_lock(db_session: Session, lock_id: int) -> None:
@@ -187,7 +222,8 @@ def get_used_seats(tenant_id: str | None = None) -> int:
     """
     Get current seat usage directly from database.
 
-    Multi-tenant: counts active UserTenantMapping rows. Self-hosted:
+    Multi-tenant: the tenant's active users (``get_tenant_count``), which
+    is what it is billed for. Self-hosted:
     counts active users excluding SERVICE_ACCOUNT, EXT_PERM_USER, and
     the anonymous user. BOT is counted (real humans).
 

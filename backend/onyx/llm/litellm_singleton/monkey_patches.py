@@ -135,9 +135,9 @@ Status checked against LiteLLM v1.100.4 (2026-10-27):
      response then has no choices; streaming adds an empty choice for the same reply
    STATUS: STILL NEEDED - Fixed upstream by v1.106.4; drop once we are on it.
 
-11. Bridge Drops User Cache Breakpoints (_patch_responses_bridge_keeps_breakpoints):
+11. Bridge Drops Input Cache Breakpoints (_patch_responses_bridge_keeps_breakpoints):
    - The completions -> responses bridge rebuilds each chat-completions `text` part
-     of a user message as a bare `input_text` part, so the part's
+     of a system or user message as a bare `input_text` part, so the part's
      `prompt_cache_breakpoint` is lost. LiteLLM's own message injection points
      lose it the same way
    - Our patch copies the marker onto the converted `input_text` part
@@ -1131,7 +1131,7 @@ def _patch_responses_bridge_keeps_breakpoints() -> None:
     def _patched_convert_content_to_responses_format(
         self: Any, content: Any, role: str
     ) -> list[dict[str, object]]:
-        if role != "user" or not isinstance(content, list):
+        if role not in ("system", "user") or not isinstance(content, list):
             return _original_convert_content_to_responses_format(self, content, role)
         # Each part converts on its own, so converting part by part keeps the order.
         result: list[dict[str, object]] = []

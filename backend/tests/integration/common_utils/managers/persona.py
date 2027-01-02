@@ -1,7 +1,13 @@
+from typing import Any
 from uuid import UUID, uuid4
 
+import httpx2
+
+from onyx.db.enums import PluginInstallationPolicy
 from onyx.server.features.persona.models import (
+    AgentUserState,
     FullPersonaSnapshot,
+    MinimalPersonaSnapshot,
     PersonaUpsertRequest,
 )
 from tests.integration.common_utils.constants import API_SERVER_URL
@@ -31,7 +37,8 @@ class PersonaManager:
         label_ids: list[int] | None = None,
         user_file_ids: list[str] | None = None,
         display_priority: int | None = None,
-        featured: bool = False,
+        installation_policy: PluginInstallationPolicy | None = None,
+        allow_delegation: bool | None = None,
     ) -> DATestPersona:
         name = name or f"test-persona-{uuid4()}"
         description = description or f"Description for {name}"
@@ -53,7 +60,7 @@ class PersonaManager:
             label_ids=label_ids or [],
             user_file_ids=user_file_ids or [],
             display_priority=display_priority,
-            is_featured=featured,
+            allow_delegation=allow_delegation,
         )
 
         response = client.post(
@@ -63,6 +70,10 @@ class PersonaManager:
         )
         response.raise_for_status()
         persona_data = response.json()
+        if installation_policy is not None:
+            PersonaManager.set_installation_policy(
+                persona_data["id"], installation_policy, user_performing_action
+            )
 
         return DATestPersona(
             id=persona_data["id"],
@@ -78,8 +89,75 @@ class PersonaManager:
             users=users or [],
             groups=groups or [],
             label_ids=label_ids or [],
-            is_featured=featured,
+            installation_policy=(
+                installation_policy or PluginInstallationPolicy.AVAILABLE
+            ),
         )
+
+    @staticmethod
+    def set_installation_policy(
+        persona_id: int,
+        installation_policy: PluginInstallationPolicy | None,
+        user_performing_action: DATestUser,
+        group_settings: list[dict[str, Any]] | None = None,
+    ) -> None:
+        client.patch(
+            f"{API_SERVER_URL}/admin/persona/{persona_id}/installation-policy",
+            json={
+                "installation_policy": installation_policy,
+                "group_settings": group_settings or [],
+            },
+            headers=user_performing_action.headers,
+        ).raise_for_status()
+
+    @staticmethod
+    def get_states(user_performing_action: DATestUser) -> dict[int, AgentUserState]:
+        response = client.get(
+            f"{API_SERVER_URL}/persona/states", headers=user_performing_action.headers
+        )
+        response.raise_for_status()
+        states = [AgentUserState(**state) for state in response.json()]
+        return {state.persona_id: state for state in states}
+
+    @staticmethod
+    def set_preference(
+        persona_id: int, enabled: bool, user_performing_action: DATestUser
+    ) -> httpx2.Response:
+        return client.put(
+            f"{API_SERVER_URL}/persona/{persona_id}/preference",
+            json={"enabled": enabled},
+            headers=user_performing_action.headers,
+        )
+
+    @staticmethod
+    def patch_fields(
+        persona_id: int, fields: dict[str, Any], user_performing_action: DATestUser
+    ) -> httpx2.Response:
+        return client.patch(
+            f"{API_SERVER_URL}/persona/{persona_id}/fields",
+            json=fields,
+            headers=user_performing_action.headers,
+        )
+
+    @staticmethod
+    def get_listed(user_performing_action: DATestUser) -> list[MinimalPersonaSnapshot]:
+        response = client.get(
+            f"{API_SERVER_URL}/persona", headers=user_performing_action.headers
+        )
+        response.raise_for_status()
+        return [MinimalPersonaSnapshot(**persona) for persona in response.json()]
+
+    @staticmethod
+    def bulk(
+        body: dict[str, Any], user_performing_action: DATestUser
+    ) -> dict[str, Any]:
+        response = client.post(
+            f"{API_SERVER_URL}/admin/agents/bulk",
+            json=body,
+            headers=user_performing_action.headers,
+        )
+        response.raise_for_status()
+        return response.json()
 
     @staticmethod
     def edit(
@@ -97,7 +175,7 @@ class PersonaManager:
         users: list[str] | None = None,
         groups: list[int] | None = None,
         label_ids: list[int] | None = None,
-        featured: bool | None = None,
+        installation_policy: PluginInstallationPolicy | None = None,
     ) -> DATestPersona:
         system_prompt = system_prompt or f"System prompt for {persona.name}"
         task_prompt = task_prompt or f"Task prompt for {persona.name}"
@@ -117,7 +195,6 @@ class PersonaManager:
             users=[UUID(user) for user in (users or persona.users)],
             groups=groups or persona.groups,
             label_ids=label_ids or persona.label_ids,
-            is_featured=featured if featured is not None else persona.is_featured,
         )
 
         response = client.patch(
@@ -126,6 +203,15 @@ class PersonaManager:
             headers=user_performing_action.headers,
         )
         response.raise_for_status()
+        if installation_policy is not None:
+            PersonaManager.set_installation_policy(
+                persona.id, installation_policy, user_performing_action
+            )
+            response = client.get(
+                f"{API_SERVER_URL}/persona/{persona.id}",
+                headers=user_performing_action.headers,
+            )
+            response.raise_for_status()
         updated_persona_data = response.json()
 
         return DATestPersona(
@@ -144,7 +230,7 @@ class PersonaManager:
             users=[user["email"] for user in updated_persona_data["users"]],
             groups=updated_persona_data["groups"],
             label_ids=[label["id"] for label in updated_persona_data["labels"]],
-            is_featured=updated_persona_data["is_featured"],
+            installation_policy=updated_persona_data["installation_policy"],
         )
 
     @staticmethod
@@ -174,155 +260,61 @@ class PersonaManager:
     def verify(
         persona: DATestPersona,
         user_performing_action: DATestUser,
-    ) -> bool:
-        all_personas = PersonaManager.get_one(
+    ) -> None:
+        [fetched] = PersonaManager.get_one(
             persona_id=persona.id,
             user_performing_action=user_performing_action,
         )
-        for fetched_persona in all_personas:
-            if fetched_persona.id == persona.id:
-                mismatches: list[tuple[str, object, object]] = []
-
-                if fetched_persona.name != persona.name:
-                    mismatches.append(("name", persona.name, fetched_persona.name))
-                if fetched_persona.description != persona.description:
-                    mismatches.append(
-                        (
-                            "description",
-                            persona.description,
-                            fetched_persona.description,
-                        )
-                    )
-                if fetched_persona.is_public != persona.is_public:
-                    mismatches.append(
-                        ("is_public", persona.is_public, fetched_persona.is_public)
-                    )
-                if fetched_persona.is_featured != persona.is_featured:
-                    mismatches.append(
-                        (
-                            "is_featured",
-                            persona.is_featured,
-                            fetched_persona.is_featured,
-                        )
-                    )
-                if (
-                    fetched_persona.default_model_configuration_id
-                    != persona.default_model_configuration_id
-                ):
-                    mismatches.append(
-                        (
-                            "default_model_configuration_id",
-                            persona.default_model_configuration_id,
-                            fetched_persona.default_model_configuration_id,
-                        )
-                    )
-                if fetched_persona.system_prompt != persona.system_prompt:
-                    mismatches.append(
-                        (
-                            "system_prompt",
-                            persona.system_prompt,
-                            fetched_persona.system_prompt,
-                        )
-                    )
-                if fetched_persona.task_prompt != persona.task_prompt:
-                    mismatches.append(
-                        (
-                            "task_prompt",
-                            persona.task_prompt,
-                            fetched_persona.task_prompt,
-                        )
-                    )
-                if fetched_persona.datetime_aware != persona.datetime_aware:
-                    mismatches.append(
-                        (
-                            "datetime_aware",
-                            persona.datetime_aware,
-                            fetched_persona.datetime_aware,
-                        )
-                    )
-
-                fetched_document_set_ids = {
-                    document_set.id for document_set in fetched_persona.document_sets
-                }
-                expected_document_set_ids = set(persona.document_set_ids)
-                if fetched_document_set_ids != expected_document_set_ids:
-                    mismatches.append(
-                        (
-                            "document_set_ids",
-                            sorted(expected_document_set_ids),
-                            sorted(fetched_document_set_ids),
-                        )
-                    )
-
-                fetched_tool_ids = {tool.id for tool in fetched_persona.tools}
-                expected_tool_ids = set(persona.tool_ids)
-                if fetched_tool_ids != expected_tool_ids:
-                    mismatches.append(
-                        (
-                            "tool_ids",
-                            sorted(expected_tool_ids),
-                            sorted(fetched_tool_ids),
-                        )
-                    )
-
-                fetched_user_emails = {user.email for user in fetched_persona.users}
-                expected_user_emails = set(persona.users)
-                if fetched_user_emails != expected_user_emails:
-                    mismatches.append(
-                        (
-                            "users",
-                            sorted(expected_user_emails),
-                            sorted(fetched_user_emails),
-                        )
-                    )
-
-                fetched_group_ids = set(fetched_persona.groups)
-                expected_group_ids = set(persona.groups)
-                if fetched_group_ids != expected_group_ids:
-                    mismatches.append(
-                        (
-                            "groups",
-                            sorted(expected_group_ids),
-                            sorted(fetched_group_ids),
-                        )
-                    )
-
-                fetched_label_ids = {label.id for label in fetched_persona.labels}
-                expected_label_ids = set(persona.label_ids)
-                if fetched_label_ids != expected_label_ids:
-                    mismatches.append(
-                        (
-                            "label_ids",
-                            sorted(expected_label_ids),
-                            sorted(fetched_label_ids),
-                        )
-                    )
-
-                if mismatches:
-                    print(
-                        f"Persona verification failed for id={persona.id}. Fields mismatched:"
-                    )
-                    for field_name, expected_value, actual_value in mismatches:
-                        print(
-                            f" - {field_name}: expected {expected_value!r}, got {actual_value!r}"
-                        )
-                    return False
-                return True
-        print(
-            f"Persona verification failed: persona with id={persona.id} not found in fetched results."
-        )
-        return False
+        expected = {
+            "name": persona.name,
+            "description": persona.description,
+            "is_public": persona.is_public,
+            "installation_policy": persona.installation_policy,
+            "default_model_configuration_id": persona.default_model_configuration_id,
+            "system_prompt": persona.system_prompt,
+            "task_prompt": persona.task_prompt,
+            "datetime_aware": persona.datetime_aware,
+            "document_set_ids": set(persona.document_set_ids),
+            "tool_ids": set(persona.tool_ids),
+            "users": set(persona.users),
+            "groups": set(persona.groups),
+            "label_ids": set(persona.label_ids),
+        }
+        actual = {
+            "name": fetched.name,
+            "description": fetched.description,
+            "is_public": fetched.is_public,
+            "installation_policy": fetched.installation_policy,
+            "default_model_configuration_id": fetched.default_model_configuration_id,
+            "system_prompt": fetched.system_prompt,
+            "task_prompt": fetched.task_prompt,
+            "datetime_aware": fetched.datetime_aware,
+            "document_set_ids": {
+                document_set.id for document_set in fetched.document_sets
+            },
+            "tool_ids": {tool.id for tool in fetched.tools},
+            "users": {user.email for user in fetched.users},
+            "groups": set(fetched.groups),
+            "label_ids": {label.id for label in fetched.labels},
+        }
+        mismatches = [
+            f"{field}: expected {expected[field]!r}, got {actual[field]!r}"
+            for field in expected
+            if actual[field] != expected[field]
+        ]
+        if mismatches:
+            raise ValueError(f"Persona {persona.id} mismatch: {'; '.join(mismatches)}")
 
     @staticmethod
     def delete(
         persona: DATestPersona,
         user_performing_action: DATestUser,
-    ) -> bool:
+    ) -> None:
         response = client.delete(
             f"{API_SERVER_URL}/persona/{persona.id}",
             headers=user_performing_action.headers,
         )
-        return not response.is_error
+        response.raise_for_status()
 
 
 class PersonaLabelManager:
@@ -373,20 +365,26 @@ class PersonaLabelManager:
     def delete(
         label: DATestPersonaLabel,
         user_performing_action: DATestUser,
-    ) -> bool:
+    ) -> None:
         response = client.delete(
             f"{API_SERVER_URL}/admin/persona/label/{label.id}",
             headers=user_performing_action.headers,
         )
-        return not response.is_error
+        response.raise_for_status()
 
     @staticmethod
     def verify(
         label: DATestPersonaLabel,
         user_performing_action: DATestUser,
-    ) -> bool:
-        all_labels = PersonaLabelManager.get_all(user_performing_action)
-        for fetched_label in all_labels:
-            if fetched_label.id == label.id:
-                return fetched_label.name == label.name
-        return False
+    ) -> None:
+        names = {
+            fetched.id: fetched.name
+            for fetched in PersonaLabelManager.get_all(user_performing_action)
+        }
+        if label.id not in names:
+            raise ValueError(f"Persona label {label.id} not found")
+        if names[label.id] != label.name:
+            raise ValueError(
+                f"Persona label {label.id} has the name {names[label.id]!r}, "
+                f"expected {label.name!r}"
+            )

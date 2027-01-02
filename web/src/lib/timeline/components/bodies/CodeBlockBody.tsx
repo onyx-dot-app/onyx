@@ -3,7 +3,7 @@
 import { cn } from "@opal/utils";
 import { Fragment, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
-import { Button, CodePanel } from "@opal/components";
+import { Button, CodePanel, DiagramPanel } from "@opal/components";
 import { SvgCode, SvgTextWrap } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import { CHAT_FIND_UNFOLD_EVENT } from "@/lib/chatFind/highlights";
@@ -33,6 +33,12 @@ interface CodeBlockBodyProps {
    * has no wrap toggle, and the code is not highlighted.
    */
   view?: React.ReactNode;
+  /**
+   * The block's card. `diagram` is a `DiagramPanel`, for a block whose
+   * `view` is a `DiagramPanel.View`: the card stays while the block changes
+   * between its code and its diagram. @default "code"
+   */
+  panel?: "code" | "diagram";
 }
 
 /**
@@ -52,6 +58,7 @@ export function CodeBlockBody({
   controls,
   notice,
   view,
+  panel = "code",
 }: CodeBlockBodyProps) {
   const t = useTranslations("chat.messages.codeBlock.wrapButton");
   const tRead = useTranslations("chat.toolCards.read");
@@ -95,15 +102,13 @@ export function CodeBlockBody({
   // Code in the answer reads at the main UI size; in a run step it stays small.
   const inRunStep = useContext(RunStepOpenContext) !== null;
 
-  return (
-    <CodePanel
-      variant="muted"
-      codeFont={inRunStep ? "secondary-mono" : "main-ui-mono"}
-    >
+  const Header = panel === "diagram" ? DiagramPanel.Header : CodePanel.Header;
+  const parts = (
+    <>
       {/* In a step, the code has no title row: the step says what it is.
           Controls keep the row, which holds them. */}
       {(!inRunStep || controls) && (
-        <CodePanel.Header
+        <Header
           title={fileName ?? language ?? UNTAGGED_LANGUAGE}
           icon={SvgCode}
           copyText={code}
@@ -176,6 +181,17 @@ export function CodeBlockBody({
           )}
         </div>
       )}
+    </>
+  );
+
+  return panel === "diagram" ? (
+    <DiagramPanel>{parts}</DiagramPanel>
+  ) : (
+    <CodePanel
+      variant="muted"
+      codeFont={inRunStep ? "secondary-mono" : "main-ui-mono"}
+    >
+      {parts}
     </CodePanel>
   );
 }

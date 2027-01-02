@@ -1,0 +1,22 @@
+/* The custom logo is a box, not an SVG, so it has no width and height
+   attributes for a slot to override. Its own size has no specificity, like
+   those attributes: an icon slot that sizes its glyph (e.g. width and height
+   100%) wins, and the logo stays a circle of the slot's size. */
+:where(.app-logo) {
+  width: var(--app-logo-size);
+  height: var(--app-logo-size);
+}
+
+.app-logo {
+  position: relative;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 9999px;
+}
+
+.app-logo > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}

@@ -165,10 +165,10 @@ class TestResolveToolArguments:
 
 class TestTranslateHistoryToLlmFormat:
     @staticmethod
-    def _llm_config(provider: str) -> LLMConfig:
+    def _llm_config(provider: str, model_name: str = "test-model") -> LLMConfig:
         return LLMConfig(
             model_provider=provider,
-            model_name="test-model",
+            model_name=model_name,
             temperature=0,
             max_input_tokens=8192,
         )
@@ -200,10 +200,14 @@ class TestTranslateHistoryToLlmFormat:
             ),
         ]
 
-    def test_preserves_structured_tool_history_for_non_ollama(self) -> None:
+    @pytest.mark.parametrize(
+        "provider",
+        [LlmProviderNames.OPENAI, LlmProviderNames.OLLAMA_CHAT],
+    )
+    def test_preserves_structured_tool_history(self, provider: str) -> None:
         translated, _ = serialize_request(
             GenerationRequest(messages=self._tool_history()),
-            self._llm_config(LlmProviderNames.OPENAI),
+            self._llm_config(provider),
         )
         assert isinstance(translated, list)
 
@@ -251,10 +255,10 @@ class TestTranslateHistoryToLlmFormat:
         assert translated[0].tool_calls is not None
         assert translated[0].tool_calls[0].function.name == "ServiceNow_API"
 
-    def test_flattens_tool_history_for_ollama(self) -> None:
+    def test_flattens_tool_history_for_mistral_on_ollama(self) -> None:
         translated, _ = serialize_request(
             GenerationRequest(messages=self._tool_history()),
-            self._llm_config(LlmProviderNames.OLLAMA_CHAT),
+            self._llm_config(LlmProviderNames.OLLAMA_CHAT, "mistral-small"),
         )
         assert isinstance(translated, list)
 
@@ -267,7 +271,7 @@ class TestTranslateHistoryToLlmFormat:
         assert "51381e0b0" in translated[1].content
         assert "tool result body" in translated[1].content
 
-    def test_flattens_multiple_assistant_tool_calls_for_ollama(self) -> None:
+    def test_flattens_multiple_assistant_tool_calls_for_mistral_on_ollama(self) -> None:
         history = [
             CanonicalAssistantMessage(
                 content=[
@@ -293,7 +297,7 @@ class TestTranslateHistoryToLlmFormat:
         ]
         translated, _ = serialize_request(
             GenerationRequest(messages=history),
-            self._llm_config(LlmProviderNames.OLLAMA_CHAT),
+            self._llm_config(LlmProviderNames.OLLAMA_CHAT, "mistral-small"),
         )
 
         assert isinstance(translated, list)

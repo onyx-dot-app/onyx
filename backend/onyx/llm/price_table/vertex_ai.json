@@ -13,11 +13,13 @@
     "claude-opus-4-8": "claude-opus-4-8@default",
     "claude-opus-5": "claude-opus-5@default",
     "claude-opus-5-5": "claude-opus-5-5@default",
+    "claude-opus-5-6": "claude-opus-5-6@default",
     "claude-sonnet-4": "claude-sonnet-4@20250514",
     "claude-sonnet-4-5": "claude-sonnet-4-5@20250929",
     "claude-sonnet-4-6": "claude-sonnet-4-6@default",
     "claude-sonnet-5": "claude-sonnet-5@default",
-    "claude-sonnet-5-5": "claude-sonnet-5-5@default"
+    "claude-sonnet-5-5": "claude-sonnet-5-5@default",
+    "claude-sonnet-5-6": "claude-sonnet-5-6@default"
   },
   "models": {
     "chirp": {
@@ -425,6 +427,37 @@
       "temperature": false,
       "tool_call": true
     },
+    "claude-opus-5-6@default": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.2,
+        "cache_write": 5,
+        "input": 4,
+        "output": 20
+      },
+      "family": "claude-opus",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Opus 5.6",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
     "claude-opus-5@default": {
       "attachment": true,
       "cost": {
@@ -578,6 +611,37 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-09-28",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
+    },
+    "claude-sonnet-5-6@default": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.1,
+        "cache_write": 2.5,
+        "input": 2,
+        "output": 10
+      },
+      "family": "claude-sonnet",
+      "limit": {
+        "context": 1000000,
+        "output": 128000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Claude Sonnet 5.6",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-21",
       "structured_output": true,
       "temperature": false,
       "tool_call": true
@@ -876,7 +940,7 @@
       },
       "family": "nano-banana",
       "limit": {
-        "context": 65536,
+        "context": 32768,
         "output": 32768
       },
       "modalities": {
@@ -1358,7 +1422,7 @@
       "release_date": "2026-06-30",
       "structured_output": false,
       "temperature": true,
-      "tool_call": true
+      "tool_call": false
     },
     "gemini-3.1-flash-lite-preview": {
       "cost": {
@@ -1535,6 +1599,7 @@
       "cost": {
         "cache_read": 0.03,
         "input": 0.3,
+        "input_audio": 0.3,
         "output": 2.5
       },
       "family": "gemini-flash-lite",
@@ -1608,10 +1673,10 @@
     "gemini-3.6-flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.075,
-        "input": 0.75,
-        "input_audio": 0.75,
-        "output": 3.75
+        "cache_read": 0.15,
+        "input": 1.5,
+        "input_audio": 1.5,
+        "output": 7.5
       },
       "family": "gemini-flash",
       "limit": {
@@ -1643,10 +1708,10 @@
     "gemini-3.7-flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.075,
-        "input": 0.75,
-        "input_audio": 0.75,
-        "output": 3.75
+        "cache_read": 0.15,
+        "input": 1.5,
+        "input_audio": 1.5,
+        "output": 7.5
       },
       "family": "gemini-flash",
       "limit": {
@@ -1670,7 +1735,6 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-08-13",
-      "status": "deprecated",
       "structured_output": true,
       "temperature": true,
       "tool_call": true
@@ -1678,10 +1742,10 @@
     "gemini-3.8-flash": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.075,
-        "input": 0.75,
-        "input_audio": 0.75,
-        "output": 3.75
+        "cache_read": 0.15,
+        "input": 1.5,
+        "input_audio": 1.5,
+        "output": 7.5
       },
       "family": "gemini-flash",
       "limit": {
@@ -1985,6 +2049,17 @@
       "structured_output": true,
       "tool_call": true
     },
+    "gemini-decision-2": {
+      "cost": {
+        "input": 0.09999999999999999,
+        "output": 0.0
+      },
+      "limit": {
+        "context": 262144
+      },
+      "mode": "decisions",
+      "name": "gemini-decision-2"
+    },
     "gemini-embedding-001": {
       "attachment": false,
       "cost": {
@@ -2046,6 +2121,58 @@
       "mode": "embedding",
       "name": "gemini-flash-experimental"
     },
+    "gemini-helium": {
+      "cost": {
+        "cache_read": 0.075,
+        "input": 1.5,
+        "output": 7.5
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "gemini-helium",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "gemini-helium-cyber-permissive": {
+      "cost": {
+        "cache_read": 0.075,
+        "input": 1.5,
+        "output": 7.5
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "gemini-helium-cyber-permissive",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
     "gemini-live-2.5-flash-native-audio": {
       "cost": {
         "input": 0.5,
@@ -2056,8 +2183,7 @@
         "output": 65536
       },
       "mode": "realtime",
-      "name": "gemini-live-2.5-flash-native-audio",
-      "status": "deprecated"
+      "name": "gemini-live-2.5-flash-native-audio"
     },
     "gemini-live-2.5-flash-preview-native-audio-09-2025": {
       "cost": {
@@ -2245,6 +2371,30 @@
       },
       "mode": "realtime",
       "name": "gemini-robotics-er-2-streaming-preview"
+    },
+    "gemini-transcribe-1": {
+      "cost": {
+        "input": 1.25,
+        "output": 7.5
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 262144
+      },
+      "mode": "audio_transcription",
+      "name": "gemini-transcribe-1"
+    },
+    "gemini-transcribe-live-1": {
+      "cost": {
+        "input": 2.5,
+        "output": 15.0
+      },
+      "limit": {
+        "context": 32768,
+        "output": 8192
+      },
+      "mode": "audio_transcription",
+      "name": "gemini-transcribe-live-1"
     },
     "gemma-4-26b-a4b-it": {
       "cost": {

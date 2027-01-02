@@ -228,6 +228,7 @@ interface SettingsHeaderTitle {
   /** Extra icons after `icon` in the title's icon row; see `Content`. */
   moreIcon1?: IconFunctionComponent;
   moreIcon2?: IconFunctionComponent;
+  avatar?: never;
 }
 
 /** A title row that continues a trail; it has no icon. */
@@ -241,6 +242,9 @@ interface SettingsHeaderTrail {
   icon?: never;
   moreIcon1?: never;
   moreIcon2?: never;
+  /** An image of the open item, such as an agent's avatar, before the
+   * title. It may be a control, such as a button that changes the image. */
+  avatar?: React.ReactNode;
 }
 
 export type SettingsHeaderProps = (
@@ -299,6 +303,7 @@ const BACK_GAP_REM = (TOP_SPACE_REM - BACK_BUTTON_REM) / 2;
  */
 function SettingsHeader({
   icon: Icon,
+  avatar,
   moreIcon1,
   moreIcon2,
   title,
@@ -469,6 +474,7 @@ function SettingsHeader({
                         />
                       </Fragment>
                     ))}
+                    {avatar}
                     {editable ? (
                       <Content
                         font="heading-headline"
@@ -598,7 +604,7 @@ function SettingsBody({
 
 type SettingsLoadingProps = Pick<
   SettingsHeaderProps,
-  "icon" | "title" | "description" | "divider"
+  "icon" | "title" | "description" | "divider" | "actions" | "children"
 > &
   Pick<SettingsRootProps, "width"> & {
     /** The header's own `width`, where the page caps its header. */
@@ -608,12 +614,16 @@ type SettingsLoadingProps = Pick<
 /**
  * A whole settings page while it loads: its header over the page loader. For
  * a route's `loading.tsx`, so it shows the page's title before the page.
+ * `actions` and `children` are the header's own, so the header has the same
+ * layout as the page's header and does not move when the page comes.
  */
 function SettingsLoading({
   icon,
   title,
   description,
   divider,
+  actions,
+  children,
   width,
   headerWidth,
 }: SettingsLoadingProps) {
@@ -624,8 +634,11 @@ function SettingsLoading({
         title={title}
         description={description}
         divider={divider}
+        actions={actions}
         width={headerWidth}
-      />
+      >
+        {children}
+      </SettingsHeader>
       <SettingsBody />
     </SettingsRoot>
   );

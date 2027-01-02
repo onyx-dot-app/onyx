@@ -49,7 +49,9 @@ export interface IndicatorStyle {
 export function useTabIndicator(
   listRef: React.RefObject<HTMLElement | null>,
   originRef: React.RefObject<HTMLElement | null>,
-  activeValue?: string
+  activeValue?: string,
+  /** The items whose size the indicator follows. `InputChoice` passes its own. */
+  itemSelector: string = '[role="tab"]'
 ): { style: IndicatorStyle; animate: boolean } {
   const [style, setStyle] = useState<IndicatorStyle>({
     left: 0,
@@ -74,7 +76,18 @@ export function useTabIndicator(
       const activeTab = list.querySelector<HTMLElement>(
         '[data-state="active"]'
       );
-      if (!activeTab) return;
+      if (!activeTab) {
+        // No item is selected: hide the indicator, so that the next selection
+        // does not slide in from a place that is no longer selected.
+        // The placement can be gone already (a hidden list forgets it), so
+        // the opacity does not depend on it.
+        placedRef.current = null;
+        setAnimate(false);
+        setStyle((shown) =>
+          shown.opacity === 0 ? shown : { ...shown, opacity: 0 }
+        );
+        return;
+      }
       const tabRect = activeTab.getBoundingClientRect();
       if (tabRect.width === 0 && tabRect.height === 0) {
         placedRef.current = null;
@@ -112,7 +125,7 @@ export function useTabIndicator(
 
     const resizeObserver = new ResizeObserver(() => updateIndicator());
     resizeObserver.observe(list);
-    list.querySelectorAll<HTMLElement>('[role="tab"]').forEach((tab) => {
+    list.querySelectorAll<HTMLElement>(itemSelector).forEach((tab) => {
       resizeObserver.observe(tab);
     });
 
@@ -137,7 +150,7 @@ export function useTabIndicator(
     };
     // The observers can miss a selection made in the same commit that
     // mounts the tabs, so each new selection measures again.
-  }, [listRef, originRef, activeValue]);
+  }, [listRef, originRef, activeValue, itemSelector]);
 
   return { style, animate };
 }

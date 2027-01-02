@@ -24,7 +24,6 @@ from onyx.db.model_configuration import (
 )
 from onyx.db.models import CloudEmbeddingProvider as CloudEmbeddingProviderModel
 from onyx.db.models import (
-    DocumentSet,
     LLMModelFlow,
     LLMProvider__Persona,
     LLMProvider__UserGroup,
@@ -38,7 +37,6 @@ from onyx.db.models import (
     UserPreferences,
 )
 from onyx.db.models import LLMProvider as LLMProviderModel
-from onyx.db.models import Tool as ToolModel
 from onyx.db.persona import get_raw_personas_for_user
 from onyx.db.token_limit import release_models_from_limits__no_commit
 from onyx.db.user_group import assert_not_shared_with_default_group
@@ -1492,20 +1490,6 @@ def fetch_existing_embedding_providers(
     return list(db_session.scalars(select(CloudEmbeddingProviderModel)).all())
 
 
-def fetch_existing_doc_sets(
-    db_session: Session, doc_ids: list[int]
-) -> list[DocumentSet]:
-    return list(
-        db_session.scalars(select(DocumentSet).where(DocumentSet.id.in_(doc_ids))).all()
-    )
-
-
-def fetch_existing_tools(db_session: Session, tool_ids: list[int]) -> list[ToolModel]:
-    return list(
-        db_session.scalars(select(ToolModel).where(ToolModel.id.in_(tool_ids))).all()
-    )
-
-
 def fetch_existing_models(
     db_session: Session,
     flow_types: list[LLMModelFlowType],
@@ -2159,6 +2143,27 @@ def fetch_auto_mode_providers(db_session: Session) -> list[LLMProviderModel]:
         .options(selectinload(LLMProviderModel.model_configurations))
     )
     return list(db_session.scalars(query).all())
+
+
+def fetch_model_names_in_use(db_session: Session, provider_id: int) -> set[str]:
+    """The provider's models that are enabled or hold a role. The model of a
+    task role, such as chat naming, can be disabled."""
+    return set(
+        db_session.scalars(
+            select(ModelConfiguration.name).where(
+                ModelConfiguration.llm_provider_id == provider_id,
+                or_(
+                    ModelConfiguration.is_enabled.is_(True),
+                    select(ModelRoleAssignment.role)
+                    .where(
+                        ModelRoleAssignment.model_configuration_id
+                        == ModelConfiguration.id
+                    )
+                    .exists(),
+                ),
+            )
+        ).all()
+    )
 
 
 def set_enabled_models(

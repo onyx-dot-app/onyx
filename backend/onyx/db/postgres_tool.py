@@ -48,7 +48,12 @@ from onyx.db.document_access import (
     resolve_document_access_pairs,
     resolved_document_access_branches,
 )
-from onyx.db.enums import AccessType, ConnectorCredentialPairStatus, HierarchyNodeType
+from onyx.db.enums import (
+    AccessType,
+    CCPairRole,
+    ConnectorCredentialPairStatus,
+    HierarchyNodeType,
+)
 from onyx.db.hierarchy import escape_like_pattern, hierarchy_node_own_document_id
 from onyx.db.models import (
     Connector,
@@ -394,6 +399,31 @@ def _document_access_branches(
         )
 
 
+def _needs_source_check() -> ColumnElement[bool]:
+    """Documents that a pair holds whose grant can need the personal index
+    re-check: a pair that is not STANDARD (a template's user or content
+    pair), or a pair of a connector with search_time_check. Another pair can
+    still grant such a document outright; the re-check decides. Aliased, so
+    that it does not correlate with the pair join of the access filter."""
+    pair_row = aliased(DocumentByConnectorCredentialPair)
+    pair = aliased(ConnectorCredentialPair)
+    connector = aliased(Connector)
+    return (
+        exists()
+        .where(
+            pair_row.id == Document.id,
+            pair.connector_id == pair_row.connector_id,
+            pair.credential_id == pair_row.credential_id,
+            connector.id == pair.connector_id,
+            or_(
+                pair.role != CCPairRole.STANDARD,
+                connector.search_time_check.is_(True),
+            ),
+        )
+        .correlate(Document)
+    )
+
+
 def _apply_document_filters(
     db_session: Session,
     stmt: Select,
@@ -412,6 +442,7 @@ def _apply_document_filters(
     ensure_connector_join: bool = False,
     document_ids: list[str] | None = None,
     access: ColumnElement[bool] | None = None,
+    needs_source_check: bool | None = None,
 ) -> Select:
     """Apply the document ACL plus the allowlisted filters.
 
@@ -420,7 +451,9 @@ def _apply_document_filters(
     pair's real size. `access` replaces it with a clause built from
     `_document_access_branches`. A document in multiple cc_pairs yields
     duplicate rows, so callers must dedupe (`GROUP BY` / `DISTINCT` /
-    `UNION`). `hidden` documents are excluded here — admins hid them from
+    `UNION`). `needs_source_check`: None for every document, True for only
+    the documents that can need the personal index re-check, False for only
+    the others. `hidden` documents are excluded here — admins hid them from
     search, and this tool must not be a bypass.
 
     Date filters compare against `doc_updated_at` (source-updated time), so
@@ -471,6 +504,10 @@ def _apply_document_filters(
         stmt = stmt.where(_document_scope_filter(scope))
     if document_ids is not None:
         stmt = stmt.where(Document.id.in_(document_ids))
+    if needs_source_check is not None:
+        stmt = stmt.where(
+            _needs_source_check() if needs_source_check else ~_needs_source_check()
+        )
     return stmt
 
 
@@ -611,6 +648,7 @@ def query_document_keys_for_tool(
     order: DocumentOrder,
     after: DocumentCursor | None,
     limit: int,
+    needs_source_check: bool | None = None,
 ) -> list[DocumentCursor]:
     """The positions of the next `limit` accessible documents after `after`
     in `order`, without loading the documents. A content filter checks them
@@ -631,6 +669,7 @@ def query_document_keys_for_tool(
         owned_by=owned_by,
         parent_hierarchy_node_id=parent_hierarchy_node_id,
         scope=scope,
+        needs_source_check=needs_source_check,
     )
     if after is not None:
         stmt = stmt.where(_after_document_cursor(after, order))
@@ -656,6 +695,7 @@ def filter_document_ids_for_tool(
     owned_by: list[str] | None,
     parent_hierarchy_node_id: list[int] | None,
     scope: DocumentScope | None,
+    needs_source_check: bool | None = None,
 ) -> set[str]:
     """The given documents that are accessible and match the filters."""
     stmt = _apply_document_filters(
@@ -673,6 +713,7 @@ def filter_document_ids_for_tool(
         parent_hierarchy_node_id=parent_hierarchy_node_id,
         scope=scope,
         document_ids=document_ids,
+        needs_source_check=needs_source_check,
     )
     return set(_execute_with_timeout(db_session, stmt).scalars())
 
@@ -722,6 +763,7 @@ def _count_documents_stmt(
     owned_by: list[str] | None,
     parent_hierarchy_node_id: list[int] | None,
     scope: DocumentScope | None,
+    needs_source_check: bool | None = None,
 ) -> Select:
     rows = _distinct_accessible_document_rows(
         db_session,
@@ -737,6 +779,7 @@ def _count_documents_stmt(
         owned_by=owned_by,
         parent_hierarchy_node_id=parent_hierarchy_node_id,
         scope=scope,
+        needs_source_check=needs_source_check,
     )
     if rows is None:
         return select(literal(0))
@@ -766,6 +809,7 @@ def _distinct_accessible_document_rows(
     parent_hierarchy_node_id: list[int] | None,
     scope: DocumentScope | None,
     ensure_connector_join: bool = False,
+    needs_source_check: bool | None = None,
 ) -> Subquery | None:
     """The rows of `make_rows()` for the accessible documents that match the
     filters, without duplicates; None when no pair grants the user anything.
@@ -814,6 +858,7 @@ def _distinct_accessible_document_rows(
             scope=scope,
             ensure_connector_join=ensure_connector_join,
             access=branch,
+            needs_source_check=needs_source_check,
         )
         for branch in branches
     ]
@@ -838,6 +883,7 @@ def count_documents_for_tool(
     owned_by: list[str] | None = None,
     parent_hierarchy_node_id: list[int] | None = None,
     scope: DocumentScope | None = None,
+    needs_source_check: bool | None = None,
 ) -> int:
     """Exact count of accessible documents matching the filters."""
     stmt = _count_documents_stmt(
@@ -853,6 +899,7 @@ def count_documents_for_tool(
         owned_by=owned_by,
         parent_hierarchy_node_id=parent_hierarchy_node_id,
         scope=scope,
+        needs_source_check=needs_source_check,
     )
     return _execute_with_timeout(db_session, stmt).scalar_one()
 
@@ -871,6 +918,7 @@ def try_count_documents_for_tool(
     owned_by: list[str] | None = None,
     parent_hierarchy_node_id: list[int] | None = None,
     scope: DocumentScope | None = None,
+    needs_source_check: bool | None = None,
 ) -> int | None:
     """`count_documents_for_tool` under a short timeout, or None when it runs
     out. A savepoint keeps the session usable after the cancel. The timeout
@@ -896,6 +944,7 @@ def try_count_documents_for_tool(
                 owned_by=owned_by,
                 parent_hierarchy_node_id=parent_hierarchy_node_id,
                 scope=scope,
+                needs_source_check=needs_source_check,
             )
             count = db_session.execute(stmt).scalar_one()
     except PostgresToolQueryTimeoutError:
@@ -921,6 +970,7 @@ def count_documents_grouped_for_tool(
     owned_by: list[str] | None = None,
     parent_hierarchy_node_id: list[int] | None = None,
     scope: DocumentScope | None = None,
+    needs_source_check: bool | None = None,
 ) -> list[GroupCount]:
     """Accessible-document counts grouped by source or owner, largest first.
 
@@ -963,6 +1013,7 @@ def count_documents_grouped_for_tool(
         parent_hierarchy_node_id=parent_hierarchy_node_id,
         scope=scope,
         ensure_connector_join=group_by == DocumentGroupBy.SOURCE,
+        needs_source_check=needs_source_check,
     )
     if rows is None:
         return []
@@ -982,6 +1033,46 @@ def count_documents_grouped_for_tool(
         )
         for group, count in result
     ]
+
+
+def query_document_ids_to_recheck_for_tool(
+    db_session: Session,
+    user_email: str | None,
+    external_group_ids: list[str],
+    *,
+    user_id: UUID | None = None,
+    prior_emails: list[str] | None = None,
+    source_type: list[DocumentSource] | None = None,
+    title_contains: list[str] | None = None,
+    updated_after: datetime | None = None,
+    updated_before: datetime | None = None,
+    owned_by: list[str] | None = None,
+    parent_hierarchy_node_id: list[int] | None = None,
+    scope: DocumentScope | None = None,
+    limit: int,
+) -> list[str]:
+    """The accessible documents matching the filters that can need the
+    personal index re-check: the ones that ``needs_source_check=False``
+    leaves out of a count. Reads at most ``limit`` + 1, so that the caller
+    can tell that more match."""
+    stmt = _apply_document_filters(
+        db_session,
+        select(Document.id).distinct(),
+        user_email,
+        external_group_ids,
+        user_id=user_id,
+        prior_emails=prior_emails,
+        source_type=source_type,
+        title_contains=title_contains,
+        updated_after=updated_after,
+        updated_before=updated_before,
+        owned_by=owned_by,
+        parent_hierarchy_node_id=parent_hierarchy_node_id,
+        scope=scope,
+        needs_source_check=True,
+    )
+    stmt = stmt.order_by(Document.id).limit(limit + 1)
+    return list(_execute_with_timeout(db_session, stmt).scalars())
 
 
 # ============================ HierarchyNode ============================
@@ -1009,6 +1100,29 @@ def _get_hierarchy_node_access_filter(
         "onyx.db.postgres_tool", "_hierarchy_node_access_filter"
     )
     return versioned_fn(db_session, user_email, external_group_ids, user_id)
+
+
+def _get_hierarchy_node_count_access_filter(
+    db_session: Session,
+    user_email: str | None,
+    external_group_ids: list[str],
+    user_id: UUID | None,
+) -> ColumnElement[bool]:
+    versioned_fn = fetch_versioned_implementation(
+        "onyx.db.postgres_tool", "_hierarchy_node_count_access_filter"
+    )
+    return versioned_fn(db_session, user_email, external_group_ids, user_id)
+
+
+def _hierarchy_node_count_access_filter(
+    db_session: Session,  # noqa: ARG001
+    user_email: str | None,  # noqa: ARG001
+    external_group_ids: list[str],  # noqa: ARG001
+    user_id: UUID | None,  # noqa: ARG001
+) -> ColumnElement[bool]:
+    """MIT version: as ``_hierarchy_node_access_filter``. The EE version
+    leaves out the nodes that need the personal index re-check."""
+    return true()
 
 
 def _apply_hierarchy_node_filters(
@@ -1048,6 +1162,7 @@ def _query_hierarchy_nodes(
     node_type: list[HierarchyNodeType] | None = None,
     scope: DocumentScope | None = None,
     limit: int = POSTGRES_TOOL_DEFAULT_LIMIT,
+    read_ahead: int = 1,
 ) -> list[HierarchyNode]:
     stmt = select(HierarchyNode)
     stmt = _apply_hierarchy_node_filters(
@@ -1060,7 +1175,7 @@ def _query_hierarchy_nodes(
         scope=scope,
     )
     stmt = stmt.order_by(HierarchyNode.display_name, HierarchyNode.id).limit(
-        _clamp_limit(limit)
+        _clamp_limit(limit) * read_ahead
     )
     return list(_execute_with_timeout(db_session, stmt).scalars().all())
 
@@ -1100,8 +1215,11 @@ def query_hierarchy_nodes_for_tool(
     node_type: list[HierarchyNodeType] | None = None,
     scope: DocumentScope | None = None,
     limit: int = POSTGRES_TOOL_DEFAULT_LIMIT,
+    read_ahead: int = 1,
 ) -> list[HierarchyNode]:
-    """Accessible hierarchy nodes matching the filters, by display name, capped."""
+    """Accessible hierarchy nodes matching the filters, by display name, capped.
+    ``read_ahead`` reads that many times the capped limit, for a caller that
+    hides some rows after the read."""
     access_filter = _get_hierarchy_node_access_filter(
         db_session, user_email, external_group_ids, user_id
     )
@@ -1114,6 +1232,7 @@ def query_hierarchy_nodes_for_tool(
         node_type=node_type,
         scope=scope,
         limit=limit,
+        read_ahead=read_ahead,
     )
 
 
@@ -1129,8 +1248,10 @@ def count_hierarchy_nodes_for_tool(
     node_type: list[HierarchyNodeType] | None = None,
     scope: DocumentScope | None = None,
 ) -> int:
-    """Exact count of accessible hierarchy nodes matching the filters."""
-    access_filter = _get_hierarchy_node_access_filter(
+    """Exact count of accessible hierarchy nodes matching the filters. A
+    node whose grant needs the personal index re-check is not counted:
+    ``query_hierarchy_nodes_to_recheck_for_tool`` reads those."""
+    access_filter = _get_hierarchy_node_count_access_filter(
         db_session, user_email, external_group_ids, user_id
     )
     return _count_hierarchy_nodes(
@@ -1142,3 +1263,45 @@ def count_hierarchy_nodes_for_tool(
         node_type=node_type,
         scope=scope,
     )
+
+
+def query_hierarchy_nodes_to_recheck_for_tool(
+    db_session: Session,
+    user_email: str | None,
+    external_group_ids: list[str],
+    *,
+    user_id: UUID | None = None,
+    source_type: list[DocumentSource] | None = None,
+    name_contains: list[str] | None = None,
+    parent_id: list[int] | None = None,
+    node_type: list[HierarchyNodeType] | None = None,
+    scope: DocumentScope | None = None,
+    limit: int,
+) -> list[HierarchyNode]:
+    """The accessible nodes matching the filters that
+    ``count_hierarchy_nodes_for_tool`` does not count: each needs the personal
+    index re-check. Reads at most ``limit`` + 1, so that the caller can tell
+    that more match."""
+    access_filter = and_(
+        _get_hierarchy_node_access_filter(
+            db_session, user_email, external_group_ids, user_id
+        ),
+        # A NULL from the ACL match means no grant: the node is not counted.
+        func.coalesce(
+            _get_hierarchy_node_count_access_filter(
+                db_session, user_email, external_group_ids, user_id
+            ),
+            false(),
+        ).is_(False),
+    )
+    stmt = _apply_hierarchy_node_filters(
+        select(HierarchyNode),
+        access_filter,
+        source_type=source_type,
+        name_contains=name_contains,
+        parent_id=parent_id,
+        node_type=node_type,
+        scope=scope,
+    )
+    stmt = stmt.order_by(HierarchyNode.display_name, HierarchyNode.id).limit(limit + 1)
+    return list(_execute_with_timeout(db_session, stmt).scalars().all())

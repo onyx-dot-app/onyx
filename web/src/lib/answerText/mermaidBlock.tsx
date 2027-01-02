@@ -3,14 +3,17 @@
 import { memo, useEffect, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
 import { useTheme } from "next-themes";
-import { Button, CodePanel, useCreateModal } from "@opal/components";
-import { useOverflow } from "@opal/hooks";
+import {
+  Button,
+  CodePanel,
+  DiagramPanel,
+  useCreateModal,
+} from "@opal/components";
 import { SvgAlertCircle, SvgCode, SvgEye, SvgMaximize2 } from "@opal/icons";
 import { Content } from "@opal/layouts";
 import { TextLoader } from "@opal/loaders";
 import { CodeBlockBody } from "@/lib/timeline/components/bodies/CodeBlockBody";
 import { useOptionalScrollContainer } from "@/lib/chatScroll/components/ScrollContainerContext";
-import { horizontalScrollProps } from "@/lib/answerText/scrollableMarkdown";
 import {
   cachedMermaid,
   renderMermaid,
@@ -40,7 +43,7 @@ interface MermaidBlockProps {
 
 /**
  * A ```` ```mermaid ```` fence: while open, code; once closed, the diagram
- * in the same code panel, with a toggle to its source, copy, and a large
+ * in the same `DiagramPanel`, with a toggle to its source, copy, and a large
  * view. Source that Mermaid cannot show stays code, with a notice.
  */
 export const MermaidBlock = memo(function MermaidBlock({
@@ -58,12 +61,10 @@ export const MermaidBlock = memo(function MermaidBlock({
   const [rendered, setRendered] = useState<MermaidRender>();
   const [showCode, setShowCode] = useState(false);
   const [block, setBlock] = useState<HTMLDivElement | null>(null);
-  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const [near, setNear] = useState(false);
   const [inlineScale, setInlineScale] = useState(1);
   const image = useRef<HTMLDivElement>(null);
   const modal = useCreateModal();
-  const overflows = useOverflow(scroller);
   const cached = open ? undefined : cachedMermaid(source, theme);
   const result = cached ?? rendered;
 
@@ -118,13 +119,14 @@ export const MermaidBlock = memo(function MermaidBlock({
         language="mermaid"
         fileName={fileName}
         streaming={streaming}
+        panel="diagram"
         controls={
           diagram && (
             <>
               <Button
                 icon={showCode ? SvgEye : SvgCode}
-                size="2xs"
-                prominence="tertiary"
+                size="md"
+                prominence="internal"
                 tooltip={toggleLabel}
                 aria-label={toggleLabel}
                 onClick={() => setShowCode(!showCode)}
@@ -132,8 +134,8 @@ export const MermaidBlock = memo(function MermaidBlock({
               {!showCode && (
                 <Button
                   icon={SvgMaximize2}
-                  size="2xs"
-                  prominence="tertiary"
+                  size="md"
+                  prominence="internal"
                   tooltip={t("expandButton.label")}
                   aria-label={t("expandButton.label")}
                   aria-haspopup="dialog"
@@ -159,44 +161,34 @@ export const MermaidBlock = memo(function MermaidBlock({
         }
         view={
           open || (!result && streamed) ? undefined : !result ? (
-            <div
-              className="answer-mermaid answer-mermaid-pending"
-              style={{
-                minHeight: `clamp(5rem, ${source.split("\n").length * 1.5}rem, 20rem)`,
-              }}
+            <DiagramPanel.View
+              pending
+              scrollLabel={t("scrollArea.label")}
+              minHeight={`clamp(5rem, ${source.split("\n").length * 1.5}rem, 20rem)`}
             >
               <TextLoader font="secondary-body">{t("loading")}</TextLoader>
-            </div>
+            </DiagramPanel.View>
           ) : diagram && !showCode ? (
-            <div
-              className="answer-mermaid"
-              data-overflows={overflows || undefined}
-            >
+            <DiagramPanel.View scrollLabel={t("scrollArea.label")}>
               <div
-                ref={setScroller}
-                className="answer-mermaid-scroll"
-                {...horizontalScrollProps(overflows, t("scrollArea.label"))}
+                className="answer-mermaid-image"
+                // Fits the column and the height limit, but never below the
+                // smallest readable label; past that the panel scrolls.
+                style={{
+                  width: `max(${diagram.width * MIN_INLINE_SCALE}px, min(${diagram.width}px, 100%, ${(MAX_INLINE_HEIGHT_REM * diagram.width) / diagram.height}rem))`,
+                }}
               >
+                <MermaidImage ref={image} diagram={diagram} label={label} />
+                {/* A pointer shortcut to the large view; the Expand button
+                  is the control for keyboards and assistive technology. */}
                 <div
-                  className="answer-mermaid-image"
-                  // Fits the column and the height limit, but never below the
-                  // smallest readable label; past that the panel scrolls.
-                  style={{
-                    width: `max(${diagram.width * MIN_INLINE_SCALE}px, min(${diagram.width}px, 100%, ${(MAX_INLINE_HEIGHT_REM * diagram.width) / diagram.height}rem))`,
-                  }}
-                >
-                  <MermaidImage ref={image} diagram={diagram} label={label} />
-                  {/* A pointer shortcut to the large view; the Expand button
-                    is the control for keyboards and assistive technology. */}
-                  <div
-                    aria-hidden="true"
-                    data-testid="mermaid-open"
-                    className="answer-mermaid-open"
-                    onClick={openViewer}
-                  />
-                </div>
+                  aria-hidden="true"
+                  data-testid="mermaid-open"
+                  className="answer-mermaid-open"
+                  onClick={openViewer}
+                />
               </div>
-            </div>
+            </DiagramPanel.View>
           ) : undefined
         }
       />

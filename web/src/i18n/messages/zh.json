@@ -96,10 +96,14 @@
   "mcpOAuth": {
     "consent": {
       "title": "连接到 Onyx",
-      "request": "允许 {clientName} 搜索 Onyx 吗？",
+      "request": "允许未经验证的应用 {clientName} 搜索 Onyx 吗？",
+      "unverifiedTitle": "此应用未经 Onyx 验证",
+      "unverifiedDescription": "仅当这个连接是你自己发起的时才允许。",
+      "sendsAccessTo": "访问权限将发送到：{host}",
+      "nameFromApp": "此名称由应用自己设置。",
+      "nameFromHost": "应用名称来自 {host}。",
       "account": "当前登录账号：{email}",
       "workspace": "工作区：{workspaceName}",
-      "appAddress": "应用地址：{origin}",
       "access": "读取你有权访问的文档的搜索结果。使用网页搜索并打开网页。读取你的聊天记录。在新聊天中运行你的技能。",
       "allow": "允许访问",
       "deny": "拒绝",
@@ -120,6 +124,7 @@
       "empty": "没有已连接的应用。",
       "loading": "正在加载已连接的应用...",
       "expires": "到期日期：{date}",
+      "sendsAccessTo": "访问权限将发送到：{host}",
       "disconnect": "断开连接",
       "disconnectAriaLabel": "断开与 {clientName} 的连接",
       "pending": "正在断开连接...",
@@ -170,54 +175,17 @@
     "settings": {
       "label": "设置"
     },
+    "sharedPages": {
+      "label": "共享的产物"
+    },
     "signOut": {
       "label": "退出登录"
     }
   },
   "actions": {
-    "actionButtons": {
-      "authenticateButton": {
-        "ariaLabel": "为 {serverName} 设置身份验证",
-        "label": "设置身份验证"
-      },
-      "deleteButton": {
-        "ariaLabel": "删除 {serverName} 服务器",
-        "tooltip": "删除服务器"
-      },
-      "disconnectButton": {
-        "ariaLabel": "断开 {serverName} 服务器的连接",
-        "tooltip": "断开服务器连接"
-      },
-      "fetchingTools": {
-        "label": "正在获取工具..."
-      },
-      "manageButton": {
-        "ariaLabel": "管理 {serverName} 服务器",
-        "tooltip": "管理服务器"
-      },
-      "reconnectButton": {
-        "ariaLabel": "重新连接到 {serverName}",
-        "label": "重新连接"
-      },
-      "viewToolsButton": {
-        "ariaLabel": "查看 {serverName} 的工具",
-        "label": "{count, plural, one {查看 # 个工具} other {查看 # 个工具}}"
-      }
-    },
-    "actionCard": {
-      "card": {
-        "ariaLabel": "{title} 操作卡片"
-      }
-    },
     "actionLineItem": {
       "addConnectors": {
         "label": "添加连接器"
-      },
-      "configure": {
-        "tooltip": "配置"
-      },
-      "configureConnectors": {
-        "label": "配置连接器"
       },
       "disable": {
         "label": "禁用"
@@ -236,33 +204,19 @@
       }
     },
     "cardHeader": {
-      "disconnected": {
-        "label": "（已断开连接）"
-      },
-      "notAuthenticated": {
-        "label": "（未验证身份）"
-      },
       "renameButton": {
-        "ariaLabel": "重命名 {title}",
         "tooltip": "重命名"
-      }
-    },
-    "cardSkeleton": {
-      "card": {
-        "ariaLabel": "正在加载操作卡片"
       }
     },
     "disconnectModal": {
       "body": {
-        "confirmation": "确定要继续吗？",
         "description": "连接到 {name} 的所有工具将停止工作。如有需要，您可以稍后重新连接此服务器。"
       },
       "cancelButton": {
         "label": "取消"
       },
       "confirmButton": {
-        "label": "断开连接",
-        "pendingLabel": "正在断开连接..."
+        "label": "断开连接"
       },
       "deleteButton": {
         "label": "断开连接并删除"
@@ -328,34 +282,16 @@
       "disableAllSources": {
         "label": "禁用所有来源"
       },
-      "disableAllTools": {
-        "label": "禁用所有工具"
-      },
       "enableAllSources": {
         "label": "启用所有来源"
       },
-      "enableAllTools": {
-        "label": "启用所有工具"
-      },
       "manageActions": {
         "tooltip": "管理操作"
-      },
-      "mcpTools": {
-        "searchPlaceholder": "搜索 {server} 工具"
-      },
-      "moreActions": {
-        "label": "更多操作"
-      },
-      "reauthenticate": {
-        "label": "重新验证"
       },
       "search": {
         "placeholder": "搜索操作..."
       },
       "selectionSaveFailed": "无法保存此聊天的工具选择。",
-      "serverFallback": {
-        "label": "服务器"
-      },
       "sourceFilters": {
         "searchPlaceholder": "搜索筛选器"
       },
@@ -381,30 +317,12 @@
       }
     },
     "toolsSection": {
-      "foldButton": {
-        "label": "折叠"
-      },
       "search": {
-        "ariaLabel": "搜索工具",
         "placeholder": "搜索工具…"
       }
     },
     "placeholders": {
       "oauthScope": "https://www.googleapis.com/auth/logging.read"
-    },
-    "mcpSetup": {
-      "contactingServer": "正在连接服务器",
-      "detectingAuthentication": "正在检测身份验证",
-      "stageWaiting": "等待中",
-      "progress": "设置进度",
-      "serverStep": "服务器",
-      "connectionStep": "连接",
-      "detectedTransport": "传输方式：{transport}",
-      "authenticationUndetected": "在下一页选择身份验证方式。",
-      "details": "详细信息",
-      "serverDetails": "服务器详情",
-      "authentication": "身份验证",
-      "back": "返回"
     }
   },
   "admin": {
@@ -648,6 +566,9 @@
         "youtrack": {
           "description": "问题跟踪与项目管理"
         },
+        "dealcloud": {
+          "description": "交易、公司与联系人"
+        },
         "canvas": {
           "description": "课程、页面和公告"
         },
@@ -678,9 +599,6 @@
       },
       "totalUniqueUsers": {
         "label": "独立用户总数"
-      },
-      "unknownError": {
-        "message": "发生未知错误"
       }
     },
     "agents": {
@@ -692,52 +610,11 @@
           "ariaLabel": "展开此部分"
         }
       },
-      "deleteModal": {
-        "confirmation": {
-          "description": "确定要删除 <emphasis>{name}</emphasis> 吗？此操作无法撤销。"
-        },
-        "header": {
-          "title": "删除智能体"
-        },
-        "submitButton": {
-          "label": "删除"
-        }
-      },
       "emptyState": {
         "description": "没有与当前搜索匹配的智能体。",
-        "title": "未找到智能体"
-      },
-      "featuredModal": {
-        "addBody": {
-          "description": "精选智能体会显示在探索智能体列表的顶部，并自动固定到有访问权限的新用户的侧边栏中。用它在整个组织中突出推荐的智能体。"
-        },
-        "addHeader": {
-          "title": "将 {name} 设为精选"
-        },
-        "featureButton": {
-          "label": "设为精选"
-        },
-        "removeBody": {
-          "description": "此操作会将 {name} 从探索智能体列表顶部的精选区移除。新用户的侧边栏中不再固定该智能体，但已有的固定不受影响。"
-        },
-        "removeHeader": {
-          "title": "将 {name} 移出精选"
-        },
-        "unfeatureButton": {
-          "label": "取消精选"
-        }
-      },
-      "header": {
-        "description": "用智能体自定义 AI 的行为和知识。管理您组织中的智能体。",
-        "title": "智能体"
-      },
-      "modals": {
-        "accessNote": {
-          "description": "此操作不会改变谁可以访问该智能体。"
-        }
-      },
-      "newAgentButton": {
-        "label": "新建智能体"
+        "title": "未找到智能体",
+        "filterDescription": "没有与这些筛选条件匹配的智能体。请尝试其他筛选条件或搜索。",
+        "noAgents": "创建一个智能体以将其添加到你的组织。"
       },
       "reorderError": {
         "message": "更新智能体排序失败"
@@ -749,86 +626,50 @@
         "editAgentButton": {
           "label": "编辑智能体"
         },
-        "genericError": {
-          "message": "发生错误"
-        },
-        "listItem": {
-          "title": "列出智能体"
-        },
-        "menuButton": {
-          "ariaLabel": "智能体操作"
-        },
-        "relistAgentButton": {
-          "label": "重新列出智能体"
-        },
-        "removeFeaturedButton": {
-          "label": "取消精选"
-        },
-        "setFeaturedButton": {
-          "label": "设为精选"
-        },
         "shareItem": {
           "title": "共享"
-        },
-        "statsItem": {
-          "title": "统计"
-        },
-        "unlistItem": {
-          "title": "取消列出智能体"
-        },
-        "updateSuccess": {
-          "message": "{name} 更新成功。"
         }
       },
       "search": {
         "placeholder": "搜索智能体..."
       },
       "table": {
-        "access": {
-          "featured": {
-            "label": "精选"
-          },
-          "private": {
-            "label": "私有"
-          },
-          "public": {
-            "label": "组织"
-          },
-          "shared": {
-            "label": "共享"
-          },
-          "unlisted": {
-            "label": "未列出"
-          }
-        },
-        "accessColumn": {
-          "header": "访问权限"
-        },
-        "createdBy": {
-          "system": {
-            "label": "系统"
-          }
-        },
         "createdByColumn": {
           "header": "创建者"
         },
-        "descriptionColumn": {
-          "header": "描述"
-        },
         "nameColumn": {
           "header": "名称"
+        },
+        "selectReason": {
+          "noEditAccess": "你只能选择可以共享或删除的智能体。"
         }
       },
-      "unlistModal": {
-        "body": {
-          "description": "取消列出的智能体不会显示在探索智能体列表中，但仍可通过直接链接访问；之前使用过或固定过它的用户也仍可访问。"
-        },
-        "header": {
-          "title": "取消列出 *{name}*"
-        },
-        "submitButton": {
-          "label": "取消列出"
-        }
+      "bulk": {
+        "updated": "{count, plural, one {已更新 # 个智能体} other {已更新 # 个智能体}}",
+        "failed": "无法更新智能体。请重试。",
+        "partialFailure": "{count, plural, one {# 个智能体无法更新} other {# 个智能体无法更新}}",
+        "deleted": "{count, plural, one {已删除 # 个智能体} other {已删除 # 个智能体}}",
+        "deleteFailure": "{count, plural, one {# 个智能体无法删除} other {# 个智能体无法删除}}",
+        "deleteTitle": "{count, plural, one {删除 # 个智能体？} other {删除 # 个智能体？}}",
+        "deleteDescription": "{count, plural, =1 {这会为所有有访问权限的人移除所选智能体。此操作无法撤销。} other {这会为所有有访问权限的人移除所选的 # 个智能体。此操作无法撤销。}}",
+        "deleteOneTitle": "删除 {name}？",
+        "deleteOneDescription": "这会为所有有访问权限的人移除该智能体。此操作无法撤销。",
+        "shareTitle": "{count, plural, one {更新 # 个智能体的访问权限} other {更新 # 个智能体的访问权限}}",
+        "shareDescription": "将这些更改应用到每个所选智能体。未更改的设置保留当前值。",
+        "availabilityDescription": "选择成员如何获得所选智能体。适用于组织中所有人都可访问的智能体。",
+        "addAccessDescription": "将这些人员和群组添加到每个所选智能体。列出的人员和群组获得所选权限。其他人保留当前访问权限。",
+        "apply": "{count, plural, one {应用到 # 个智能体} other {应用到 # 个智能体}}"
+      },
+      "ownerFilter": {
+        "label": "按所有者筛选",
+        "all": "所有所有者",
+        "groups": "群组",
+        "people": "人员",
+        "none": "无所有者"
+      },
+      "accessFilter": {
+        "label": "按访问权限筛选",
+        "all": "所有访问权限"
       }
     },
     "analytics": {
@@ -870,32 +711,13 @@
         },
         "title": "反馈"
       },
-      "page": {
-        "description": "了解您的工作区在查询、反馈和智能体方面如何使用 {appName}。"
-      },
       "reports": {
-        "calendar": {
-          "pickEnd": {
-            "label": "选择时间段的结束日期"
-          },
-          "pickStart": {
-            "label": "选择时间段的开始日期"
-          }
-        },
-        "description": "将每位用户的使用情况导出为包含 CSV 文件的 ZIP 压缩包。报告在后台生成，并保留在此处。",
         "empty": {
           "description": "暂无报告。选择一个时间段，生成第一份报告。"
         },
         "generateButton": {
           "label": "生成报告",
-          "pendingLabel": "正在生成…"
-        },
-        "listError": {
-          "title": "加载使用报告失败。"
-        },
-        "pendingRow": {
-          "slowDescription": "仍在处理。您可以离开此页面，报告完成后会显示在这里。",
-          "title": "正在准备报告…"
+          "pendingTooltip": "正在生成报告。请等待其准备就绪。"
         },
         "period": {
           "allTime": {
@@ -925,17 +747,47 @@
           },
           "systemRequestor": {
             "label": "系统"
-          }
+          },
+          "deleteButton": {
+            "tooltip": "删除报告",
+            "ariaLabel": "删除 {label} 的报告"
+          },
+          "arrivedStatus": "您的报告已准备就绪。"
         },
-        "title": "使用报告",
         "toasts": {
-          "ready": "使用报告已就绪。",
           "startFailed": "启动报告生成失败：{message}",
-          "unknownError": "未知错误"
+          "unknownError": "未知错误",
+          "renameFailed": "无法重命名报告。",
+          "deleteFailed": "无法删除报告。",
+          "cancelFailed": "无法取消报告。"
         },
         "failedRow": {
           "title": "报告生成失败",
           "description": "请求时间：{time}。请生成新报告以重试。"
+        },
+        "search": {
+          "item": "报告"
+        },
+        "delete": {
+          "confirm": {
+            "title": "删除报告",
+            "description": "{name} 及其 ZIP 文件将被删除。此操作无法撤销。",
+            "submit": "删除",
+            "submitting": "正在删除…"
+          }
+        },
+        "calendar": {
+          "pickEnd": {
+            "label": "选择时间段的结束日期"
+          },
+          "pickStart": {
+            "label": "选择时间段的开始日期"
+          }
+        },
+        "pendingRow": {
+          "cancelButton": {
+            "tooltip": "取消生成报告"
+          }
         }
       },
       "slackChannelChart": {
@@ -1000,17 +852,10 @@
         }
       },
       "checkout": {
-        "adjustPlan": {
-          "label": "调整方案"
-        },
         "annual": {
           "label": "按年"
         },
-        "annualBadge": {
-          "label": "节省 20%"
-        },
         "billingCycle": {
-          "description": "1 个月免费试用结束后",
           "title": "计费周期"
         },
         "continueToPayment": {
@@ -1025,21 +870,15 @@
         "monthly": {
           "label": "按月"
         },
-        "perSeatMonth": {
-          "label": "每席位/月"
-        },
         "plan": {
-          "title": "商业版"
-        },
-        "price": {
-          "label": "${price}"
+          "title": "续订企业版套餐"
         },
         "seats": {
           "description": "{count, plural, one {当前用户和 Slack 账号至少需要 # 个席位。} other {当前用户和 Slack 账号至少需要 # 个席位。}}",
           "title": "席位数量"
         },
-        "trialBilling": {
-          "text": "在您的 1 个月免费试用结束后，我们将于 <value>{date}</value> 向您收费。"
+        "cancel": {
+          "label": "取消"
         }
       },
       "downgrade": {
@@ -1058,7 +897,7 @@
             "loading": "正在降级..."
           },
           "deleted": {
-            "text": "**删除：** 用户组、服务账户 API 密钥、令牌速率限制和钩子；"
+            "text": "**删除：** 用户组、产物与用户组的共享、服务账户 API 密钥、令牌速率限制和钩子；"
           },
           "description": "移除您的许可证和所有付费功能。",
           "disabled": {
@@ -1102,6 +941,9 @@
         },
         "viewPlans": {
           "title": "查看套餐"
+        },
+        "renewPlan": {
+          "title": "续订套餐"
         }
       },
       "info": {
@@ -1216,24 +1058,6 @@
         }
       },
       "plans": {
-        "business": {
-          "button": {
-            "label": "购买商业版套餐"
-          },
-          "description": "每席位/月，按年计费\n按月计费则为每席位 $25",
-          "features": {
-            "apiKeys": "服务账号 API 密钥",
-            "documentPermissions": "继承文档权限",
-            "encryption": "机密信息加密",
-            "queryHistory": "查询历史与使用情况看板",
-            "rbac": "基于角色的访问控制（RBAC）",
-            "selfHosting": "自托管（可选）",
-            "theming": "自定义主题"
-          },
-          "featuresPrefix": "借助 AI 帮助您的团队完成更多工作。",
-          "pricing": "$20",
-          "title": "商业版"
-        },
         "card": {
           "ariaLabel": "{plan} 套餐卡片"
         },
@@ -1253,13 +1077,17 @@
             "scim": "SCIM / 用户组同步",
             "support": "企业级 SLA 与优先支持",
             "usageLimits": "可配置的用量限制",
-            "whiteLabeling": "完整白标定制"
+            "whiteLabeling": "完整白标定制",
+            "apiKeys": "服务账号 API 密钥",
+            "documentPermissions": "继承文档权限",
+            "encryption": "机密信息加密",
+            "queryHistory": "查询历史与使用情况看板",
+            "rbac": "基于角色的访问控制（RBAC）",
+            "selfHosting": "自托管（可选）",
+            "theming": "自定义主题"
           },
-          "featuresPrefix": "包含商业版套餐的全部功能，另加：",
+          "featuresPrefix": "借助 AI 帮助您的团队完成更多工作。",
           "title": "企业版"
-        },
-        "includedInPlan": {
-          "label": "已包含在您的套餐中"
         }
       },
       "seats": {
@@ -1306,9 +1134,6 @@
         }
       },
       "subscription": {
-        "businessPlan": {
-          "name": "商业版套餐"
-        },
         "connectToStripe": {
           "label": "连接到 Stripe"
         },
@@ -1336,6 +1161,9 @@
         "syncing": {
           "label": "同步中..."
         },
+        "trial": {
+          "subtitle": "免费试用"
+        },
         "trialDays": {
           "subtitle": "试用将在 {days} 天后结束。需在 {date} 付款"
         },
@@ -1345,23 +1173,22 @@
         "trialTomorrow": {
           "subtitle": "试用明天结束。需在 {date} 付款"
         },
-        "upgradeNow": {
-          "label": "立即升级"
-        },
-        "upgrading": {
-          "label": "升级中..."
-        },
         "validUntil": {
           "subtitle": "有效期至 {date}"
         },
         "viewPlanDetails": {
           "label": "查看套餐详情"
+        },
+        "renewPlan": {
+          "label": "续订套餐"
+        },
+        "trialEnds": {
+          "subtitle": "试用将于 {date} 结束"
         }
       },
       "toasts": {
-        "endTrialFailed": "结束试用失败",
         "licenseSyncFailed": "许可证同步失败",
-        "paymentMethodRequired": "请先添加付款方式，然后重试升级。",
+        "portalFailed": "无法打开账单门户",
         "syncLicenseFailed": "同步许可证失败"
       }
     },
@@ -1420,7 +1247,7 @@
         "title": "默认语言"
       },
       "disableDefaultChat": {
-        "description": "这会移除默认聊天。用户将始终在智能体中开始，新聊天将在其最近使用的智能体中创建。设置[精选智能体](/admin/agents)以帮助新用户快速上手。",
+        "description": "这会移除默认聊天。用户将始终在智能体中开始，新聊天将在其最近使用的智能体中创建。将[智能体](/admin/agents)设为默认开启以帮助新用户快速上手。",
         "title": "始终从智能体开始"
       },
       "fileLimits": {
@@ -1449,12 +1276,8 @@
         "description": "组织范围的对话设置和默认值。用户可以在个人设置中覆盖其中部分项。"
       },
       "mcpServer": {
-        "authTooltip": "启用此 MCP 服务器的工具前，请先完成身份验证。",
         "expandButton": {
           "label": "展开"
-        },
-        "foldButton": {
-          "label": "折叠"
         },
         "search": {
           "placeholder": "搜索工具..."
@@ -1486,7 +1309,8 @@
             "citationNote": "仅在使用搜索工具时包含。",
             "currentDatetime": "`{token}` - 以易读格式显示的当前日期和星期。",
             "intro": "您可以在提示词中使用以下占位符：",
-            "reminderTag": "`{token}` - 如何解读用户消息中系统提醒的说明。"
+            "reminderTag": "`{token}` - 如何解读用户消息中系统提醒的说明。",
+            "diagramGuidance": "`{token}` - 网页应用会把 Mermaid 代码块显示为图表。在 Slack 和其他应用中为空。"
           },
           "restoreTooltip": "恢复默认",
           "saveButton": {
@@ -1520,7 +1344,6 @@
         "memoryDreamingModelUpdateFailed": "无法更新记忆模型"
       },
       "tools": {
-        "description": "对话可以使用的工具和能力。此项不适用于智能体。",
         "pluginsNote": "在[集成]({url})中管理 MCP 服务器和 OpenAPI 应用。",
         "imageGeneration": {
           "description": "使用 AI 工具生成和处理图像。",
@@ -1553,15 +1376,130 @@
         "title": "记忆",
         "description": "让智能体在各次聊天之间记住每位用户的信息。每天一次，它会整理聊过天的每位用户的记忆：补充遗漏的信息、合并重复项并删除过时的笔记。用户可以在设置中查看自己的记忆。"
       },
+      "hostedPages": {
+        "title": "产物",
+        "description": "允许用户将聊天中的 HTML 文件发布为带有专属链接的产物。产物会运行其脚本。只有所有者以及所有者与之共享的人员可以打开产物。",
+        "retention": {
+          "title": "未使用产物的保留时间",
+          "description": "如果在这段时间内无人打开已发布的产物，Onyx 会删除该产物及其文件。所有者会提前一周收到通知。",
+          "days": "{days, plural, other {# 天}}"
+        },
+        "dataRequests": {
+          "title": "数据请求",
+          "description": "允许已发布的产物通过其所有者的集成读取数据，供所有可以打开该产物的人使用。关闭期间，产物及其保存的数据仍可使用，但不会运行任何数据请求。"
+        },
+        "manage": {
+          "title": "所有产物",
+          "description": "查看工作区中的所有已发布的产物及其共享对象。可移除共享或删除产物。"
+        }
+      },
       "memoryDreamingModel": {
         "description": "每天整理一次每位用户的记忆。请使用 Claude Haiku 或 GPT-6 Luna 等小型模型。前沿模型的成本高出 40 到 80 倍。",
         "title": "记忆模型"
       }
     },
+    "hostedPages": {
+      "page": {
+        "description": "工作区中的所有已发布的产物。管理员无法打开其他用户的产物。",
+        "error": {
+          "description": "无法加载产物。"
+        }
+      },
+      "list": {
+        "search": {
+          "placeholder": "搜索产物或所有者..."
+        },
+        "empty": {
+          "description": "还没有产物。用户发布聊天中的 HTML 文件后，产物会显示在这里。"
+        }
+      },
+      "table": {
+        "columns": {
+          "page": {
+            "header": "产物"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "sharedWith": {
+            "header": "共享对象"
+          },
+          "reads": {
+            "header": "读取"
+          },
+          "published": {
+            "header": "上次发布"
+          },
+          "lastOpened": {
+            "header": "上次打开"
+          }
+        },
+        "neverOpened": "从未",
+        "notShared": "未共享",
+        "readsNothing": "无",
+        "shares": {
+          "more": "+{count}",
+          "menu": {
+            "label": "{name} 的共享",
+            "title": "移除访问权限"
+          }
+        },
+        "handOverButton": {
+          "tooltip": "移交产物",
+          "label": "移交 {name}"
+        },
+        "deleteButton": {
+          "tooltip": "删除产物",
+          "label": "删除 {name}"
+        },
+        "noMatch": {
+          "title": "未找到产物",
+          "description": "没有与搜索匹配的产物或所有者。"
+        }
+      },
+      "deleteModal": {
+        "title": "删除产物",
+        "description": "要删除 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？文件及其所有版本都会被删除，所有者无法恢复。",
+        "submit": {
+          "label": "删除"
+        }
+      },
+      "handOverModal": {
+        "title": "移交产物",
+        "description": "将 <strong>{owner}</strong> 的 <strong>{name}</strong> 移交给新的所有者。当前所有者将失去此产物。产物会连同其链接、版本、共享和保存的数据一起转给新所有者。在新所有者开启之前，其数据请求将关闭。当前所有者为此产物设置的自动化将暂停。",
+        "newOwner": {
+          "label": "新所有者",
+          "placeholder": "选择用户",
+          "currentOwner": "当前所有者",
+          "loadError": "无法加载用户。"
+        },
+        "submit": {
+          "label": "移交"
+        }
+      },
+      "removeShareModal": {
+        "title": "移除共享",
+        "description": {
+          "user": "要停止与 <strong>{sharedWith}</strong> 共享 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？所有者可以再次共享该产物。",
+          "group": "要停止与群组 <strong>{sharedWith}</strong> 共享 <strong>{owner}</strong> 的 <strong>{name}</strong> 吗？所有者可以再次共享该产物。"
+        },
+        "submit": {
+          "label": "移除"
+        }
+      },
+      "toasts": {
+        "deleted": "已删除 {name}。",
+        "deleteFailed": "无法删除产物。",
+        "shareRemoved": "已移除共享。",
+        "shareRemovedDetail": "{name} 不再与 {sharedWith} 共享。",
+        "shareRemoveFailed": "无法移除共享。",
+        "handedOver": "已将 {name} 移交给 {owner}。",
+        "handOverFailed": "无法移交产物。"
+      }
+    },
     "connector": {
       "advancedConfig": {
         "duration": {
-          "days": "{count, plural, one {# 天} other {# 天}}",
           "hours": "{count, plural, one {# 小时} other {# 小时}}",
           "minutes": "{count, plural, one {# 分钟} other {# 分钟}}"
         }
@@ -1577,10 +1515,7 @@
         }
       },
       "credentialForm": {
-        "errorToast": "错误：{detail}",
-        "successToast": "成功！",
         "updateButton": {
-          "ariaLabel": "更新凭据",
           "label": "更新"
         }
       },
@@ -1591,11 +1526,6 @@
       "deletionError": {
         "description": "尝试删除连接器时发生此错误。您可以点击“删除”按钮重新尝试删除。",
         "title": "删除错误"
-      },
-      "docsLink": {
-        "checkOutDocs": {
-          "text": "有关配置此连接器的更多信息，请查看<link>我们的文档</link>。"
-        }
       },
       "fileManagement": {
         "addFilesButton": {
@@ -1651,14 +1581,6 @@
         },
         "units": "{count, plural, other {个文件}}"
       },
-      "fileUpload": {
-        "dropzone": {
-          "message": "将{multiple, select, true {文件} other {文件}}拖放到此处，或点击选择{multiple, select, true {文件} other {文件}}"
-        },
-        "selectedFiles": {
-          "heading": "{multiple, select, true {已选择的文件} other {已选择的文件}}"
-        }
-      },
       "groupRestriction": {
         "empty": {
           "description": "限制需要群组。关闭限制以保留从来源同步的访问权限。",
@@ -1697,8 +1619,7 @@
         "reIndex": {
           "tooltip": {
             "indexing": "索引正在进行中，无法重新索引",
-            "invalid": "重新索引前请先修复连接器配置",
-            "paused": "重新索引前请先恢复连接器"
+            "invalid": "重新索引前请先修复连接器配置"
           }
         },
         "toggleStatus": {
@@ -1777,91 +1698,6 @@
           "postProcessing": {
             "label": "后处理"
           }
-        },
-        "stages": {
-          "batchLoad": {
-            "label": "批次加载"
-          },
-          "batchTotal": {
-            "label": "批次总计"
-          },
-          "batchUnaccounted": {
-            "label": "未归类"
-          },
-          "checkpointLoad": {
-            "label": "检查点加载"
-          },
-          "chunking": {
-            "label": "分块"
-          },
-          "connectorFetch": {
-            "label": "连接器抓取"
-          },
-          "connectorValidation": {
-            "label": "连接器验证"
-          },
-          "contextualRag": {
-            "label": "上下文 RAG"
-          },
-          "coordLockAcquireWait": {
-            "label": "协调锁获取等待"
-          },
-          "coordinationUpdate": {
-            "label": "协调更新"
-          },
-          "docBatchEnqueue": {
-            "label": "文档批次入队"
-          },
-          "docBatchStore": {
-            "label": "文档批次存储"
-          },
-          "docDbPrepare": {
-            "label": "文档数据库准备"
-          },
-          "docLockAcquireWait": {
-            "label": "文档锁等待"
-          },
-          "docprocessingSetup": {
-            "label": "文档处理初始化"
-          },
-          "embedding": {
-            "label": "Embedding"
-          },
-          "enrichmentPrep": {
-            "label": "元数据填充准备"
-          },
-          "finalization": {
-            "label": "收尾"
-          },
-          "gcCollect": {
-            "label": "垃圾回收"
-          },
-          "hierarchyUpsert": {
-            "label": "层级写入"
-          },
-          "imageProcessing": {
-            "label": "图片处理"
-          },
-          "permissionValidation": {
-            "label": "权限校验"
-          },
-          "postIndexDbUpdate": {
-            "label": "索引后数据库更新"
-          },
-          "queueWait": {
-            "label": "队列等待"
-          },
-          "vectorDbWrite": {
-            "label": "向量数据库写入"
-          },
-          "embeddingRateLimitWait": {
-            "label": "嵌入速率限制等待",
-            "description": "嵌入请求因索引设置中的嵌入速率限制而等待的时间。属于嵌入阶段，为所有嵌入线程的总和。"
-          },
-          "embeddingProviderThrottleWait": {
-            "label": "提供商限流等待",
-            "description": "嵌入提供商限流后嵌入请求等待的时间。属于嵌入阶段，为所有嵌入线程的总和。"
-          }
         }
       },
       "statusCard": {
@@ -1886,8 +1722,6 @@
         },
         "hold": {
           "checks_running": "正在运行索引前检查",
-          "checks_failed_to_run": "已暂停：检查无法运行",
-          "required_checks_failed": "已暂停：必需的检查失败",
           "start": "开始索引",
           "released": "索引已开始",
           "releaseFailed": "无法开始索引",
@@ -1899,9 +1733,18 @@
           "last": "上次同步 {when}",
           "never": "尚未同步",
           "neverTooltip": "在权限同步完成之前，已索引的文档将无法被搜索。",
-          "waitingForFirstIndex": "等待首次索引",
+          "waitingForFirstIndex": "首次索引完成后",
           "docsLabel": "已同步权限的文档",
-          "groupsLabel": "群组成员关系"
+          "groupsLabel": "群组成员关系",
+          "syncingDocs": "正在同步文档权限",
+          "syncingGroups": "正在同步群组",
+          "syncingDocsAndGroups": "正在同步文档与群组",
+          "lastSyncFailed": "上次同步失败",
+          "lastSyncCanceled": "上次同步已取消",
+          "syncQueued": "同步排队中",
+          "permissionSyncFailing": "权限同步持续失败",
+          "groupSyncFailed": "群组同步失败",
+          "groupSyncFailing": "群组同步持续失败"
         },
         "actions": {
           "showActivities": "显示活动",
@@ -2088,9 +1931,7 @@
           "indexed": "已索引",
           "synced": "已同步",
           "removed": "已移除",
-          "checksRun": "{count, plural, other {已运行 # 项检查}}",
-          "memberships": "个成员关系",
-          "checks": "项检查已运行"
+          "checksRun": "{count, plural, other {已运行 # 项检查}}"
         },
         "counts": {
           "newDocs": "{count, plural, other {本次运行新加入索引的文档 # 个}}",
@@ -2133,7 +1974,6 @@
           "pastRuns": "{count, plural, other {# 次过去的运行}}",
           "description": "运行在后台调度，可能需要一点时间才会显示。"
         },
-        "units": "{count, plural, other {个运行}}",
         "errorModal": {
           "indexing": "索引运行错误",
           "doc_permission_sync": "文档权限同步错误",
@@ -2309,8 +2149,7 @@
         },
         "trace": {
           "header": "堆栈跟踪 • 运行 ID：{id}",
-          "copy": "复制堆栈跟踪",
-          "runId": "运行 ID：{id}"
+          "copy": "复制堆栈跟踪"
         },
         "actions": {
           "resolve": "解决",
@@ -2425,12 +2264,6 @@
         "connectWithTab": {
           "label": "OAuth"
         },
-        "createCredentialButton": {
-          "label": "新建"
-        },
-        "credentialModal": {
-          "title": "创建 {source} 凭据"
-        },
         "credentialsLoadFailed": {
           "description": "当前无法设置凭据。请刷新页面或稍后重试。",
           "title": "无法加载你的凭据"
@@ -2460,14 +2293,8 @@
         "newAccountButton": {
           "label": "新建 {source} 账户"
         },
-        "oauthRedirectFailed": {
-          "message": "无法将您重定向到 {source} 登录页面。请重试。"
-        },
         "oauthStartFailed": {
           "toast": "无法启动 OAuth"
-        },
-        "oauthUrlFailed": {
-          "toast": "获取 OAuth URL 失败"
         },
         "retryButton": {
           "label": "重试"
@@ -2977,6 +2804,19 @@
             "projects": {
               "label": "项目",
               "description": "要索引的项目简称（例如 ABC）。留空则索引令牌可读取的所有项目。"
+            }
+          }
+        },
+        "dealcloud": {
+          "description": "配置 DealCloud 连接器",
+          "fields": {
+            "base_url": {
+              "label": "DealCloud 站点 URL",
+              "description": "您的 DealCloud 站点地址，例如 https://example.dealcloud.com。"
+            },
+            "entry_types": {
+              "label": "对象",
+              "description": "要索引的对象的 API 名称（例如 Company、Deal）。留空则索引 API 用户可读取的所有对象（Attachment 除外）。"
             }
           }
         },
@@ -3713,6 +3553,10 @@
             "grant_end_users": {
               "label": "向最终用户授予访问权限",
               "description": "在权限同步时，也向最终用户（请求者、抄送人以及共享工单的组织成员）授予其没有内部备注的工单的访问权限。为此，每次同步都会读取这些工单的评论，在大型账户上会使同步明显变慢。关闭时，只有客服和管理员可以访问工单。"
+            },
+            "permission_email_domains": {
+              "label": "权限邮箱域名",
+              "description": "启用权限同步时，仅向邮箱属于这些域名之一（例如 `acme.com`）的 Zendesk 用户授予访问权限。当您的 Zendesk 账户中的用户（例如客户）远多于使用 Onyx 的人员时使用此选项。留空则向所有用户授予访问权限。"
             }
           }
         },
@@ -4126,8 +3970,7 @@
         },
         "model": {
           "description": "对所选的此模型应用成本覆盖。",
-          "label": "模型",
-          "placeholder": "选择模型"
+          "label": "模型"
         },
         "outputRate": {
           "label": "输出价格"
@@ -4168,14 +4011,6 @@
       }
     },
     "credentials": {
-      "card": {
-        "createdOn": {
-          "label": "创建于 <i>{date}</i>"
-        },
-        "createdOnBy": {
-          "label": "由 <i>{email}</i> 创建于 <i>{date}</i>"
-        }
-      },
       "create": {
         "accountEmailField": {
           "subDescription": "请使用拥有该 API 令牌的账户邮箱。"
@@ -4236,6 +4071,7 @@
         "secretAccessKey": "{source} 秘密访问密钥",
         "accountId": "{source} 账户 ID",
         "apiToken": "API 令牌",
+        "apiKey": "{source} API 密钥",
         "clientId": "{source} 客户端 ID",
         "clientSecret": "{source} 客户端密钥",
         "clientToken": "{source} 客户端令牌",
@@ -4295,6 +4131,7 @@
         "jiraUserEmail": "Jira Cloud 必填。",
         "lumappsServiceUser": "要代表其建立索引的用户。",
         "youtrackToken": "可读取所有待索引项目的 YouTrack 用户的永久令牌。请在 YouTrack 个人资料的“账户安全”中创建。",
+        "dealcloudApiKey": "可读取所有待索引对象的 DealCloud 用户的 API 密钥。请在该用户的 DealCloud 个人资料的“API Key”中启用并复制。该用户所在的组需要 API 功能。",
         "azureDatalakeAccountKey": "在 Azure 门户中打开存储帐户,然后打开“安全性 + 网络”,再打开“访问密钥”。",
         "smbDomain": "可选。Active Directory 域的 NetBIOS 名称或 DNS 名称。如果是文件服务器的本地帐户，请留空。",
         "smbKerberosRealm": "Active Directory 域的 DNS 名称（大写），例如 CORP.EXAMPLE.COM。",
@@ -4692,9 +4529,6 @@
       "feedback": {
         "loadError": {
           "message": "加载文档出错 - {detail}"
-        },
-        "loading": {
-          "label": "加载中"
         },
         "mostDisliked": {
           "title": "点踩最多的文档"
@@ -6059,7 +5893,6 @@
         "modelNameRequired": "模型名称为必填项",
         "reducedDimensionTooLarge": "必须小于模型维度",
         "serviceAccountJsonInvalid": "必须是有效的 Google 服务账号 JSON 文件",
-        "serviceAccountJsonRequired": "服务账号 JSON 为必填项",
         "targetUrlRequired": "目标 URL 为必填项",
         "urlInvalid": "必须是有效的 URL",
         "googleProjectRequired": "必须填写 GCP 项目 ID"
@@ -6168,16 +6001,15 @@
         },
         "statusFilter": {
           "label": "状态",
-          "all": "全部状态",
-          "running": "进行中"
+          "all": "全部状态"
         },
         "counts": {
           "indexed": "{count, plural, other {# 个连接器已索引}}",
-          "running": "{indexing, plural, other {# 个正在索引}}，{syncing, plural, other {# 个正在同步}}",
           "failed": "{count, plural, other {# 个连接器失败}}",
           "paused": "{count, plural, other {# 个连接器已暂停}}",
           "scheduled": "{count, plural, other {# 个连接器已计划}}",
-          "deleting": "{count, plural, other {# 个连接器正在删除}}"
+          "deleting": "{count, plural, other {# 个连接器正在删除}}",
+          "indexing": "{count, plural, other {# 个连接器正在建立索引}}"
         },
         "access": {
           "public": "对整个组织公开",
@@ -6189,7 +6021,28 @@
         "detail": {
           "queued": "队列中第 {position, selectordinal, other {#}} 位",
           "lastIndexed": "上次索引 {when}",
-          "neverIndexed": "尚未索引"
+          "neverIndexed": "尚未索引",
+          "deleting": "正在删除连接器",
+          "checkCredentials": "请检查凭据",
+          "checksFailedHeld": "预检失败 · 已暂停",
+          "checksRunning": "正在运行预检",
+          "repeatedFailures": "连续失败",
+          "initialIndexFailed": "首次索引失败",
+          "lastIndexCanceled": "上次索引已取消",
+          "lastRefreshFailed": "上次刷新失败",
+          "lastRefreshCanceled": "上次刷新已取消",
+          "nextRefreshQueued": "下次刷新排队 #{position}",
+          "retrying": "正在重试",
+          "retryingRate": "正在重试 · {rate} 篇/分",
+          "backfilling": "正在回填",
+          "backfillingRate": "正在回填 · {rate} 篇/分",
+          "syncingPermissions": "正在同步权限",
+          "syncingGroups": "正在同步群组",
+          "syncingDocsAndGroups": "正在同步文档与群组",
+          "permissionSyncFailed": "权限同步失败",
+          "permissionSyncFailing": "权限同步持续失败",
+          "groupSyncFailed": "群组同步失败",
+          "groupSyncFailing": "群组同步持续失败"
         },
         "docs": {
           "label": "文档",
@@ -6240,7 +6093,6 @@
         "title": "聊天模型"
       },
       "deleteModal": {
-        "defaultProviderWarning": "无法删除默认提供商。请先将其他提供商设为默认，再删除此提供商。",
         "description": "提供商 **{provider}** 的所有 LLM 模型都将被移除，后续对话中无法使用。聊天记录会保留。",
         "lastProviderNote": "请连接其他提供商以继续使用对话。",
         "submit": {
@@ -6689,8 +6541,6 @@
         "toasts": {
           "providerEnableFailed": "启用提供商失败：{message}",
           "providerUpdateFailed": "更新提供商失败：{message}",
-          "testApiKeyFailed": "测试 API 密钥时出错。",
-          "testCustomProviderFailed": "测试自定义提供商时出错。",
           "testProviderFailed": "测试提供商时出错。"
         },
         "validation": {
@@ -7018,30 +6868,41 @@
           "label": "未归属"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "所有模型"
-        },
-        "allProviders": {
-          "label": "所有提供商"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · 系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
-        "emptyDescription": "系统用量是 {appName} 在后台运行而非为特定用户运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
-        "error": {
-          "title": "无法加载此期间的系统用量。"
-        },
-        "title": "系统用量"
+        "description": "{appName} 在后台运行的 LLM 活动。例如图像摘要和上下文 RAG 处理。",
+        "title": "系统"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "单日支出最高",
+          "label": "用量最高的一天"
+        },
+        "cacheReads": {
+          "detail": "从缓存读取的令牌",
+          "label": "缓存读取"
+        },
+        "cacheWrites": {
+          "detail": "写入缓存的令牌",
+          "label": "缓存写入"
+        },
         "spend": {
+          "detail": "后台 LLM 活动",
           "label": "系统支出"
         },
         "tokens": {
-          "label": "总 Token 数"
+          "detail": "输入(包括缓存读取)和输出",
+          "label": "系统 Token 数"
+        },
+        "topCategory": {
+          "detail": "按类别支出最高",
+          "label": "最高类别"
+        },
+        "topModel": {
+          "detail": "按模型支出最高",
+          "label": "最高模型"
         },
         "unattributed": {
+          "detail": "未记录功能的用量",
           "label": "未归属支出"
         }
       },
@@ -7049,57 +6910,47 @@
         "columns": {
           "category": {
             "header": "类别"
-          },
-          "input": {
-            "header": "输入"
-          },
-          "output": {
-            "header": "输出"
-          },
-          "spend": {
-            "header": "支出"
-          },
-          "tokens": {
-            "header": "Token"
           }
-        },
-        "empty": {
-          "description": "没有符合当前筛选条件的系统用量。"
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · 费用根据记录的模型用量计算。",
-        "emptyDescription": "所选期间内每位用户的支出和 token 用量。",
-        "error": {
-          "title": "加载此期间的用量失败。"
-        },
-        "title": "用量概览"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} 位用户有记录",
+          "detail": "有用量记录的用户",
           "label": "活跃用户"
         },
+        "busiestDay": {
+          "detail": "单日支出最高",
+          "label": "用量最高的一天"
+        },
+        "cacheReads": {
+          "detail": "从缓存读取的令牌",
+          "label": "缓存读取"
+        },
+        "cacheWrites": {
+          "detail": "写入缓存的令牌",
+          "label": "缓存写入"
+        },
+        "topModel": {
+          "detail": "按模型支出最高",
+          "label": "最高模型"
+        },
         "topSpender": {
-          "label": "支出最高的用户",
-          "noSpend": "未记录支出"
+          "detail": "此期间支出最高",
+          "label": "支出最高的用户"
         },
         "totalTokens": {
           "detail": "输入（含缓存读取）和输出",
-          "label": "token 总数"
+          "label": "用户 Token 数"
         },
         "workspaceSpend": {
           "detail": "所有列出用户的合计",
-          "label": "工作区支出"
+          "label": "用户支出"
         }
       },
       "users": {
-        "description": "按支出从高到低排序。请先筛选列表，再选择用户查看完整明细。",
-        "empty": {
-          "description": "此期间没有用量记录。"
-        },
+        "description": "由用户发起的 LLM 活动。例如聊天消息和智能体运行。",
         "title": "用户"
       }
     },
@@ -7228,6 +7079,13 @@
     },
     "scim": {
       "card": {
+        "baseUrl": {
+          "copy": {
+            "tooltip": "复制 SCIM 基础 URL"
+          },
+          "description": "在身份提供商的 SCIM 设置中输入此 URL。",
+          "title": "SCIM 基础 URL"
+        },
         "connected": {
           "label": "已连接"
         },
@@ -7361,7 +7219,8 @@
           "usageOnly": {
             "description": "不存储任何消息内容。仍会跟踪 token 用量，且这些对话不会出现在查询历史中。",
             "label": "仅用量"
-          }
+          },
+          "offTooltip": "无痕聊天已关闭，因此此设置不起作用。开启无痕聊天后才能更改。"
         },
         "maskCredentials": {
           "description": "向管理员显示已保存的 API 密钥和凭据时使用的格式。",
@@ -7436,16 +7295,19 @@
       "authentication": {
         "allowedEmailDomains": {
           "placeholder": "添加域名（例如 onyx.app）",
-          "subDescription": "新用户只能使用此域名列表中的邮箱注册新账户。",
-          "title": "允许的邮箱域名"
+          "subDescription": "只有这些域名的邮箱才能注册或使用密码登录。每个 SSO 提供商在其设置中有自己的列表。",
+          "title": "允许的邮箱域名",
+          "invalid": "请输入有效的邮箱域名，例如 onyx.app",
+          "emptyWarning": "尚未添加域名，因此任何人都可以注册。添加域名以限制注册。"
         },
         "anonymousUsers": {
           "description": "允许任何人**无需登录**即可开始聊天。他们看不到其他聊天，也无法创建智能体或更改设置。",
           "title": "允许匿名用户"
         },
         "emailDomains": {
-          "description": "将新用户注册限制为特定的邮箱域名。",
-          "title": "限制邮箱域名"
+          "description": "将注册和密码登录限制为特定的邮箱域名。",
+          "title": "限制邮箱域名",
+          "selfLockoutTooltip": "您自己的邮箱域名不在列表中。请先添加，否则此限制会将您锁在外面。"
         },
         "idpExpiry": {
           "description": "当上游 OAuth/OIDC 提供商的会话过期时，让用户退出登录。",
@@ -7457,7 +7319,10 @@
         },
         "passwordLockdown": {
           "description": "所有人只能通过 SSO 登录和注册。需要至少启用一个 SSO 提供商。",
-          "title": "禁用密码登录和注册"
+          "title": "禁用密码登录和注册",
+          "noProviderTooltip": "请先开启一个 SSO 提供商。没有已开启的提供商时，关闭密码登录后将无人能够登录。请参阅[SSO 提供商](/admin/sso-providers)。",
+          "noAdminTooltip": "还没有管理员通过 SSO 登录。请先以管理员身份通过 [SSO 提供商](/admin/sso-providers) 登录，否则关闭密码登录后将没有管理员可以登录。",
+          "selfLockoutTooltip": "您使用密码登录。请先通过 [SSO 提供商](/admin/sso-providers) 登录，否则关闭密码登录后您将无法登录。"
         },
         "renamedClaim": {
           "description": "允许电子邮件被改名的用户通过其他提供商登录当前电子邮件对应的账户，前提是该账户不再有任何提供商关联。仅在从已删除的 SSO 提供商迁移用户期间开启。",
@@ -7495,7 +7360,6 @@
       "networkSafety": {
         "envInjection": {
           "description": "允许自定义 LLM 提供商配置在调用期间临时设置进程环境变量。禁用后，所有提供商设置都必须有对应的 LiteLLM 参数。",
-          "multiTenantDescription": "在多租户部署中，自定义 LLM 提供商配置永远无法设置进程环境变量。",
           "title": "LLM 环境变量注入"
         },
         "section": {
@@ -7554,11 +7418,14 @@
         "section": {
           "description": "所有新密码的要求。仅适用于基本身份验证。",
           "title": "密码策略"
-        }
+        },
+        "offTooltip": "密码登录已关闭，因此密码策略不起作用。请开启密码登录后再修改。",
+        "pinnedOffTooltip": "密码登录已被环境变量关闭，因此密码策略不起作用。"
       },
       "toasts": {
         "securitySettingsUpdateFailed": "更新安全设置失败",
-        "settingsUpdateFailed": "更新设置失败"
+        "settingsUpdateFailed": "更新设置失败",
+        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。"
       },
       "placeholders": {
         "jwksUrl": "https://idp.example.com/.well-known/jwks.json",
@@ -7582,8 +7449,8 @@
             "description": "审计流需要 Enterprise 许可证。"
           },
           "logFormat": {
-            "title": "使用 JSON 日志",
-            "description": "日志格式为 {logFormat}。请设置 LOG_FORMAT=json，以便您的日志采集器能解析每条日志记录。"
+            "title": "日志不是 JSON 格式",
+            "description": "日志格式为 `{logFormat}`。请设置 `LOG_FORMAT=json`，以便您的日志采集器能解析每条日志记录。"
           },
           "noEvents": "暂无事件",
           "eventSummary": "过去 24 小时内有 {count, plural, one {# 个事件} other {# 个事件}}。最后一个事件 {lastEvent}。",
@@ -7645,7 +7512,20 @@
         },
         "queryText": {
           "title": "包含查询文本",
-          "description": "将用户输入的内容添加到聊天和搜索事件中。仅当查询历史为正常时才会添加。"
+          "description": "将用户输入的内容添加到聊天和搜索事件中。仅当查询历史为正常时才会添加。",
+          "offTooltip": "聊天消息和搜索类别均已关闭，因此没有事件包含查询文本。开启其中一个后才能更改。"
+        }
+      },
+      "modals": {
+        "disablePasswordLogin": {
+          "title": "关闭密码登录",
+          "submit": {
+            "label": "关闭"
+          },
+          "stranded": {
+            "title": "{count, plural, other {# 位用户使用密码登录}}",
+            "description": "每位用户仍可使用相同的邮箱通过 SSO 登录。身份提供商不认识的用户将无法登录，直到您重新开启密码登录。"
+          }
         }
       }
     },
@@ -7839,10 +7719,6 @@
         "deleteFailedWithDetail": "删除 API 密钥失败：{detail}",
         "regenerateFailed": "重新生成 API 密钥失败。",
         "regenerateFailedWithDetail": "重新生成 API 密钥失败：{detail}"
-      },
-      "trialNotice": {
-        "description": "试用账号不包含 API 密钥访问权限，请购买付费订阅以解锁此功能。",
-        "title": "升级到付费方案即可创建 API 密钥。"
       }
     },
     "shared": {
@@ -8078,6 +7954,10 @@
         "removedDocumentSets": {
           "toast": "我们已从您的选择中移除了一个或多个文档集，因为它们不再有效。请检查并更新您的配置。"
         },
+        "requireTagInThreads": {
+          "label": "在线程中需要 @OnyxBot",
+          "tooltip": "如果启用，在 OnyxBot 已回答的线程中回复时需要提及它。否则，OnyxBot 会阅读其线程中的每条回复，并回答发给它的回复。对私密回答的回复始终需要提及它。"
+        },
         "respondMemberGroupList": {
           "disabled": {
             "tooltip": "启用“以私密（临时）消息回复用户”时不可用，因为临时回复只针对单个用户。"
@@ -8271,33 +8151,29 @@
         "button": {
           "label": "添加提供商"
         },
-        "gatedTooltip": "同时启用多个 SSO 提供商需要 Business 或 Enterprise 方案。"
+        "gatedTooltip": "同时启用多个 SSO 提供商需要 Enterprise 方案。"
       },
       "copyRedirectUri": {
         "tooltip": "复制重定向 URI"
       },
       "deleteProvider": {
-        "tooltip": "删除"
+        "tooltip": "删除",
+        "enabledTooltip": "请先关闭此提供商，再将其删除。"
       },
       "editProvider": {
         "tooltip": "编辑"
       },
       "empty": {
-        "description": "添加提供商，让用户可以使用 Google、OIDC 或 SAML 登录。",
-        "title": "尚无 SSO 提供商"
+        "description": "添加提供商，让用户可以使用 Google、OIDC 或 SAML 登录。"
       },
       "loadError": {
-        "description": "无法加载 SSO 提供商。",
-        "title": "加载 SSO 提供商失败"
+        "description": "无法加载 SSO 提供商。"
       },
       "modals": {
         "deleteProvider": {
-          "title": "删除 {name}",
-          "description": "通过 {name} 登录的用户会保留其帐户。他们下次使用相同电子邮件通过其他提供商登录时，会进入同一个帐户。请先添加替代提供商，再删除此提供商。",
-          "countsError": "无法加载通过此提供商登录的用户。请关闭后重试。",
-          "countsLoading": "正在加载通过此提供商登录的用户…",
-          "linkedUsers": "{count, plural, =0 {没有用户通过 {name} 登录过。} other {# 位用户通过 {name} 登录过。}}",
-          "renamedUsers": "{count, plural, other {其中 # 位用户已改名，需要在安全加固中开启已改名账户接管，才能通过其他提供商登录。}}",
+          "title": "删除 *{name}*",
+          "description": "确定要删除此提供商吗？此操作无法撤销。",
+          "renamedUsers": "{count, plural, other {其中 # 位用户已改名。}}要让已改名的用户通过其他提供商登录，请在[安全与加固](/admin/security-and-hardening)中开启“提供商删除后接管已改名的账户”。迁移完成后请将其关闭。",
           "submit": {
             "label": "删除"
           }
@@ -8329,9 +8205,6 @@
           },
           "title": "域名验证",
           "verifiedDescription": "此域名会自动为其用户登录。",
-          "verifiedToast": {
-            "message": "{domain} 已验证"
-          },
           "verifyButton": {
             "label": "验证域名",
             "unclaimedTooltip": "请先保存包含此域名的提供商。"
@@ -8340,9 +8213,6 @@
         "provider": {
           "cancelButton": {
             "label": "取消"
-          },
-          "configField": {
-            "optionalTitle": "{label}（可选）"
           },
           "displayNameField": {
             "description": "显示在登录按钮上的标签。",
@@ -8353,24 +8223,27 @@
             "description": "只有这些域名下的邮箱才能通过此提供商登录。",
             "optionalDescription": "只有这些域名下的邮箱才能通过此提供商登录。建议填写，也可以留空以允许任何域名。",
             "placeholder": "添加域名（例如 onyx.app）",
-            "recommendedTitle": "允许的邮箱域名（推荐）",
-            "title": "允许的邮箱域名"
+            "title": "允许的邮箱域名",
+            "recommendedSuffix": "（推荐）",
+            "invalid": "请输入有效的邮箱域名，例如 onyx.app"
           },
           "header": {
             "createDescription": "添加用于登录的 SSO 提供商。",
             "createTitle": "添加 SSO 提供商",
             "editDescription": "更新此提供商的用户登录方式。",
-            "editTitle": "编辑 {name}"
+            "editTitle": "编辑 *{name}*"
           },
           "nameField": {
             "description": "用于登录 URL 的唯一小写标识符。创建后无法更改。",
             "title": "名称",
-            "placeholder": "gongsi-a"
+            "placeholder": "gongsi-a",
+            "lockedTooltip": "无法更改已保存提供商的名称。"
           },
           "providerTypeField": {
             "description": "此提供商使用的认证协议。",
             "placeholder": "选择提供商类型",
-            "title": "提供商类型"
+            "title": "提供商类型",
+            "lockedTooltip": "无法更改已保存提供商的类型。"
           },
           "redirectField": {
             "acsLabel": "ACS（回复）URL",
@@ -8380,11 +8253,9 @@
           },
           "submitButton": {
             "createLabel": "创建",
-            "updateLabel": "更新"
-          },
-          "toasts": {
-            "created": "SSO 提供商已创建",
-            "updated": "SSO 提供商已更新"
+            "updateLabel": "更新",
+            "noChangesTooltip": "没有要保存的更改。",
+            "invalidTooltip": "请先填写必填字段。"
           },
           "validation": {
             "displayNameRequired": "显示名称为必填项",
@@ -8394,24 +8265,38 @@
             "nameRequired": "名称为必填项",
             "providerTypeRequired": "提供商类型为必填项"
           }
+        },
+        "disableProvider": {
+          "title": "关闭 *{name}*",
+          "submit": {
+            "label": "关闭"
+          },
+          "noneStranded": "不会有用户被困。此提供商的每位用户都有其他登录方式。",
+          "stranded": {
+            "title": "{count, plural, other {# 位用户将被困}}",
+            "description": "此提供商是他们唯一的登录方式。在您重新开启之前，他们将无法再登录。",
+            "show": "显示用户",
+            "hide": "隐藏用户"
+          }
         }
       },
       "page": {
         "description": "让用户通过您的身份提供商登录。"
       },
       "toasts": {
-        "providerDeleted": "已删除 {name}",
-        "unexpectedError": "发生意外错误。"
+        "unexpectedError": "发生意外错误。",
+        "strandedCheckFailed": "无法检查此更改会使哪些用户被困。请重试。",
+        "popupBlocked": "浏览器阻止了登录窗口。请允许此网站的弹出窗口，然后重试。"
       },
       "providerTypes": {
         "googleOauth": {
-          "description": "使用 Google 作为身份提供方。"
+          "description": "使用 Google 作为身份提供方"
         },
         "oidc": {
-          "description": "连接通用的 OpenID Connect 提供方。"
+          "description": "连接通用的 OpenID Connect 提供方"
         },
         "saml": {
-          "description": "连接 SAML 身份提供方。"
+          "description": "连接 SAML 身份提供方"
         }
       },
       "configFields": {
@@ -8478,7 +8363,17 @@
           "description": "包含用户邮箱的 SAML 属性。默认使用常见键名。",
           "placeholder": "email"
         }
-      }
+      },
+      "search": {
+        "item": "提供商"
+      },
+      "lastSignInTooltip": "密码登录已关闭，且这是唯一启用的提供商。请先在[安全与加固](/admin/security-and-hardening)中开启密码登录。",
+      "testProvider": {
+        "tooltip": "测试登录",
+        "disabledTooltip": "开启此提供商后才能测试登录。"
+      },
+      "adminLockoutTooltip": "没有管理员通过其他已启用的提供商或密码登录。关闭此提供商会使所有管理员无法登录。",
+      "selfLockoutTooltip": "您通过此提供商登录，且没有其他登录方式。关闭它会使您无法登录。"
     },
     "standardAnswers": {
       "categoryBubble": {
@@ -8652,8 +8547,6 @@
         "initialIndexing": "初始索引",
         "interrupted": "已中断",
         "invalid": "无效",
-        "invalidConnectorTooltip": "连接器处于无效状态。请更新凭据或创建新的连接器。",
-        "notStarted": "未开始",
         "paused": "已暂停",
         "scheduled": "已计划",
         "synced": "已同步",
@@ -8663,8 +8556,8 @@
         "checking": "检查中",
         "passed": "已完成",
         "failedToRun": "无法运行",
-        "completedWithErrors": "已完成但有错误",
-        "error": "错误"
+        "refreshing": "正在刷新",
+        "waiting": "等待中"
       }
     },
     "systemInfo": {
@@ -8755,10 +8648,7 @@
         "label": "登录页副标题"
       },
       "logo": {
-        "label": "应用 Logo",
-        "updateButton": {
-          "label": "更新"
-        }
+        "label": "应用 Logo"
       },
       "logoStyle": {
         "both": {
@@ -8987,7 +8877,7 @@
         }
       },
       "page": {
-        "description": "监控工作区支出并按用户查看使用情况。"
+        "description": "监控工作区的支出、活动和使用报告。"
       },
       "spendByUser": {
         "columns": {
@@ -9007,31 +8897,24 @@
             "header": "用户"
           }
         },
-        "empty": {
-          "description": "没有符合当前筛选条件的用量。"
-        },
-        "filters": {
-          "allFlows": {
-            "label": "所有流程"
-          },
-          "allModels": {
-            "label": "所有模型"
-          }
-        },
         "row": {
           "ariaLabel": "查看 {email} 的用量详情"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# 位用户} other {# 位用户}}"
-        },
-        "search": {
-          "ariaLabel": "按邮箱搜索用户",
-          "placeholder": "按邮箱搜索用户…"
         }
       },
       "playgroundNote": {
         "title": "playground 的模型费用由 Onyx 承担",
         "description": "支出显示你团队的使用量在这些模型上的成本。在你自己的 Onyx 中，你可以按成员和组设定预算。"
+      },
+      "tabs": {
+        "usage": {
+          "title": "用量"
+        },
+        "analytics": {
+          "title": "分析"
+        },
+        "reports": {
+          "title": "报告"
+        }
       }
     },
     "users": {
@@ -9466,6 +9349,10 @@
           "title": "连接搜索引擎以设置网页搜索。"
         },
         "description": "用于获取网页搜索结果 URL、摘要和元数据的外部搜索引擎 API。",
+        "googlePseShutdown": {
+          "description": "Google 即将关闭 Google PSE 使用的 API。请连接其他搜索引擎并将其设为默认。Serper 也会返回 Google 搜索结果。",
+          "title": "Google PSE 将于 2027 年 1 月 1 日停止工作"
+        },
         "selectPrompt": {
           "title": "选择搜索引擎以启用网页搜索。"
         },
@@ -9546,7 +9433,7 @@
           "description": "关闭后，所有网关端点都会拒绝请求，现有令牌将失效，令牌选择器中也会隐藏网关范围。"
         }
       },
-      "tierTooltip": "LLM 网关需要商业版或企业版套餐。",
+      "tierTooltip": "LLM 网关需要企业版套餐。",
       "scopeNote": {
         "title": "每个用户在 设置 → 第三方访问 → LLM 网关 中配置自己的令牌和连接信息。"
       },
@@ -9606,9 +9493,7 @@
       "failedToRun": "检查未能运行。请重试。",
       "requiredFailed": "{count, plural, one {# 项必需检查失败} other {# 项必需检查失败}}",
       "state": {
-        "inProgress": "检查进行中...",
-        "completed": "检查已完成。",
-        "waiting": "正在等待连接器设置..."
+        "inProgress": "检查进行中..."
       },
       "advisory": {
         "title": "部分内容不会被索引。",
@@ -9737,9 +9622,7 @@
           },
           "error": {
             "title": "设置无效"
-          },
-          "blocks": "新设置未通过验证。请在应用前修复。",
-          "warns": "部分可选检查失败。你仍然可以应用。"
+          }
         },
         "warnings": {
           "title": "警告"
@@ -10521,7 +10404,9 @@
       "bulk": {
         "deleteTitle": "{count, plural, other {删除 # 个集成？}}",
         "deleted": "{count, plural, other {已删除 # 个集成}}",
-        "deleteFailure": "{count, plural, other {# 个集成无法删除}}"
+        "deleteFailure": "{count, plural, other {# 个集成无法删除}}",
+        "accessSaved": "{count, plural, other {已更改 # 个集成的访问权限}}",
+        "accessFailure": "{count, plural, other {无法更改 # 个集成的访问权限}}"
       },
       "select": "选择 {name}",
       "selectReason": {
@@ -10533,26 +10418,19 @@
         "title": "访问权限",
         "description": "组织中可以连接此集成的人员。",
         "select": "{name} 的访问权限",
+        "everyoneLevel": "所有人",
         "saved": "已保存 {name} 的访问权限。",
         "saveFailed": "无法保存访问权限。",
         "off": "只有您添加的群组和用户可以连接它。",
         "available": "成员可以连接。",
         "required": "每位成员必须先连接才能使用聊天。",
         "needsSetup": "请先完成设置。",
-        "everyone": "访问权限",
+        "add": "添加用户和群组",
         "groups": {
-          "title": "群组",
-          "description": "每个群组都遵循上方的访问权限设置。为群组指定单独的设置，即可让该集成对其成员更开放或更受限。",
-          "empty": "没有群组设置。",
-          "add": "添加群组",
-          "item": "{name} · {setting}",
           "select": "{name} 的设置"
         },
         "users": {
-          "title": "用户",
-          "description": "你在此处添加的用户始终可以连接它。",
-          "empty": "没有用户。",
-          "add": "添加用户"
+          "select": "{name} 的设置"
         },
         "summary": "{state}{groups, plural, =0 {} other { · # 项群组设置}}{users, plural, =0 {} other { · # 位用户}}",
         "edit": "编辑访问权限",
@@ -10751,46 +10629,56 @@
         "runningCount": "{running} / {concurrency}",
         "runningTask": "{task} · {age}",
         "reserved": "{count} 个已领取，未开始"
-      }
-    },
-    "sandboxStatus": {
-      "page": {
-        "description": "显示聊天沙箱工具的运行位置，以及聊天无法使用这些工具的原因。",
+      },
+      "sandbox": {
+        "title": "聊天沙箱",
         "loadFailed": "无法加载沙箱状态。",
         "refreshFailed": "无法刷新沙箱状态",
-        "refreshFailedDescription": "页面显示上次读取的状态。每 20 秒重试一次。"
-      },
-      "summary": {
-        "toolsOffered": "聊天沙箱工具已开启",
-        "toolsOff": "聊天沙箱工具已关闭",
-        "toolsOfferedDescription": "至少有一个沙箱节点处于活动状态并具有沙箱模板。",
-        "runtime": "运行时：{runtime}",
-        "template": "模板：{template}",
-        "noTemplate": "模板：未设置",
-        "toolsOfferedAlwaysDescription": "运行时为 firecracker，因此聊天始终可以使用这些工具。没有节点提供服务时，沙箱无法启动。"
-      },
-      "reasons": {
-        "runtimeWithoutFirecracker": "沙箱运行时不是 Firecracker。请在具有 KVM 节点的集群中将运行时设置为 auto 或 firecracker。",
-        "templateNotConfigured": "未设置沙箱模板（SANDBOX_FC_TEMPLATE）。",
-        "noRegisteredNode": "没有已注册的沙箱节点。请添加带有标签 onyx.app/kvm=true 的 KVM 节点。",
-        "noLiveNodeWithTemplate": "没有具有沙箱模板的活动沙箱节点。请检查主机代理 Pod 及其报告。",
-        "nodeStateUnreadable": "无法读取沙箱节点状态。"
-      },
-      "nodes": {
-        "title": "节点",
-        "empty": "没有已注册的沙箱节点。",
-        "live": "活动",
-        "stale": "无报告",
-        "draining": "正在排空",
-        "hasTemplate": "模板就绪",
-        "noTemplate": "无模板",
-        "neverReported": "尚无报告",
-        "lastReport": "上次报告：{seconds, plural, other {# 秒}}前",
-        "agentVersion": "代理版本：{version}",
-        "vms": "{count, plural, other {# 个虚拟机}}",
-        "vmsOfCap": "{count, plural, other {# 个虚拟机}}，上限 {cap}",
-        "templates": "模板：{templates}",
-        "noTemplates": "无模板"
+        "refreshFailedDescription": "页面显示上次读取的状态。每 20 秒重试一次。",
+        "summary": {
+          "status": "沙箱状态",
+          "toolsOn": "工具可用",
+          "toolsOff": "工具已关闭",
+          "firecrackerDescription": "至少有一个沙箱节点处于活动状态并具有沙箱模板。",
+          "firecrackerAlwaysDescription": "运行时为 firecracker，因此聊天始终可以使用这些工具。没有节点提供服务时，沙箱无法启动。",
+          "containerDescription": "新沙箱以容器形式在集群中运行。",
+          "template": "模板：{template}",
+          "noTemplate": "模板：未设置",
+          "runtime": "运行时",
+          "backend": "沙箱后端",
+          "backendFirecracker": "Firecracker 虚拟机",
+          "backendContainer": "容器",
+          "backendNone": "无",
+          "liveNodes": "活动节点",
+          "ofTotal": "/ {total}",
+          "vms": "活动节点上的虚拟机",
+          "vmsUnreported": "{count, plural, other {# 个节点未报告}}"
+        },
+        "reasons": {
+          "runtimeWithoutFirecracker": "沙箱运行时不是 Firecracker。请在具有 KVM 节点的集群中将运行时设置为 auto 或 firecracker。",
+          "templateNotConfigured": "未设置沙箱模板（SANDBOX_FC_TEMPLATE）。",
+          "noRegisteredNode": "没有已注册的沙箱节点。请添加带有标签 onyx.app/kvm=true 的 KVM 节点。",
+          "noLiveNodeWithTemplate": "没有具有沙箱模板的活动沙箱节点。请检查主机代理 Pod 及其报告。",
+          "nodeStateUnreadable": "无法读取沙箱节点状态。",
+          "nodesDraining": "所有带有模板的活动沙箱节点都在排空。正在排空的节点不接受新沙箱。"
+        },
+        "nodes": {
+          "title": "沙箱节点",
+          "empty": "没有已注册的沙箱节点。",
+          "vms": "虚拟机",
+          "lastReport": "最后报告",
+          "copyName": "复制节点名称 ({name})",
+          "live": "活动",
+          "stale": "无报告",
+          "draining": "正在排空",
+          "hasTemplate": "模板就绪",
+          "noTemplate": "无模板",
+          "neverReported": "尚无报告",
+          "agentVersion": "代理版本：{version}",
+          "ofCap": "/ {cap}",
+          "templates": "模板：{templates}",
+          "noTemplates": "无模板"
+        }
       }
     },
     "skillPublishing": {
@@ -10852,18 +10740,14 @@
         "message": "无法更新固定状态，请重试。"
       },
       "share": {
-        "tooltip": "分享智能体"
+        "tooltip": "分享"
       },
       "unpin": {
         "tooltip": "从侧边栏取消固定"
-      },
-      "viewStats": {
-        "tooltip": "查看智能体统计"
       }
     },
     "editor": {
       "actions": {
-        "description": "此智能体可使用的工具和能力。",
         "imageGeneration": {
           "description": "使用 AI 驱动的工具生成和处理图像。",
           "title": "图像生成",
@@ -10873,16 +10757,25 @@
         },
         "openUrl": {
           "description": "从网络 URL 获取并读取内容。",
-          "title": "打开 URL"
+          "title": "打开 URL",
+          "unavailable": {
+            "tooltip": "管理员已为你的组织关闭此工具。"
+          }
         },
-        "title": "操作",
         "webSearch": {
           "description": "在网络上搜索实时信息和最新结果。",
-          "title": "网络搜索"
-        }
+          "title": "网络搜索",
+          "unavailable": {
+            "tooltip": "网页搜索需要已连接的搜索引擎。如果你有权限，请在“管理面板 > 网页搜索”中连接一个，或联系管理员。"
+          }
+        },
+        "loadFailed": "工具列表未能加载。请刷新页面后重试。"
       },
       "advanced": {
-        "description": "微调智能体的提示词和知识。",
+        "allowDelegation": {
+          "description": "{appName} 会根据描述决定何时调用此智能体。此设置需要描述。",
+          "title": "允许 {appName} 调用此智能体"
+        },
         "overwritePrompt": {
           "suffix": "（不推荐）",
           "title": "覆盖系统提示词"
@@ -10891,8 +10784,7 @@
           "description": "在提示消息后附加简短提醒。如果发现智能体在聊天过程中容易忘记某些指令，可用此功能提醒它。提醒应简短，且不干扰用户消息。",
           "placeholder": "请记住，我希望您始终将回复格式化为编号列表。",
           "title": "提醒"
-        },
-        "title": "高级选项"
+        }
       },
       "argumentOverrides": {
         "title": "工具参数覆盖",
@@ -10931,14 +10823,15 @@
         },
         "uploadImage": {
           "label": "上传图片"
+        },
+        "default": {
+          "label": "默认头像"
         }
       },
       "delete": {
         "button": {
           "label": "删除智能体"
-        },
-        "description": "使用此智能体的所有人将无法再访问它。",
-        "title": "删除此智能体"
+        }
       },
       "deleteModal": {
         "body": {
@@ -10947,15 +10840,7 @@
         },
         "title": "删除智能体"
       },
-      "filesModal": {
-        "description": "为此智能体选择的所有文件",
-        "placeholderName": "文件 {id}",
-        "title": "用户文件"
-      },
       "general": {
-        "avatar": {
-          "title": "智能体头像"
-        },
         "descriptionField": {
           "placeholder": "此智能体有什么用途？",
           "title": "描述"
@@ -10969,11 +10854,7 @@
         "create": {
           "label": "创建"
         },
-        "createTitle": "创建智能体",
-        "editTitle": "编辑智能体",
-        "save": {
-          "label": "保存"
-        }
+        "createTitle": "创建智能体"
       },
       "page": {
         "ariaLabel": "智能体编辑器页面"
@@ -10989,35 +10870,11 @@
           "title": "对话开场白"
         }
       },
-      "saveTooltip": {
-        "fixErrors": "保存前请修复表单中的错误。",
-        "noChanges": "尚未进行任何更改。",
-        "saving": "正在保存更改...",
-        "uploading": "请等待文件上传完成。"
-      },
       "share": {
-        "feature": {
-          "description": "将此智能体显示在探索智能体列表顶部，并为有访问权限的新用户自动固定到侧边栏。",
-          "privateNotice": {
-            "title": "此智能体仅对您私有，只会为您自己精选显示。"
-          },
-          "title": "精选此智能体",
-          "unlistedWarning": {
-            "title": "此智能体已取消展示，不会显示在精选列表中。"
-          }
-        },
         "labels": {
           "description": "添加标签和类别，帮助他人更好地发现此智能体。",
           "placeholder": "添加标签..."
-        },
-        "share": {
-          "button": {
-            "label": "共享"
-          },
-          "description": "与其他用户、群组或组织中的所有人共享。",
-          "title": "共享此智能体"
-        },
-        "title": "共享智能体"
+        }
       },
       "starters": {
         "examples": {
@@ -11037,35 +10894,15 @@
         "deleteFailed": "删除智能体失败：{error}",
         "deleted": "智能体删除成功",
         "genericError": "发生错误：{error}",
-        "noResponse": "未收到响应",
         "sharingFailed": "智能体已创建，但共享失败：{error}",
-        "toggleListedFailed": "切换可见性失败",
         "unknownDetail": "未知错误",
-        "unknownError": "未知错误",
-        "updateFailed": "更新智能体失败 - {detail}",
-        "updated": "智能体“{name}”更新成功"
+        "unknownError": "未知错误"
       },
       "validation": {
         "cutoffInFuture": "知识截止日期必须是今天或更早。",
         "descriptionMax": "描述不得超过 {max} 个字符",
         "nameRequired": "智能体名称为必填项。",
         "starterMax": "对话开场白不得超过 {max} 个字符"
-      },
-      "visibility": {
-        "relist": {
-          "button": {
-            "label": "重新展示"
-          },
-          "description": "重新展示的智能体会再次出现在探索智能体列表中。",
-          "title": "重新展示此智能体"
-        },
-        "unlist": {
-          "button": {
-            "label": "取消展示"
-          },
-          "description": "取消展示的智能体不会出现在探索智能体列表中，但仍可访问。",
-          "title": "取消展示此智能体"
-        }
       },
       "warnings": {
         "openUrl": "没有打开 URL 能力的网络搜索可能会导致网络结果明显变差。"
@@ -11080,8 +10917,7 @@
           "agentDefault": "使用智能体默认设置"
         },
         "default": {
-          "description": "适用于没有自身设置的每个操作，也适用于集成以后添加的操作。",
-          "title": "其他操作的默认设置"
+          "unset": "未设置。每个操作使用集成设置。"
         },
         "description": "为智能体添加集成。除非你选择其他设置，否则每个操作都使用集成的设置。",
         "effective": "{policy, select, allow {允许} ask {询问} other {已阻止}}（{source, select, integration {集成设置} agentDefault {智能体默认设置} other {智能体设置}}）",
@@ -11089,14 +10925,15 @@
         "loadFailed": "无法加载集成。",
         "lock": {
           "adminBlocked": "无法选择允许：管理员已阻止此操作。",
-          "alwaysAsks": "无法使用允许：Onyx 会为每个此类请求请求批准。",
           "adminFinal": "无法选择允许：此集成的管理员设置为最终设置。"
         },
         "noActions": "此集成还没有操作。",
         "notVisible": "你无法查看此集成的操作。其设置保持不变。",
         "title": "集成",
         "add": {
-          "placeholder": "添加集成"
+          "placeholder": "搜索集成",
+          "title": "添加集成",
+          "description": "为智能体提供已连接集成的操作。"
         },
         "remove": {
           "ariaLabel": "移除 {integration}"
@@ -11112,43 +10949,14 @@
         },
         "openIntegration": {
           "label": "打开 {integration} 的操作"
+        },
+        "actionCount": "{count, plural, other {# 个操作}}",
+        "columns": {
+          "result": "结果"
+        },
+        "followSetting": {
+          "label": "{action} 的其他设置"
         }
-      }
-    },
-    "filters": {
-      "actions": {
-        "all": {
-          "label": "所有操作"
-        },
-        "multiple": {
-          "label": "已选择 {count} 项"
-        },
-        "search": {
-          "placeholder": "筛选操作..."
-        },
-        "title": "操作"
-      },
-      "creator": {
-        "all": {
-          "label": "所有人"
-        },
-        "me": {
-          "description": "我"
-        },
-        "multiple": {
-          "label": "{count} 人"
-        },
-        "search": {
-          "placeholder": "创建者..."
-        },
-        "single": {
-          "label": "由 {email} 创建"
-        },
-        "title": "创建者"
-      },
-      "label": "筛选",
-      "search": {
-        "placeholder": "搜索人员和操作"
       }
     },
     "modals": {
@@ -11218,9 +11026,6 @@
             "label": "所有者"
           }
         },
-        "publicPermissionMenu": {
-          "ariaLabel": "更改组织权限"
-        },
         "row": {
           "updateAccess": {
             "ariaLabel": "更新 {name} 的访问权限"
@@ -11241,6 +11046,7 @@
         "toasts": {
           "accessRemoved": "已移除访问权限。",
           "ownershipTransferred": "所有权已转移。",
+          "policyNotSaved": "共享已更新，但可用性未保存：{error}",
           "sharingUpdated": "分享设置已更新。"
         },
         "transfer": {
@@ -11252,16 +11058,23 @@
         },
         "ownerOption": {
           "disabledTooltip": "无法取消与所有者的共享。"
+        },
+        "scopeDescription": {
+          "private": "只有拥有访问权限的人可以使用。",
+          "public": "组织中的每个人都可以使用此智能体。"
+        },
+        "organizationAccess": {
+          "title": "组织中的所有人"
+        },
+        "policy": {
+          "title": "可用性",
+          "description": "选择成员获取此智能体的方式。",
+          "groupSection": "{name} 的可用性",
+          "sameAsEveryone": "与所有人相同",
+          "groupSummary": "可用性：{setting}"
         }
       },
       "viewer": {
-        "actions": {
-          "empty": {
-            "title": "无操作"
-          },
-          "title": "操作与工具",
-          "noAccess": "你无法使用此集成。与此智能体的对话将在没有它的情况下运行。"
-        },
         "conversationStarters": {
           "title": "对话开场白"
         },
@@ -11269,85 +11082,77 @@
           "description": "{appName} 将在您的聊天中默认使用此模型。",
           "title": "默认模型"
         },
-        "featured": {
-          "label": "精选"
-        },
-        "instructions": {
-          "title": "指令"
-        },
-        "knowledge": {
-          "empty": {
-            "title": "无知识"
-          },
-          "title": "知识"
-        },
         "knowledgeCutoff": {
           "description": "最后更新日期早于此日期的文档将被忽略。",
           "title": "知识截止日期"
         },
-        "moreInfo": {
-          "title": "更多信息"
-        },
         "overwritePrompts": {
-          "description": "移除包含实用指令的基础系统提示词（例如“您可以使用 Markdown 表格”）。这可能影响回复质量。",
-          "title": "覆盖系统提示词"
+          "description": "移除包含实用指令的基础系统提示词（例如“您可以使用 Markdown 表格”）。这可能影响回复质量。"
         },
-        "promptReminders": {
-          "title": "提示词提醒"
-        },
-        "public": {
-          "label": "对您的组织可用"
+        "links": {
+          "chat": "聊天",
+          "copyAgentId": "复制智能体 ID"
         }
       }
     },
     "navigation": {
-      "empty": {
-        "description": "你创建的智能体以及与你共享的智能体会显示在这里。",
-        "filteredDescription": "没有符合所选筛选条件的智能体。",
-        "item": "智能体"
-      },
-      "header": {
-        "title": "智能体"
-      },
       "newAgent": {
-        "label": "新建",
-        "noPermission": {
-          "tooltip": "您没有创建智能体的权限。请联系管理员申请访问权限。"
-        }
-      },
-      "page": {
-        "ariaLabel": "智能体页面"
-      },
-      "sections": {
-        "featured": {
-          "title": "精选"
-        },
-        "mine": {
-          "title": "由你创建"
-        },
-        "others": {
-          "title": "由他人创建"
-        }
-      },
-      "search": {
-        "placeholder": "搜索智能体"
+        "label": "添加"
       }
     },
-    "userVariables": {
-      "insert": {
-        "tooltip": "插入用户变量"
-      }
-    },
-    "row": {
-      "source": {
-        "mine": "由你创建",
-        "owner": "由 {email} 创建",
-        "group": "由 {group} 创建",
-        "onyx": "由 Onyx 创建"
+    "page": {
+      "loadFailed": "无法加载此智能体。",
+      "files": "{count, plural, other {# 个已上传文件}}",
+      "unusable": {
+        "label": "你无法使用",
+        "value": "{names}。与此智能体的对话将在没有它们的情况下运行。"
       },
-      "subtitle": "{source} · {description}",
-      "menu": "{name} 的更多操作",
-      "viewDetails": "查看详情"
+      "agentId": "智能体 ID",
+      "avatar": {
+        "change": "更改头像",
+        "saveFailed": "无法保存头像。请重试。"
+      },
+      "tabs": {
+        "activity": "活动",
+        "overview": "概览",
+        "instructions": "指令",
+        "knowledge": "知识",
+        "knowledgeCount": "知识 · {count}",
+        "tools": "工具",
+        "toolsCount": "工具 · {count}",
+        "settings": "设置"
+      },
+      "edit": {
+        "save": "保存",
+        "saved": "已保存智能体。",
+        "failed": "无法保存智能体：{detail}",
+        "uploading": "请等待文件上传完成。",
+        "reloadFailed": "页面未重新加载。请重新加载页面以查看已保存的更改。",
+        "unsaved": "未保存的更改",
+        "invalid": "请修正标记的字段，然后保存。",
+        "cancel": "取消"
+      },
+      "on": "开启",
+      "knowledge": {
+        "documentSets": "文档集",
+        "sources": "文件夹和空间",
+        "documents": "文档",
+        "files": "文件"
+      },
+      "settings": {
+        "labels": "标签",
+        "overrides": "{count, plural, other {# 个参数}}",
+        "modelLoading": "正在加载…",
+        "modelUnavailable": "不可用的模型",
+        "modelLoadFailed": "模型未能加载",
+        "globalDefaultModel": "全局默认 ({model})"
+      },
+      "nothingSet": "此标签页中没有任何设置。",
+      "create": {
+        "description": "为智能体设置名称和指令。之后在它的页面上设置知识、工具和设置。",
+        "overridesLeftOut": "草稿中的部分工具参数覆盖无效，因此创建的代理不包含这些覆盖。请在“设置”标签页中重新设置：",
+        "retryShare": "重新共享"
+      }
     }
   },
   "auth": {
@@ -11436,6 +11241,9 @@
       },
       "tooManyRequests": {
         "error": "请求过多。请稍后重试。"
+      },
+      "emailDomainNotAllowed": {
+        "error": "此工作区不允许您的邮箱域名。请联系管理员。"
       }
     },
     "error": {
@@ -11713,7 +11521,7 @@
       },
       "longTerm": {
         "company": {
-          "description": "Business 或 Enterprise，联系我们",
+          "description": "Enterprise，联系我们",
           "title": "为你的公司使用 Onyx"
         },
         "compare": {
@@ -11876,8 +11684,23 @@
       "getNewEmailLink": {
         "label": "获取新的验证邮件"
       },
+      "heading": {
+        "title": "验证您的邮箱"
+      },
       "missingToken": {
         "error": "缺少验证令牌。请尝试重新请求验证邮件。"
+      },
+      "passwordField": {
+        "label": "密码"
+      },
+      "prompt": {
+        "text": "请输入您注册时设置的密码以完成验证。"
+      },
+      "resetPasswordLink": {
+        "label": "重置密码"
+      },
+      "submitButton": {
+        "label": "验证邮箱"
       },
       "unknownError": {
         "text": "未知错误"
@@ -11885,8 +11708,8 @@
       "verificationFailed": {
         "error": "验证您的邮箱失败 - {errorDetail}。请尝试重新请求验证邮件。"
       },
-      "verifying": {
-        "text": "正在验证您的邮箱..."
+      "wrongPassword": {
+        "error": "密码不正确。如果此账户不是您创建的，请先重置密码再进行验证。"
       }
     },
     "waitingOnVerification": {
@@ -11901,6 +11724,24 @@
       },
       "sendFailed": {
         "toast": "发送新的验证邮件失败 - {errorDetail}"
+      }
+    },
+    "ssoTest": {
+      "success": {
+        "title": "通过 {provider} 登录正常",
+        "description": "提供商返回了 {email}。此测试没有创建或更改任何账户。"
+      },
+      "failure": {
+        "title": "通过 {provider} 登录失败",
+        "denied": "提供商拒绝了登录，或登录已取消。",
+        "invalid": "测试未完成。请关闭此窗口并重新开始测试。",
+        "provider": "提供商已关闭或不再存在。请开启后重新开始测试。",
+        "exchange": "提供商拒绝了授权码交换。请检查客户端密钥和重定向 URI。",
+        "identity": "登录成功，但提供商没有返回已验证的邮箱地址。",
+        "providerAnswer": "提供商的回应：{answer}"
+      },
+      "closeButton": {
+        "label": "关闭"
       }
     }
   },
@@ -11979,7 +11820,6 @@
       },
       "incognitoStart": {
         "ariaLabel": "开始无痕聊天",
-        "lockedTooltip": "只能在聊天开始前设置无痕模式",
         "tooltip": "无痕聊天"
       },
       "mode": {
@@ -12011,6 +11851,11 @@
             "message": "无法复制链接。"
           }
         }
+      },
+      "agentMenu": {
+        "label": "智能体",
+        "newChat": "与 {agent} 新建聊天",
+        "stop": "停止使用 {agent}"
       }
     },
     "banners": {
@@ -12113,14 +11958,6 @@
         "viewFullImage": {
           "label": "查看完整图片"
         }
-      },
-      "inputBarPreviewImage": {
-        "image": {
-          "alt": "预览"
-        },
-        "viewFullImage": {
-          "label": "查看完整图片"
-        }
       }
     },
     "input": {
@@ -12141,7 +11978,8 @@
           "queuedPlaceholder": "按上箭头键编辑排队的消息",
           "searchPlaceholder": "搜索已连接的来源",
           "speakingPlaceholder": "{appName} 正在朗读...",
-          "readOnlyPlaceholder": "只读"
+          "readOnlyPlaceholder": "只读",
+          "agentPlaceholder": "有问题尽管问，或用 @ 选择智能体"
         },
         "sendButton": {
           "processingFilesTooltip": "正在等待附件处理完成",
@@ -12158,17 +11996,20 @@
           "chooseResponseHint": "请先选择回复，再将消息加入队列。",
           "incognitoHint": "在无痕聊天中，请等待回复结束。",
           "sendHint": "在此回复的下一步发送",
+          "queueHint": "在此回复完成后发送",
           "interruptHint": "中断当前工作并发送此消息",
           "interruptLabel": "中断",
           "waitHint": "请等待回复完成。"
         },
         "questionAttachmentsHint": "回答智能体的问题时不能包含文件。请移除文件后再回答。",
+        "questionAgentsHint": "回答代理的问题时不能指定代理。请移除代理后再回答。",
         "readOnly": {
           "tooltip": "playground 现为只读：试用已结束。"
         },
         "setUpProvider": {
           "label": "设置 AI 提供商"
-        }
+        },
+        "agentsNeedOneModelHint": "指定了智能体的消息只能使用一个模型运行。请移除其他模型后再发送。"
       },
       "baseInputBar": {
         "input": {
@@ -12200,6 +12041,12 @@
         },
         "manageSkills": {
           "label": "管理技能"
+        },
+        "agentsGroup": {
+          "label": "智能体"
+        },
+        "placeholdersGroup": {
+          "label": "占位符"
         }
       },
       "microphoneButton": {
@@ -12239,7 +12086,9 @@
         "mentionTile": {
           "removeButton": {
             "ariaLabel": "移除 {name}"
-          }
+          },
+          "missingSkill": "你没有此技能。请移除它，或向管理员申请访问权限。",
+          "skillNotForEveryone": "部分用户没有此技能。对他们来说，这段文字不起作用。"
         },
         "pasteTile": {
           "ariaLabel": "粘贴的文本：{preview}，{meta}",
@@ -12249,6 +12098,11 @@
         },
         "taskBox": {
           "ariaLabel": "任务：{text}"
+        },
+        "placeholderMark": {
+          "emptyTooltip": "你当前没有此项的值。Onyx 会留空。",
+          "guidanceTooltip": "Onyx 会在这里放入自己的指引。",
+          "unknownTooltip": "无效的占位符。它保留为文本。"
         }
       },
       "queuedMessageBar": {
@@ -12304,6 +12158,12 @@
             "description": "每个需要批准的操作都由您批准。"
           }
         }
+      },
+      "placeholders": {
+        "currentDatetime": "今天的日期和星期",
+        "reminderTag": "如何阅读系统提醒",
+        "diagramGuidance": "网页应用会显示 Mermaid 图表",
+        "withValue": "{description}：{value}"
       }
     },
     "messages": {
@@ -12316,6 +12176,9 @@
         },
         "approvalExpired": {
           "text": "由于无人及时回复审批请求，计划运行已停止。"
+        },
+        "contextCompacted": {
+          "text": "上下文已压缩"
         }
       },
       "callout": {
@@ -12582,7 +12445,8 @@
           "stopped": "已停止",
           "failed": "无法绘制此可视化",
           "unavailable": "无法显示此可视化",
-          "runtimeError": "此可视化有错误"
+          "runtimeError": "此可视化有错误",
+          "pageRuntimeError": "此产物有错误"
         },
         "sendFailed": "无法发送可视化的消息",
         "retry": "重试",
@@ -12590,6 +12454,13 @@
           "title": "打开此链接？",
           "open": "打开链接",
           "cancel": "取消"
+        },
+        "pageStopped": {
+          "title": "此产物已停止工作",
+          "description": "重新加载产物即可再次打开。"
+        },
+        "pageReloadButton": {
+          "label": "重新加载产物"
         }
       },
       "messageSwitcher": {
@@ -12947,17 +12818,11 @@
           }
         },
         "python": {
-          "error": {
-            "label": "错误："
-          },
           "generatedFiles": {
             "label": "{count, plural, one {已生成 # 个文件} other {已生成 # 个文件}}"
           },
           "noOutput": {
             "text": "无输出"
-          },
-          "output": {
-            "label": "输出："
           },
           "running": {
             "status": "正在运行 Python..."
@@ -13022,9 +12887,6 @@
         },
         "thoughtUnknownDuration": {
           "label": "已工作"
-        },
-        "toggleRow": {
-          "ariaLabel": "切换时间线"
         },
         "webSearch": {
           "searching": {
@@ -13129,9 +12991,18 @@
             "named": {
               "status": "{phase, select, running {正在发布 **{name}**...} failed {无法发布 **{name}**} other {已发布 **{name}**}}"
             },
+            "page": {
+              "status": "已发布 **{name}** 的版本 {version}",
+              "openButton": {
+                "label": "打开产物"
+              }
+            },
             "failed": {
               "status": "无法发布文件"
             }
+          },
+          "hostPage": {
+            "status": "{phase, select, running {正在发布产物...} failed {无法发布产物} other {已将 **{name}** 发布为产物}}"
           },
           "browser": {
             "open": {
@@ -13393,6 +13264,12 @@
         "stopButton": {
           "tooltip": "停止播放"
         }
+      },
+      "mentionAnswer": {
+        "unknownAgent": "智能体",
+        "regenerateTurn": "重新运行整条消息",
+        "open": "打开 {name} 的工作",
+        "failed": "{name} 未能完成回答。"
       }
     },
     "modals": {
@@ -13448,14 +13325,8 @@
           "groupSuggestion": {
             "description": "群组"
           },
-          "permissionMenu": {
-            "ariaLabel": "选择待设置的权限"
-          },
           "searchInput": {
             "placeholder": "添加用户、群组和账户"
-          },
-          "sharedTag": {
-            "label": "已共享"
           }
         },
         "cancelButton": {
@@ -13528,6 +13399,9 @@
           "trailingButton": {
             "tooltip": "转移所有权"
           }
+        },
+        "generalAccess": {
+          "title": "常规访问权限"
         }
       },
       "unsavedChanges": {
@@ -14043,6 +13917,307 @@
         "description": "它已被删除，或者您没有访问权限。"
       }
     },
+    "hostedPage": {
+      "openButton": {
+        "tooltip": "以已发布产物的形式打开",
+        "error": "无法打开产物。请重试。"
+      },
+      "stopButton": {
+        "label": "删除",
+        "error": "无法删除产物。请重试。"
+      },
+      "stopModal": {
+        "title": "删除产物",
+        "description": "产物的链接将对所有人失效，其共享、评论、已保存数据和固定将被删除，其文件仍保留在您的聊天中。"
+      },
+      "unavailable": {
+        "title": "此产物不可用",
+        "description": "它未发布，或者您没有访问权限。"
+      },
+      "homeButton": {
+        "tooltip": "主页"
+      },
+      "optionsMenu": {
+        "label": "产物选项"
+      },
+      "copyLinkItem": {
+        "title": "复制链接",
+        "copied": "链接已复制",
+        "error": "无法复制链接。"
+      },
+      "pinItem": {
+        "title": "固定",
+        "error": "无法固定"
+      },
+      "unpinItem": {
+        "title": "取消固定",
+        "error": "无法取消固定"
+      },
+      "versionHistory": {
+        "title": "版本历史",
+        "loading": "正在加载版本...",
+        "loadError": "无法加载版本。",
+        "version": "版本 {number}",
+        "current": "当前",
+        "restoreButton": {
+          "label": "恢复",
+          "error": "无法恢复"
+        },
+        "backButton": {
+          "label": "返回当前版本"
+        }
+      },
+      "duplicateItem": {
+        "title": "复制",
+        "error": "无法复制"
+      },
+      "editDetailsItem": {
+        "title": "编辑详情"
+      },
+      "editDetailsModal": {
+        "title": "编辑详情",
+        "titleField": {
+          "label": "标题"
+        },
+        "saveButton": {
+          "label": "保存"
+        },
+        "cancelButton": {
+          "label": "取消"
+        },
+        "error": "无法保存详情"
+      },
+      "exportItem": {
+        "title": "导出"
+      },
+      "openChatButton": {
+        "label": "打开聊天"
+      },
+      "editButton": {
+        "label": "在新聊天中编辑",
+        "prompt": "编辑 ID 为 {id} 的已发布产物。先复制产物，然后进行以下更改："
+      },
+      "shareButton": {
+        "label": "共享",
+        "sharedLabel": "已共享"
+      },
+      "updated": {
+        "label": "{time}更新"
+      },
+      "refreshButton": {
+        "tooltip": "刷新"
+      },
+      "sharedBy": {
+        "label": "由 {owner} 共享 · {role}"
+      },
+      "updatedOn": {
+        "label": "更新于 {date}"
+      },
+      "role": {
+        "viewer": {
+          "label": "查看者"
+        },
+        "commenter": {
+          "label": "评论者"
+        },
+        "editor": {
+          "label": "编辑者"
+        },
+        "owner": {
+          "label": "所有者"
+        }
+      },
+      "shareModal": {
+        "title": "共享 {name}",
+        "loading": "正在加载共享详情...",
+        "loadError": "无法加载产物的共享。",
+        "addPeople": {
+          "placeholder": "{groups, select, yes {添加用户和群组} other {添加用户}}",
+          "loadError": "无法加载可共享的人员。"
+        },
+        "people": {
+          "label": "有权访问的人员"
+        },
+        "ownerRow": {
+          "title": "{email}（您）"
+        },
+        "accessMenu": {
+          "label": "{name} 的访问权限"
+        },
+        "roleOption": {
+          "viewer": {
+            "description": "可打开产物并阅读评论"
+          },
+          "commenter": {
+            "description": "还可撰写和解决评论"
+          },
+          "editor": {
+            "description": "还可发布产物的新版本"
+          }
+        },
+        "saveError": "无法更新共享设置。请重试。",
+        "saveFailedFor": "未保存对 {names} 的更改。"
+      },
+      "dataRequest": {
+        "error": {
+          "unknownRequest": "此产物没有该名称的数据请求。",
+          "invalid": "此产物请求了名称无效的数据请求。",
+          "staleVersion": "此产物有更新的版本。重新加载以获取其数据。",
+          "failed": "数据未能加载。请在一分钟后重试。",
+          "tooLarge": "数据过大，产物无法加载。",
+          "busy": "数据仍在加载。请稍后重试。",
+          "tooMany": "此产物同时请求数据的次数过多。",
+          "unavailable": "数据目前不可用。",
+          "stopped": {
+            "other": "此数据已停止。产物所有者可以重新发布数据请求。",
+            "ownerInactive": "此数据已停止，因为产物所有者不是活跃用户。",
+            "actionUnavailable": "此数据已停止，因为其操作已不可用。",
+            "notARead": "此数据已停止，因为其操作不再是读取操作。",
+            "noAccess": "此数据已停止，因为产物所有者不再有权访问该应用。",
+            "policy": "此数据已停止，因为现在有规则阻止其操作或要求批准。",
+            "notConnected": "此数据已停止，因为产物所有者必须重新登录该应用。",
+            "definitionChanged": "此数据已停止，因为其操作已更改。产物所有者必须重新发布数据请求。",
+            "connectionChanged": "此数据已停止，因为产物所有者与该应用的连接已更改。产物所有者必须重新发布数据请求。",
+            "turnedOff": "此数据已停止，因为管理员关闭了已发布的产物的数据请求。",
+            "ownerChanged": "此数据已停止，因为产物有了新的所有者。新所有者必须查看并开启数据请求。"
+          }
+        }
+      },
+      "requestsApproval": {
+        "headline": "发布数据请求",
+        "title": "{requester} 想要为 {page} 发布数据请求",
+        "description": "每个请求都使用产物所有者的登录读取数据，供所有可以打开该产物的人使用。",
+        "removeAll": "该产物将没有数据请求。",
+        "approve": {
+          "button": "发布",
+          "ariaLabel": "发布这些数据请求"
+        },
+        "list": {
+          "label": "数据请求"
+        }
+      },
+      "ownerNotice": {
+        "title": "数据请求已关闭",
+        "description": "只有在您开启之后，其数据请求才会使用您的登录读取数据。",
+        "reviewButton": {
+          "label": "审核"
+        }
+      },
+      "reviewModal": {
+        "title": "审核数据请求",
+        "description": "开启后，每个请求都会使用您的登录读取数据，供所有可以打开该产物的人使用。",
+        "loading": "正在加载审核内容...",
+        "loadError": "无法加载审核内容。",
+        "shares": {
+          "label": "共享对象",
+          "none": "此产物未与任何人共享。"
+        },
+        "requests": {
+          "label": "数据请求"
+        },
+        "cancelButton": {
+          "label": "取消"
+        },
+        "turnOnButton": {
+          "label": "开启数据请求"
+        },
+        "turnedOn": "数据请求已开启。",
+        "turnOnError": "无法开启数据请求。请重试。",
+        "notTurnedOn": {
+          "title": "数据请求仍处于关闭状态",
+          "description": "有请求目前无法使用您的登录运行。列表中说明了原因。"
+        }
+      },
+      "comments": {
+        "title": "评论",
+        "heading": "评论 ({count})",
+        "closeButton": {
+          "label": "关闭评论"
+        },
+        "loadError": "无法加载评论。",
+        "retryButton": {
+          "label": "重试"
+        },
+        "empty": {
+          "writerTitle": "还没有评论。添加第一条评论。",
+          "viewerTitle": "还没有评论。"
+        },
+        "deletedAuthor": {
+          "label": "已删除的用户"
+        },
+        "resolved": {
+          "label": "已解决",
+          "byTooltip": "由 {email} 解决"
+        },
+        "showMoreButton": {
+          "label": "显示更多"
+        },
+        "showLessButton": {
+          "label": "收起"
+        },
+        "resolveButton": {
+          "label": "解决"
+        },
+        "reopenButton": {
+          "label": "重新打开"
+        },
+        "deleteButton": {
+          "label": "删除"
+        },
+        "deleteModal": {
+          "title": "删除评论",
+          "description": "该评论将对所有可以打开此产物的人删除。"
+        },
+        "input": {
+          "label": "新评论",
+          "placeholder": "添加评论"
+        },
+        "addButton": {
+          "label": "发表评论"
+        },
+        "addError": "无法添加评论。请重试。",
+        "changeError": "无法更改评论。请重试。",
+        "deleteError": "无法删除评论。请重试。",
+        "showResolvedButton": {
+          "label": "显示已解决 ({count})"
+        },
+        "hideResolvedButton": {
+          "label": "隐藏已解决"
+        }
+      },
+      "sharedList": {
+        "title": "共享的产物",
+        "description": "其他用户与您共享的已发布的产物。",
+        "columns": {
+          "page": {
+            "header": "产物"
+          },
+          "owner": {
+            "header": "所有者"
+          },
+          "role": {
+            "header": "角色"
+          },
+          "updated": {
+            "header": "上次更新"
+          }
+        },
+        "openRow": {
+          "label": "打开 {name}"
+        },
+        "empty": {
+          "title": "还没有共享的产物",
+          "description": "所有者与您共享产物后，产物会显示在这里。"
+        },
+        "off": {
+          "title": "已发布的产物已关闭",
+          "description": "您的管理员已为此工作区关闭已发布的产物。"
+        },
+        "error": {
+          "description": "无法加载共享的产物。"
+        }
+      }
+    },
     "rightPanel": {
       "filesTab": {
         "label": "文件",
@@ -14355,6 +14530,12 @@
       "questionName": "一个问题",
       "previous": "上一个请求（第 {position} 个，共 {count} 个）",
       "next": "下一个请求（第 {position} 个，共 {count} 个）"
+    },
+    "agentMention": {
+      "noAccess": "你无法使用此消息指定的某个智能体。请其所有者与你共享。",
+      "projectChat": "项目聊天不能运行其他智能体。",
+      "incognitoChat": "无痕聊天不能运行其他智能体。",
+      "tooManyAgents": "一条消息最多可以指定 5 个智能体。"
     }
   },
   "common": {
@@ -14369,9 +14550,9 @@
       },
       "paymentReminder": {
         "billingButton": {
-          "label": "更新账单信息"
+          "label": "查看套餐与账单"
         },
-        "text": "**警告：**您的试用期将在不到 5 天后结束，且尚未添加付款方式。"
+        "text": "**警告：**您的试用期将在不到 5 天后结束。如需保留工作区，请联系销售团队。"
       }
     },
     "agentAvatar": {
@@ -14454,14 +14635,6 @@
         "placeholder": "搜索连接器..."
       }
     },
-    "datePicker": {
-      "selectDate": {
-        "label": "选择日期"
-      },
-      "todayButton": {
-        "label": "今天"
-      }
-    },
     "dateRange": {
       "anyTime": {
         "text": "任何时间..."
@@ -14479,28 +14652,11 @@
       }
     },
     "documentDisplay": {
-      "contextDocs": {
-        "text": "{count, plural, one {# 个上下文文档} other {# 个上下文文档}}"
-      },
       "openDocument": {
         "ariaLabel": "打开文档：{title}"
       },
-      "question": {
-        "title": "问题"
-      },
-      "subqueries": {
-        "text": "{count, plural, one {# 个子查询} other {# 个子查询}}"
-      },
       "updated": {
         "text": "更新于 {date}"
-      }
-    },
-    "dropdown": {
-      "default": {
-        "label": "默认"
-      },
-      "selectOption": {
-        "placeholder": "选择一个选项..."
       }
     },
     "editable": {
@@ -14520,7 +14676,7 @@
     "errorPages": {
       "accessRestricted": {
         "billingAdminHint": {
-          "text": "如果您是管理员，请访问<billingLink>管理员账单</billingLink>页面以{hadLicense, select, true {续订} other {激活}}您的许可证，通过 Stripe 注册，或联系 <supportLink>support@onyx.app</supportLink> 获取账单帮助。"
+          "text": "如果您是管理员，请访问<billingLink>管理员账单</billingLink>页面以{hadLicense, select, true {续订} other {激活}}您的许可证，联系销售团队获取许可证，或联系 <supportLink>support@onyx.app</supportLink> 获取账单帮助。"
         },
         "downgradeButton": {
           "label": "降级到 Community"
@@ -14567,6 +14723,15 @@
         },
         "updatePayment": {
           "description": "要恢复访问权限并继续使用 {appName} 的强大功能，请更新您的付款信息。"
+        },
+        "contactSalesButton": {
+          "label": "联系销售"
+        },
+        "contactAdmin": {
+          "description": "请联系您的工作区管理员以恢复对 {appName} 的访问。"
+        },
+        "contactSales": {
+          "description": "要继续使用 {appName}，请联系我们的销售团队开通订阅。"
         }
       },
       "configError": {
@@ -14665,9 +14830,7 @@
       "fileValidation": {
         "noTypeDefinition": "未找到字段的文件类型定义：{name}",
         "selectionError": "文件选择错误",
-        "unknownError": "未知错误",
-        "validating": "正在验证文件...",
-        "validationError": "验证错误"
+        "unknownError": "未知错误"
       },
       "markdown": {
         "editorLabel": "Markdown",
@@ -14869,10 +15032,6 @@
       "free": {
         "title": "免费版"
       },
-      "business": {
-        "title": "商业版",
-        "tooltip": "此功能仅在 [Onyx 商业版或企业版](/admin/billing) 中提供。"
-      },
       "enterprise": {
         "title": "企业版",
         "tooltip": "此功能仅在 [Onyx 企业版](/admin/billing) 中提供。"
@@ -15004,7 +15163,6 @@
       "url": "https://",
       "azure": {
         "endpoint": "https://ziyuan-ming.services.ai.azure.com",
-        "imageGenerationsUrl": "https://ziyuan-ming.cognitiveservices.azure.com/openai/deployments/bushu-mingcheng/images/generations?api-version=2025-01-01-preview",
         "embeddingsUrl": "https://ziyuan_mingcheng.openai.azure.com/openai/v1/embeddings",
         "speechEndpoint": "https://ziyuan_quyu.tts.speech.microsoft.com/"
       },
@@ -15020,8 +15178,7 @@
         "apiBase": "http://localhost:8000/v1"
       },
       "vertexAi": {
-        "projectId": "wode-vertex-xiangmu",
-        "location": "global"
+        "projectId": "wode-vertex-xiangmu"
       }
     },
     "languageSelect": {
@@ -15033,6 +15190,11 @@
       "slogan": "开源 AI 平台"
     },
     "states": {
+      "loadFailed": {
+        "description": "请刷新页面后重试。",
+        "itemTitle": "无法加载{item}",
+        "title": "无法加载此列表"
+      },
       "noItems": {
         "itemTitle": "没有{item}",
         "title": "没有项目"
@@ -15366,9 +15528,6 @@
     "llmStep": {
       "adminPanel": {
         "label": "在管理面板中查看"
-      },
-      "connectedCount": {
-        "label": "{count, plural, one {已连接 # 个模型} other {已连接 # 个模型}}"
       },
       "description": "{appName} 同时支持自托管模型和主流提供商。",
       "edit": {
@@ -15717,11 +15876,25 @@
       "select": "选择文件"
     },
     "inputImage": {
-      "alt": "图片",
-      "dropRejected": "文件被拒绝",
+      "upload": "上传图片",
       "edit": "编辑图片",
+      "editButton": "编辑",
+      "replace": "更换图片",
       "remove": "移除图片",
-      "upload": "上传图片"
+      "options": "图片选项",
+      "invalidType": "请选择 PNG、JPEG 或 WebP 图片。",
+      "tooLarge": "请选择不超过 10 MB 的图片。",
+      "loadFailed": "无法打开图片。请重试。",
+      "saveFailed": "无法保存图片。请重试。",
+      "cropTitle": "裁剪图片",
+      "cropDescription": "拖动或使用方向键调整位置。使用滑块或滚动进行缩放。",
+      "cropArea": "裁剪区域",
+      "zoom": "缩放",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "reset": "重置",
+      "cancel": "取消",
+      "save": "保存"
     },
     "keyValue": {
       "addLine": "添加行",
@@ -15749,6 +15922,9 @@
       "emptySet": "未找到任何项目",
       "invalidOption": "请从列表中选择有效选项",
       "searchPlaceholder": "搜索"
+    },
+    "confirmationModal": {
+      "cancel": "取消"
     },
     "settingsHeader": {
       "cancel": "取消"
@@ -15800,14 +15976,17 @@
     },
     "inputColor": {
       "pick": "选择颜色"
+    },
+    "characterCount": {
+      "count": "（{count}/{limit} 个字符）",
+      "limitReached": "已达到 {limit} 个字符的上限。",
+      "over": "文本超出了 {limit} 个字符的上限。"
     }
   },
   "settings": {
     "accounts": {
       "password": {
-        "changeButton": "修改密码",
-        "description": "更新您的账户密码。",
-        "title": "密码"
+        "changeTooltip": "修改密码"
       },
       "passwordModal": {
         "confirmPassword": {
@@ -15908,10 +16087,6 @@
         "copyButton": "复制 token",
         "description": "请在继续之前保存此 token。它不会再次显示。",
         "title": "访问 token"
-      },
-      "upsell": {
-        "description": "访问 token 需要有效的付费订阅。",
-        "upgradeButton": "升级套餐"
       }
     },
     "appearance": {
@@ -16179,8 +16354,7 @@
       },
       "title": "记忆",
       "toasts": {
-        "saveFailed": "保存偏好设置失败",
-        "saved": "偏好设置已保存"
+        "saveFailed": "保存偏好设置失败"
       },
       "updateMemories": {
         "description": "允许 {appName} 在你聊天时保存并更新记忆。",
@@ -16221,10 +16395,6 @@
         }
       },
       "photo": {
-        "errors": {
-          "tooLarge": "请选择不超过 10 MB 的图片。",
-          "invalidType": "请选择 PNG、JPEG 或 WebP 图片。"
-        },
         "description": "PNG、JPEG 或 WebP，最大 10 MB。",
         "toasts": {
           "updateFailed": "无法更新您的个人资料照片。请重试。"
@@ -16235,40 +16405,6 @@
         },
         "uploadButton": {
           "ariaLabel": "上传头像"
-        },
-        "menu": {
-          "label": "头像选项",
-          "replace": {
-            "label": "更换照片"
-          },
-          "remove": {
-            "label": "移除"
-          }
-        },
-        "cropModal": {
-          "title": "裁剪照片",
-          "description": "拖动或使用方向键调整位置。使用滑块或滚动进行缩放。",
-          "area": {
-            "ariaLabel": "裁剪区域"
-          },
-          "zoom": {
-            "ariaLabel": "缩放"
-          },
-          "zoomIn": {
-            "ariaLabel": "放大"
-          },
-          "zoomOut": {
-            "ariaLabel": "缩小"
-          },
-          "reset": {
-            "label": "重置"
-          },
-          "cancel": {
-            "label": "取消"
-          },
-          "save": {
-            "label": "保存"
-          }
         }
       },
       "preferredName": {
@@ -16280,7 +16416,7 @@
     "usage": {
       "budget": {
         "limit": "上限 {amount}",
-        "none": "未设置预算",
+        "none": "未设置预算。",
         "remaining": "剩余 {amount}",
         "resetsOn": "{date} 重置",
         "title": "预算"
@@ -16373,6 +16509,47 @@
         "title": "租户 ID"
       },
       "title": "组织"
+    },
+    "signInMethods": {
+      "title": "登录方式",
+      "description": "可以登录您账户的方式。",
+      "loading": "正在加载登录方式...",
+      "loadFailed": "无法加载您的登录方式。",
+      "empty": "尚未记录任何登录方式。您使用某种方式登录后，它会显示在这里。",
+      "kinds": {
+        "password": "密码",
+        "emailLink": "邮件链接",
+        "jwt": "工作区 JWT",
+        "sso": "SSO"
+      },
+      "row": {
+        "lastUsed": "上次使用于 {lastUsed}",
+        "added": "添加于 {added}"
+      },
+      "remove": {
+        "ariaLabel": "移除 {name}",
+        "blocked": {
+          "lastWayIn": "这是您唯一的登录方式，无法移除。",
+          "workspaceSetting": "您的工作区为所有用户启用了此方式，由管理员控制。"
+        },
+        "confirm": {
+          "title": "移除登录方式",
+          "description": "{name} 将无法再登录您的账户。",
+          "consequence": "您将在所有设备（包括此设备）上退出登录，并且您的个人访问令牌将被撤销。",
+          "ssoNote": "如果您再次通过 {name} 登录，它会被重新添加。",
+          "submit": "移除",
+          "submitting": "正在移除..."
+        },
+        "toasts": {
+          "failed": "无法移除登录方式"
+        }
+      },
+      "badges": {
+        "turnedOff": {
+          "title": "已被管理员关闭",
+          "tooltip": "管理员已关闭此方式。在管理员重新开启之前，您无法使用它登录。"
+        }
+      }
     }
   },
   "sidebar": {
@@ -16403,9 +16580,6 @@
         },
         "agents": {
           "label": "智能体"
-        },
-        "analytics": {
-          "label": "分析"
         },
         "appearanceAndTheming": {
           "label": "外观与主题"
@@ -16465,7 +16639,7 @@
           "label": "升级套餐"
         },
         "usage": {
-          "label": "用量"
+          "label": "用量与分析"
         },
         "users": {
           "label": "用户"
@@ -16494,11 +16668,11 @@
         "serviceStatus": {
           "label": "服务状态"
         },
-        "sandboxStatus": {
-          "label": "沙箱状态"
-        },
         "aiProviders": {
           "label": "AI 提供商"
+        },
+        "artifacts": {
+          "label": "产物"
         }
       },
       "sections": {
@@ -16512,13 +16686,16 @@
           "label": "权限"
         },
         "usage": {
-          "label": "用量"
+          "label": "监控"
         },
         "agentsAndPlugins": {
           "label": "智能体与插件"
         },
         "channels": {
           "label": "频道"
+        },
+        "appsAndArtifacts": {
+          "label": "应用与产物"
         }
       }
     },
@@ -16528,9 +16705,6 @@
       }
     },
     "appRail": {
-      "agents": {
-        "label": "智能体"
-      },
       "chat": {
         "label": "聊天"
       },
@@ -16542,12 +16716,6 @@
       "adminPanel": {
         "label": "管理面板"
       },
-      "agents": {
-        "title": "智能体"
-      },
-      "exploreAgents": {
-        "label": "探索智能体"
-      },
       "moveChatError": {
         "message": "移动对话失败。请重试。"
       },
@@ -16558,12 +16726,21 @@
       "newSession": {
         "label": "新建会话"
       },
+      "pinnedAgents": {
+        "showLess": {
+          "label": "收起"
+        },
+        "showMore": {
+          "label": "显示更多"
+        },
+        "title": "已固定的智能体"
+      },
       "projects": {
         "title": "项目"
       },
       "recents": {
         "empty": {
-          "text": "试着发送一条消息吧！您的对话历史将显示在这里。"
+          "text": "开始您的第一个会话，最近的历史记录将显示在这里"
         },
         "title": "最近"
       },
@@ -16612,6 +16789,15 @@
       "options": {
         "label": "聊天选项"
       },
+      "pin": {
+        "label": "固定"
+      },
+      "pinned": {
+        "label": "已固定"
+      },
+      "pinError": {
+        "message": "无法固定"
+      },
       "projectSearchInput": {
         "placeholder": "搜索项目"
       },
@@ -16647,11 +16833,20 @@
       "share": {
         "label": "共享"
       },
+      "unpin": {
+        "label": "取消固定"
+      },
+      "unpinError": {
+        "message": "无法取消固定"
+      },
       "updatedNow": {
         "label": "刚刚"
       }
     },
     "chatSearch": {
+      "artifactsFilter": {
+        "label": "产物"
+      },
       "footer": {
         "openAction": {
           "label": "打开"
@@ -16678,6 +16873,9 @@
       },
       "newSession": {
         "label": "新建会话"
+      },
+      "recentArtifactsFilter": {
+        "label": "最近产物"
       },
       "recentFilter": {
         "label": "最近"
@@ -16876,9 +17074,9 @@
         },
         "header": {
           "transferTitle": "转移 *{name}*",
-          "title": "共享 {name}",
-          "moveTitle": "将 {name} 移至你的组织",
-          "requestTitle": "申请将 {name} 加入你的组织"
+          "title": "共享 *{name}*",
+          "moveTitle": "将 *{name}* 移至你的组织",
+          "requestTitle": "申请将 *{name}* 加入你的组织"
         },
         "loading": {
           "message": "正在加载共享详情…"
@@ -16923,7 +17121,6 @@
         "accessTitle": "谁可以访问",
         "peopleTitle": "有访问权限的人员",
         "published": {
-          "title": "组织",
           "description": "已发布。组织中的所有人都可以使用此技能。",
           "reviewDescription": "管理员批准后，组织中的每个人都可以使用此技能。",
           "draftDescription": "发布后，组织中的所有人都可以使用此技能。"
@@ -16955,12 +17152,10 @@
           "remove": "移除 {name}",
           "settingOnly": "仅群组设置",
           "section": "{name} 的安装",
-          "sameAsEveryone": "与所有人相同"
+          "sameAsEveryone": "与所有人相同",
+          "installSummary": "安装：{setting}"
         },
         "plugin": {
-          "installation": {
-            "description": "选择如何为所有有权访问的人安装此插件。"
-          },
           "published": {
             "description": "已发布。组织中的所有人都可以使用此插件。",
             "reviewDescription": "管理员批准后，组织中的每个人都可以使用此插件。",
@@ -16975,13 +17170,15 @@
           },
           "publishOff": {
             "description": "管理员已关闭向组织发布。请让管理员发布此插件。"
+          },
+          "installation": {
+            "description": "选择如何为所有有权访问的人安装此插件。"
           }
         },
         "groupsLoadFailed": "Onyx 无法加载您的群组，因此无法更改群组共享。",
         "retry": "重试",
         "publishActionLoadFailed": "Onyx 无法确认发布的效果，因此暂时无法发布此技能。",
         "groupSharesLocked": "此技能已与您不管理的群组共享，因此您无法更改其群组共享。请联系组织级技能管理员。",
-        "generalAccessTitle": "常规访问权限",
         "privateDescription": "只有拥有访问权限的人可以使用。",
         "pendingReview": {
           "title": "等待管理员审核",
@@ -17157,7 +17354,9 @@
       "shareTitle": "{count, plural, one {更新 # 个技能的访问权限} other {更新 # 个技能的访问权限}}",
       "shareDescription": "将这些更改应用于每个所选技能。未更改的设置将保留当前值。",
       "unchanged": "保持不变",
+      "keepDescription": "每一项保持当前的访问权限。",
       "everyone": "组织中的所有人",
+      "everyoneDescription": "应用后，所有人都可以使用它们。",
       "addAccessDescription": "将这些人员和群组添加到每个所选技能。列出的人员和群组将获得所选权限。其他人保持当前访问权限不变。",
       "apply": "{count, plural, one {应用于 # 个技能} other {应用于 # 个技能}}",
       "moreActions": "更多操作",
@@ -17854,7 +18053,8 @@
     "tabs": {
       "skills": "技能",
       "integrations": "集成",
-      "plugins": "插件"
+      "plugins": "插件",
+      "agents": "智能体"
     },
     "skills": {
       "loadFailed": "无法加载你的技能。",
@@ -17942,14 +18142,14 @@
       "description": "描述",
       "noDescription": "没有描述。",
       "notFound": "不可用",
-      "notFoundMessage": "此{kind, select, skill {技能} plugin {插件} integration {集成} other {项目}}对你不可用，或已被移除。",
+      "notFoundMessage": "此{kind, select, skill {技能} plugin {插件} integration {集成} agent {智能体} other {项目}}对你不可用，或已被移除。",
       "source": {
         "label": "来源",
         "status": "状态"
       },
       "header": {
-        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} other {项目}}",
-        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} other {项目}}",
+        "edit": "编辑{kind, select, skill {技能} integration {集成} automation {自动化} agent {智能体} other {项目}}",
+        "delete": "删除{kind, select, skill {技能} plugin {插件} integration {集成} marketplace {市场} automation {自动化} agent {智能体} other {项目}}",
         "manageInAdmin": "在管理后台中管理",
         "tryInChat": "在聊天中试用",
         "moreActions": "更多操作"
@@ -18043,7 +18243,7 @@
       },
       "placement": {
         "sections": {
-          "yours": "{tab, select, skills {你的技能} integrations {你的集成} other {你的插件}}",
+          "yours": "{tab, select, skills {你的技能} integrations {你的集成} agents {你的智能体} other {你的插件}}",
           "organization": "来自你的组织",
           "marketplaces": "来自你的市场",
           "onyx": "来自 Onyx"
@@ -18086,7 +18286,7 @@
           "managePlugin": "管理插件",
           "viewPlugin": "查看插件"
         },
-        "requiredByOrganization": "{kind, select, skill {你的组织要求使用此技能。} plugin {你的组织要求使用此插件。} other {你的组织要求使用此集成。}}"
+        "requiredByOrganization": "{kind, select, skill {你的组织要求使用此技能。} plugin {你的组织要求使用此插件。} agent {你的组织要求使用此智能体。} other {你的组织要求使用此集成。}}"
       }
     },
     "adminSource": {
@@ -18101,7 +18301,24 @@
       "builtinDescription": "Onyx 提供的技能和插件。"
     },
     "builtinNames": {
-      "pptx": "演示文稿"
+      "pptx": "演示文稿",
+      "hostedPage": "已发布的产物"
+    },
+    "agents": {
+      "description": "拥有自己的指令、知识和工具的助手。",
+      "search": "搜索智能体",
+      "item": "智能体",
+      "loadFailed": "无法加载智能体。",
+      "empty": {
+        "title": "还没有智能体",
+        "description": "你创建的智能体以及与你共享的智能体会显示在这里。"
+      },
+      "noMatches": {
+        "title": "没有匹配的智能体",
+        "description": "请尝试其他搜索。",
+        "clear": "清除搜索"
+      },
+      "adminSettings": "管理你组织的智能体"
     }
   },
   "scheduledTasks": {
@@ -18111,7 +18328,10 @@
     "runStoppedEarlyTooltip": "运行在完成前用完了所有步骤。打开聊天查看结果并继续。",
     "runDropped": "已丢弃",
     "runDroppedTooltip": "工作进程问题使此次运行停止。已丢弃的运行不计为自动化失败。",
+    "runPageUpdated": "产物已更新",
     "taskStatus": "{status, select, ACTIVE {活跃} COMPLETED {已完成} other {已暂停}}",
+    "taskPageGone": "已暂停：产物已不存在",
+    "taskPageGoneTooltip": "产物不存在时，此自动化无法运行。请编辑它，选择其他产物或不选产物，然后恢复它。",
     "schedule": {
       "everyMinutes": "{count, plural, =1 {每分钟} other {每 # 分钟}}",
       "everyHours": "{count, plural, =1 {每小时} other {每 # 小时}}",
@@ -18173,7 +18393,7 @@
       "markAllViewed": "全部标记为已查看",
       "markAllViewedFailed": "无法将运行标记为已查看。请重试。",
       "trigger": "{source, select, MANUAL_RUN_NOW {手动} other {计划}}",
-      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：此运行等待批准时，下一次计划运行取代了它。} approval_timeout {已取消：24 小时内无人回应批准。要跳过批准，请在审批设置中将该操作设为允许。如果无法选择允许，请在 24 小时内回应下一次批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。请检查审批设置，然后再次运行自动化。} agent_exception {{hasChat, select, true {失败：运行时出错。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：运行时出错。使用运行一次重试。}}} stuck {已丢弃：工作进程问题使此次运行停止。使用“运行一次”重试。} no_worker {已丢弃：没有工作进程启动此次运行。请让管理员检查自动化工作进程。} worker_stopped {已丢弃：此次运行在 15 分钟内没有响应。使用“运行一次”重试。} timeout {失败：运行达到了单轮聊天的时间上限。请把提示拆分为更小的自动化。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天。请向管理员申请聊天权限，如果自动化已暂停，请恢复它。} rate_limited {失败：已达到使用上限。上限重置后使用运行一次。} provider_unavailable {失败：AI 模型提供商不可用。稍后使用运行一次重试。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。请在自定义中修复该集成，然后恢复自动化。} needs_integration {{hasChat, select, true {失败：某个集成需要登录。打开聊天进行连接。} other {失败：某个集成需要登录。请在自定义中连接它，然后使用运行一次。}}} step_limit {提前停止：运行在完成前用完了所有步骤。} other {{hasChat, select, true {运行未完成。打开聊天查看发生了什么。} other {运行未完成。使用运行一次重试。}}}}",
+      "errorClass": "{errorClass, select, superseded_by_next_fire {已取消：此运行等待批准时，下一次计划运行取代了它。} approval_timeout {已取消：24 小时内无人回应批准。要跳过批准，请在审批设置中将该操作设为允许。如果无法选择允许，请在 24 小时内回应下一次批准。} user_cancelled {已由您停止。} agent_permission_required {某个操作需要批准。请检查审批设置，然后再次运行自动化。} agent_exception {{hasChat, select, true {失败：运行时出错。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：运行时出错。使用运行一次重试。}}} stuck {已丢弃：工作进程问题使此次运行停止。使用“运行一次”重试。} no_worker {已丢弃：没有工作进程启动此次运行。请让管理员检查自动化工作进程。} worker_stopped {已丢弃：此次运行在 15 分钟内没有响应。使用“运行一次”重试。} timeout {失败：运行达到了单轮聊天的时间上限。请把提示拆分为更小的自动化。} chat_deleted {已取消：此运行的聊天已被删除。} owner_cannot_chat {失败：你已无法聊天。请向管理员申请聊天权限，如果自动化已暂停，请恢复它。} rate_limited {失败：已达到使用上限。上限重置后使用运行一次。} provider_unavailable {失败：AI 模型提供商不可用。稍后使用运行一次重试。} integration_wait_timeout {已取消：某个集成 7 天内都无法使用，因此自动化已被暂停。请在自定义中修复该集成，然后恢复自动化。} needs_integration {{hasChat, select, true {失败：某个集成需要登录。打开聊天进行连接。} other {失败：某个集成需要登录。请在自定义中连接它，然后使用运行一次。}}} step_limit {提前停止：运行在完成前用完了所有步骤。} page_not_updated {{hasChat, select, true {失败：运行结束时没有更新产物。打开聊天查看原因。} other {失败：运行结束时没有更新产物。使用运行一次重试。}}} page_gone {已取消：此自动化的产物已不存在。请编辑自动化，选择其他产物或不选产物，然后恢复它。} other {{hasChat, select, true {运行未完成。打开聊天查看发生了什么。} other {运行未完成。使用运行一次重试。}}}}",
       "skipReason": "{reason, select, needs_sign_in {已跳过：之前的运行正在等待某个集成登录。} prior_in_flight {已跳过：上一次运行仍在进行中。要补上这次运行，请在上一次运行结束后使用“运行一次”。} other {已跳过：运行未开始。使用“运行一次”重试。}}",
       "retiredDetail": "此运行早于自动化迁移到聊天，因此无法打开。",
       "errorDetail": "{hasChat, select, true {失败：{detail}。打开聊天查看发生了什么，或使用运行一次重试。} other {失败：{detail}。使用运行一次重试。}}",
@@ -18213,7 +18433,9 @@
         "nextRunTime": "{time} · {timeZone}",
         "notScheduled": "未计划",
         "lastRun": "上次运行",
-        "never": "从未"
+        "never": "从未",
+        "page": "产物",
+        "pageGone": "已不可用"
       },
       "menu": "更多操作",
       "notFound": "此自动化已被删除，或属于其他用户。"
@@ -18260,6 +18482,17 @@
           "readOnly": "编辑器无法显示此计划。保存时会保留该计划。",
           "completed": "此自动化已完成。其计划没有更多运行。",
           "nextRuns": "后续运行（{timeZone}）：{runs}"
+        },
+        "page": {
+          "label": "产物",
+          "description": "每次运行都会发布此产物的新版本。只有更新了产物，运行才算成功。",
+          "placeholder": "选择产物",
+          "none": "无",
+          "sharedBy": "由 {owner} 共享",
+          "empty": "你还没有已发布的产物。请先在聊天中创建产物并发布，然后在这里选择。",
+          "gone": "此产物已不存在。请选择其他产物或“无”，然后保存。",
+          "loadFailed": "无法加载你的已发布的产物。",
+          "off": "已发布的产物已关闭，因此运行无法更新此产物。"
         }
       },
       "detailsTitle": "详细信息"
@@ -18287,7 +18520,7 @@
         "lastRun": "{status} · {time}"
       },
       "sidebarTitle": "自动化",
-      "noTasks": "没有自动化",
+      "noTasks": "暂无自动化",
       "loadFailed": "无法加载你的自动化。",
       "retry": "重试",
       "categories": {

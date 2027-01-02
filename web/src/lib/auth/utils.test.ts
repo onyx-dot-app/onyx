@@ -42,6 +42,7 @@ function ssoOnlyMetadata(
     oauthEnabled: false,
     passwordAuthEnabled: false,
     magicLinkEnabled: false,
+    emailConfigured: false,
     isPlayground: false,
     signupCodeRequired: false,
     ssoProviders: [provider("okta")],
@@ -230,6 +231,7 @@ describe("authTypeMetadataFromResponse", () => {
       oauth_enabled: false,
       password_auth_enabled: true,
       magic_link_enabled: false,
+      email_configured: true,
       is_playground: false,
       signup_code_required: false,
       sso_providers: [
@@ -259,6 +261,7 @@ describe("authTypeMetadataFromResponse", () => {
       oauthEnabled: false,
       passwordAuthEnabled: true,
       magicLinkEnabled: false,
+      emailConfigured: true,
       isPlayground: false,
       signupCodeRequired: false,
       ssoProviders: [

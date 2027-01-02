@@ -9,7 +9,9 @@ app's open card as CANCELLED (superseded). Offers and answers take the
 chat's lock (`lock_agent`), so a chat has at most one open card per app.
 
 Each agent of the chat tells its model of a Connect answer once, with a step
-input whose ID is the answer's `notice_id`. When the chat's last response
+input whose ID is the answer's `notice_id`. The chat's agent also tells its
+model of an answer to the card of an agent that Onyx called, so that it can
+call that agent again; it does not load the integration. When the chat's last response
 ended without telling its model of an answer that came after it started,
 the chat's next turn starts by itself (`follow_up_due`).
 """
@@ -33,7 +35,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Session, aliased
 
 from onyx.configs.constants import MessageType
-from onyx.db.chat import lock_agent
+from onyx.db.chat import agent_session_path, lock_agent
 from onyx.db.enums import QuestionOutcome
 from onyx.db.models import (
     ChatMessage,
@@ -94,6 +96,9 @@ class Connection(BaseModel):
     request_id: UUID
     integration_id: int
     name: str
+    # The agent that Onyx called and that showed the card; None for a card
+    # of the chat's agent.
+    agent_id: int | None = None
 
     @property
     def notice_id(self) -> str:
@@ -207,12 +212,18 @@ def connections_since_previous_turn(
         .scalar_subquery()
     )
     return [
-        Connection(request_id=request_id, integration_id=integration_id, name=name)
-        for request_id, integration_id, name in db_session.execute(
+        Connection(
+            request_id=request_id,
+            integration_id=integration_id,
+            name=name,
+            agent_id=agent_id,
+        )
+        for request_id, integration_id, name, agent_id in db_session.execute(
             select(
                 QuestionRequest.id,
                 _TARGET["integration_id"].as_integer(),
                 _TARGET["name"].astext,
+                _TARGET["agent_id"].as_integer(),
             )
             .where(
                 QuestionRequest.chat_session_id == chat_session_id,
@@ -222,6 +233,20 @@ def connections_since_previous_turn(
             .order_by(QuestionRequest.resolved_at, QuestionRequest.id)
         )
     ]
+
+
+def card_agent_path(db_session: Session, request_id: UUID) -> str | None:
+    """The path of the agent whose message showed card `request_id`, as
+    `list_agents` shows it; None for a card of the chat's agent."""
+    agent = db_session.scalar(
+        select(ChatSession)
+        .join(ChatMessage, ChatMessage.chat_session_id == ChatSession.id)
+        .join(QuestionRequest, QuestionRequest.chat_message_id == ChatMessage.id)
+        .where(QuestionRequest.id == request_id)
+    )
+    if agent is None or agent.spawned_by_message_id is None:
+        return None
+    return agent_session_path(db_session, agent)
 
 
 def follow_up_due(db_session: Session, response_id: int) -> bool:

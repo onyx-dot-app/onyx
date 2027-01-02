@@ -193,7 +193,12 @@ export default function ModelSelector({
           {renderTrigger ? (
             renderTrigger()
           ) : (
-            <SelectButton chevron disabled={disabled} icon={triggerIcon}>
+            <SelectButton
+              variant="select-heavy"
+              chevron
+              disabled={disabled}
+              icon={triggerIcon}
+            >
               {currentDisplayName}
             </SelectButton>
           )}

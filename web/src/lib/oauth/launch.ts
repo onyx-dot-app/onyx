@@ -1,4 +1,5 @@
 import * as yup from "yup";
+import { loadPage, otherOriginUrl } from "@opal/navigation";
 import { fetchErrorDetail } from "@/lib/fetcher";
 import { DESKTOP_STATE_SUFFIX } from "@/lib/oauth/desktopCallback";
 
@@ -42,6 +43,8 @@ const CLOSED_TAB_GRACE_MS = 1000;
 const CLOSED_TAB_POLL_MS = 1000;
 // A claimed callback that never reports must not leave a spinner running.
 const CLAIMED_CALLBACK_TIMEOUT_MS = 60 * 1000;
+// The native desktop app sends this when it could not start the browser.
+const DESKTOP_OPEN_FAILED_EVENT = "onyx:open-failed";
 // Marks a tab that `launchOAuth` opened, so only its callback closes itself.
 const LAUNCHED_TAB_KEY = "onyx:oauth-launch";
 const completionType = "onyx:oauth-complete";
@@ -67,7 +70,11 @@ export interface OAuthCompletion {
 interface DesktopBridge {
   /** The desktop app's token for opening another origin's page; see `loadPage`. */
   handoffToken?: string;
+  /** The earlier desktop app: the shell plugin opens the browser. */
   oauthInBrowser?: boolean;
+  /** The native desktop app: `loadPage` opens the browser, and the app brings
+   * the callback back. */
+  oauthHandoff?: boolean;
   oauthCallbackWindow?: boolean;
   /** Called by the shell with a deep-linked callback URL; true when this page completes it. */
   claimOAuthCallback?: (callbackUrl: string) => boolean;
@@ -89,11 +96,51 @@ function tauriInternals(): TauriInternals | null {
   return window.__TAURI_INTERNALS__ ?? null;
 }
 
-/** Desktop builds that hand OAuth to the system browser set this flag. */
+/** Desktop builds that hand OAuth to the system browser set a flag. */
 export function opensOAuthInSystemBrowser(): boolean {
+  if (tauriInternals() === null) return false;
+  const bridge = window.__ONYX_DESKTOP__;
+  return bridge?.oauthInBrowser === true || bridge?.oauthHandoff === true;
+}
+
+async function openInSystemBrowser(url: URL): Promise<void> {
+  if (window.__ONYX_DESKTOP__?.oauthHandoff !== true) {
+    await tauriInternals()?.invoke("plugin:shell|open", { path: url.href });
+    return;
+  }
+  // `loadPage` alone would replace the waiting page with a provider that a
+  // proxy serves on this origin.
+  loadPage(otherOriginUrl(url.href));
+}
+
+/** Whether `handOffSignIn` can open a sign-in in the system browser. */
+export function handsOffSignIn(): boolean {
   return (
-    tauriInternals() !== null &&
-    window.__ONYX_DESKTOP__?.oauthInBrowser === true
+    tauriInternals() !== null && window.__ONYX_DESKTOP__?.oauthHandoff === true
+  );
+}
+
+/**
+ * Opens a provider's sign-in page in the system browser from the native
+ * desktop app. This page stays, and the app's main window later loads the
+ * callback, as the tab does on the web. Returns false when the caller must
+ * open the page itself. For a flow whose callback calls
+ * `reportOAuthCallback`, `launchOAuth` completes it on the waiting page.
+ */
+export function handOffSignIn(authorizationUrl: string | undefined): boolean {
+  if (!authorizationUrl || !handsOffSignIn()) return false;
+  const url = parseAuthorizationUrl(authorizationUrl);
+  if (!url?.searchParams.get("state")) return false;
+  markDesktopState(url);
+  loadPage(otherOriginUrl(url.href));
+  return true;
+}
+
+// Edits the text, so the provider gets its other parameters as they were.
+function markDesktopState(url: URL): void {
+  url.search = url.search.replace(
+    /([?&]state=[^&]*)/,
+    `$1${DESKTOP_STATE_SUFFIX}`
   );
 }
 
@@ -204,9 +251,10 @@ function awaitDesktopCallback(
   complete: (callback: URL) => void
 ): () => void {
   pendingDesktopCallbacks.set(state, complete);
-  window.__ONYX_DESKTOP__ = Object.assign(window.__ONYX_DESKTOP__ ?? {}, {
-    claimOAuthCallback: claimDesktopOAuthCallback,
-  });
+  // The native app makes the `window` property read-only, so add to its object.
+  if (window.__ONYX_DESKTOP__) {
+    window.__ONYX_DESKTOP__.claimOAuthCallback = claimDesktopOAuthCallback;
+  }
   return () => {
     if (pendingDesktopCallbacks.get(state) === complete) {
       pendingDesktopCallbacks.delete(state);
@@ -278,6 +326,7 @@ export function launchOAuth(
       window.removeEventListener("focus", checkClosedTab);
       document.removeEventListener("visibilitychange", checkClosedTab);
       window.removeEventListener("message", receiveCompletion);
+      window.removeEventListener(DESKTOP_OPEN_FAILED_EVENT, failToOpen);
       signal?.removeEventListener("abort", cancel);
       channel?.removeEventListener("message", receiveBroadcastCompletion);
       channel?.close();
@@ -285,6 +334,9 @@ export function launchOAuth(
       if (error || !inBrowser) popup?.close();
       if (error) reject(error);
       else resolve(completion);
+    }
+    function failToOpen() {
+      finish(new OAuthLaunchError("request_failed"));
     }
     function cancel() {
       finish(new OAuthLaunchError("cancelled"));
@@ -377,11 +429,10 @@ export function launchOAuth(
             CLAIMED_CALLBACK_TIMEOUT_MS
           );
         });
-        url.searchParams.set("state", rawState + DESKTOP_STATE_SUFFIX);
+        markDesktopState(url);
+        window.addEventListener(DESKTOP_OPEN_FAILED_EVENT, failToOpen);
         try {
-          await tauriInternals()?.invoke("plugin:shell|open", {
-            path: url.href,
-          });
+          await openInSystemBrowser(url);
           onOpened?.();
         } catch {
           finish(new OAuthLaunchError("request_failed"));

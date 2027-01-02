@@ -20,6 +20,7 @@ function config(
     oauth_enabled,
     password_auth_enabled: true,
     magic_link_enabled: false,
+    email_configured: false,
     is_playground: false,
     signup_code_required: false,
     sso_providers: [],

@@ -235,6 +235,9 @@ def litellm_exception_to_error_msg(  # noqa: C901 - Provider errors have distinc
         if (
             "insufficient_quota" in upstream_detail_lower
             or "exceeded your current quota" in upstream_detail_lower
+            # LiteLLM Proxy: a virtual key or team is over its budget.
+            or "budget_exceeded" in upstream_detail_lower
+            or "budget has been exceeded" in upstream_detail_lower
         ):
             error_msg = (
                 f"{provider_name} quota exceeded: {upstream_detail}"

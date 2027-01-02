@@ -377,6 +377,19 @@ class UserManager:
         return [InvitedUserSnapshot(**user) for user in response.json()]
 
     @staticmethod
+    def pin_agents(
+        persona_ids: list[int], user_performing_action: DATestUser
+    ) -> list[int]:
+        """The pins that the server kept."""
+        response = client.patch(
+            f"{API_SERVER_URL}/user/pinned-assistants",
+            json={"ordered_assistant_ids": persona_ids},
+            headers=user_performing_action.headers,
+        )
+        response.raise_for_status()
+        return response.json()["ordered_assistant_ids"]
+
+    @staticmethod
     def get_user_info(user_performing_action: DATestUser) -> UserInfo:
         """Get user info for the current user.
 

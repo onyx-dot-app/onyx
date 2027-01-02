@@ -32,6 +32,16 @@ describe("redactUrl", () => {
   });
 });
 
+test("drops the fragment of the sign-in test result page", () => {
+  expect(
+    redactUrl("https://onyx.example.com/auth/sso-test#provider=a&email=b%40c.d")
+  ).toBe("https://onyx.example.com/auth/sso-test");
+  expect(redactUrl("/auth/sso-test#email=b%40c.d")).toBe("/auth/sso-test");
+  expect(redactUrl("https://onyx.example.com/app#section")).toBe(
+    "https://onyx.example.com/app#section"
+  );
+});
+
 describe("redactEventUrls", () => {
   test("hides the token in every URL the event carries", () => {
     const event = {

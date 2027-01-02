@@ -583,6 +583,7 @@
       "open_weights": false,
       "reasoning": true,
       "release_date": "2026-03-09",
+      "status": "beta",
       "structured_output": true,
       "temperature": true,
       "tool_call": false

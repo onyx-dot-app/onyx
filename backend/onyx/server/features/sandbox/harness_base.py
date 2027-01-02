@@ -79,6 +79,9 @@ CHAT_FILES_DIR = "attachments"
 BROWSER_UPLOADS_DIR = "browser-uploads"
 PROJECT_FILES_DIR = f"{CHAT_FILES_DIR}/project"
 AGENT_FILES_DIR = f"{CHAT_FILES_DIR}/agent"
+# The files of each agent that Onyx calls, in a directory named by the
+# agent's ID (`delegated_agent_files_dir`).
+DELEGATED_AGENTS_FILES_DIR = f"{CHAT_FILES_DIR}/agents"
 # Published files that the model copied from the user's chats
 # (library_prepare_materialize), in CHAT_FILES_DIR. The chat file copies never
 # clean it up.
@@ -197,6 +200,10 @@ def safe_file_name(names: Sequence[str], *, prefix: str = "", suffix: str = "") 
     return f"{prefix}file"
 
 
+def delegated_agent_files_dir(persona_id: int) -> str:
+    return f"{DELEGATED_AGENTS_FILES_DIR}/{persona_id}"
+
+
 def chat_file_name(file_id: str, name: str | None) -> str:
     """The name of a file store file in a directory of chat files, a function
     of the file alone, so it never names another file: `<the first 8 hex
@@ -245,6 +252,14 @@ class ExecSessionNotFoundError(HarnessSandboxError):
         super().__init__(
             f"Unknown exec session {exec_session_id!r}: it was never started in "
             "this chat session, or it was evicted"
+        )
+
+
+class ExecSessionOtherAgentError(HarnessSandboxError):
+    def __init__(self, exec_session_id: str) -> None:
+        super().__init__(
+            f"Exec session {exec_session_id!r} belongs to another agent in this "
+            "chat; you can only write to commands that you started"
         )
 
 
@@ -426,9 +441,13 @@ class HarnessSandbox(abc.ABC):
         workdir: str | None = None,
         yield_time_ms: int | None = None,
         hold: CommandHold | None = None,
+        agent_id: int | None = None,
     ) -> Generator[ExecEvent]:
         """Run `cmd` with bash in `workdir` (default: the session
-        directory)."""
+        directory). `agent_id` is the agent whose call starts the command:
+        the egress proxy applies its app policies, and only its calls can
+        write to the command. None: a command of no agent, whose app
+        requests the proxy refuses."""
 
     @abc.abstractmethod
     def write_stdin(
@@ -439,8 +458,10 @@ class HarnessSandbox(abc.ABC):
         *,
         yield_time_ms: int | None = None,
         hold: CommandHold | None = None,
+        agent_id: int | None = None,
     ) -> Generator[ExecEvent]:
-        """Write to a running command, or poll it with empty chars."""
+        """Write to a running command, or poll it with empty chars. Raises
+        ExecSessionOtherAgentError when another agent started it."""
 
     # Files: only what exec_command cannot do well. A publish needs exact
     # bytes (exec output is text), and apply_patch needs exact writes of any

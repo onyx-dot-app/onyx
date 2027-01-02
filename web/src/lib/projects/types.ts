@@ -46,5 +46,4 @@ export enum UserFileStatus {
 export type ProjectDetails = {
   project: Project;
   files?: ProjectFile[];
-  persona_id_to_is_featured?: Record<number, boolean>;
 };

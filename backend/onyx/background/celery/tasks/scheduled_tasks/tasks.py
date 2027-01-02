@@ -1,11 +1,13 @@
 """Celery tasks for scheduled tasks.
 
 - ``dispatch_due_scheduled_tasks`` (primary queue, per tenant, every 30 s):
-  brings in-flight runs up to the status of their chat response, then claims
+  brings in-flight runs up to the status of their chat response, pauses the
+  tasks whose page is gone, then claims
   due tasks with ``FOR UPDATE SKIP LOCKED``, advances ``next_run_at``, and
   writes a QUEUED run (enqueued after commit) or a SKIPPED run. A fire
   cancels a prior run that still waits for approval, and is skipped while a
-  prior run is QUEUED or RUNNING.
+  prior run is QUEUED or RUNNING, and for a task that names a page while
+  hosted pages are off.
 - ``run_scheduled_task(run_id)`` (``scheduled_tasks`` queue): runs the task
   as a chat turn.
 - ``cleanup_stuck_scheduled_runs`` (primary queue, hourly): drops runs that
@@ -54,6 +56,7 @@ from onyx.db.scheduled_task import (
     notify_run_owner__no_commit,
     oldest_queued_run_started_at,
     pause_scheduled_task__no_commit,
+    pause_tasks_whose_page_is_gone__no_commit,
     sync_chat_run__no_commit,
 )
 from onyx.scheduled_tasks.cancel import (
@@ -62,6 +65,7 @@ from onyx.scheduled_tasks.cancel import (
 )
 from onyx.scheduled_tasks.enqueue import FIRE_AT_HEADER, send_scheduled_run
 from onyx.server.metrics.scheduled_task_metrics import record_oldest_queued
+from onyx.server.settings.store import load_hosted_pages_enabled
 
 # Max tasks claimed per beat tick. Larger than typical per-tenant load to
 # keep the dispatcher tick infrequent and the batch size healthy. The
@@ -194,6 +198,16 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
     with get_session_with_current_tenant() as db_session:
         _sync_chat_runs(db_session, tenant_id, now)
         db_session.commit()
+        # Before the claim, so a task whose page is gone does not fire. The
+        # executor checks again, so a failure here does not stop the dispatch.
+        try:
+            pause_tasks_whose_page_is_gone__no_commit(db_session)
+            db_session.commit()
+        except Exception:
+            db_session.rollback()
+            task_logger.exception(
+                "Could not pause the scheduled tasks whose page is gone"
+            )
         try:
             record_oldest_queued(tenant_id, oldest_queued_run_started_at(db_session))
         except Exception:
@@ -218,12 +232,30 @@ def dispatch_due_scheduled_tasks(self: Task, *, tenant_id: str) -> int:
         # if our transaction rolls back for some reason.
         # (run id, fire time) of each QUEUED run.
         to_enqueue: list[tuple[UUID, datetime]] = []
+        # Read at most once a tick, for the first claimed task with a page.
+        pages_on: bool | None = None
 
         for task in claimed_tasks:
             queued_run_id: UUID | None = None
             fire_at = task.next_run_at or now
             try:
                 with db_session.begin_nested():
+                    if task.page_id is not None and pages_on is None:
+                        pages_on = load_hosted_pages_enabled()
+                    if task.page_id is not None and not pages_on:
+                        # Its run could not update the page. The fire is
+                        # skipped, which is no failure, and the task stays
+                        # active for the time when pages are on again.
+                        insert_run(
+                            db_session=db_session,
+                            task_id=task.id,
+                            trigger_source=ScheduledTaskTriggerSource.SCHEDULED,
+                            status=ScheduledTaskRunStatus.SKIPPED,
+                            skip_reason=ScheduledTaskSkipReason.HOSTED_PAGES_OFF,
+                        )
+                        advance_next_run_at(db_session=db_session, task=task, now=now)
+                        skipped_count += 1
+                        continue
                     parked = list_chat_runs_in_flight(
                         db_session=db_session,
                         task_id=task.id,

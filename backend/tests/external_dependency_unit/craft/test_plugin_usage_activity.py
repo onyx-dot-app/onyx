@@ -7,7 +7,6 @@ import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import MarketplaceKind, PluginReviewStatus
 from onyx.db.models import Marketplace, Plugin, PluginReviewRequest, PluginUsage, User
 from onyx.db.plugin import (
@@ -16,7 +15,6 @@ from onyx.db.plugin import (
     plugin_user_counts,
     record_plugin_uses__no_commit,
 )
-from onyx.db.users import delete_user_from_db__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.server.features.skill.api import (
@@ -26,22 +24,6 @@ from onyx.server.features.skill.api import (
 from onyx.skills.chat import _RecordedUses, record_plugin_uses
 from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import make_skill, make_user
-
-
-@pytest.fixture(scope="module")
-def created_user_ids() -> Iterator[list[UUID]]:
-    """Users the module made. They go after the last test, once the skill
-    table restore has removed their plugins."""
-    ids: list[UUID] = []
-    yield ids
-    with get_session_with_tenant(
-        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-    ) as session:
-        for user_id in ids:
-            user = session.get(User, user_id)
-            if user is not None:
-                delete_user_from_db__no_commit(user, session)
-        session.commit()
 
 
 @pytest.fixture

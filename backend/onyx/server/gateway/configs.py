@@ -3,7 +3,7 @@ import os
 from onyx.server.settings.models import Tier
 
 GATEWAY_PATH_PREFIX = "/gateway"
-LLM_GATEWAY_MIN_TIER = Tier.BUSINESS
+LLM_GATEWAY_MIN_TIER = Tier.ENTERPRISE
 
 # Kill switch, default ON: set to "false" to send Anthropic-backed providers
 # back through the translation path (losing server tools / thinking fidelity).

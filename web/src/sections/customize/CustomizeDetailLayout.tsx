@@ -2,8 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
-import { CopyButton, Text } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { CopyButton, Text, Hoverable } from "@opal/components";
 import { Section } from "@opal/layouts";
 import { isRichNodes } from "@opal/utils";
 import type { RichNodes, RichStr } from "@opal/types";
@@ -146,7 +145,11 @@ export function DetailOverview({
   children,
 }: DetailOverviewProps) {
   const t = useTranslations("customize.detail");
-  const factsCard = <FactsCard facts={facts} footer={footer} />;
+  // No facts and no footer: no empty card beside the description.
+  const factsCard =
+    facts.length === 0 && footer === undefined ? null : (
+      <FactsCard facts={facts} footer={footer} />
+    );
   if (main !== undefined)
     return <DetailColumns main={main} facts={factsCard} />;
   if (description === undefined) return factsCard;

@@ -201,7 +201,7 @@ mobile code checks for it. See [[streaming-protocol]].
 | Scoped PAT | A personal access token whose scopes limit the routes it can reach. See [[authorization#scoped-pat-fails-closed]]. |
 | Tenant | On cloud, a Postgres schema on one shard. Self-hosted has one tenant. See [[multi-tenancy]]. |
 | CE / EE | Community Edition (MIT, `backend/onyx/`) and Enterprise Edition (`backend/ee/onyx/`, which mirrors the CE layout). See [[editions-and-gating]]. |
-| Tier | The plan a deployment resolves to: COMMUNITY, BUSINESS or ENTERPRISE. It is not the edition: loaded EE code is not an unlocked tier. See [[editions-and-gating]]. |
+| Tier | The plan a deployment resolves to: COMMUNITY or ENTERPRISE. It is not the edition: loaded EE code is not an unlocked tier. See [[editions-and-gating]]. |
 | Tier vs CustomerTier | `Tier` is the internal tier in `backend/onyx/server/settings/models.py`. `CustomerTier` is the control-plane value in `backend/ee/onyx/server/license/models.py`, with no COMMUNITY. See [[billing]]. |
 
 ## Chat internals
@@ -216,7 +216,7 @@ mobile code checks for it. See [[streaming-protocol]].
 | Presenter and renderer | `ResponsePresenter` and `MessageRenderer` turn runtime events into packets. They never drive execution. See [[core-chat-loop#presentation-does-not-drive-execution]]. |
 | Emitter | The object that stamps `model_index` on a packet and hands it to delivery. See [[streaming-protocol#emitter-sets-model-index]]. |
 | Reminder | A trailing message with one or two critical instructions. See [[context-assembly]]. |
-| Custom agent prompt | The agent's instructions, normally sent as a fixed user message before conversation history. With an empty base prompt and no base-prompt replacement, they become the system message. See [[context-assembly]]. |
+| Custom agent prompt | The agent's instructions, normally sent as a system message after the base prompt and the user information. With an empty base prompt and no base-prompt replacement, they become the first system message. See [[context-assembly]]. |
 | Fence (chat) | A per-session cache flag. The stop fence (`chat/stop_signal_checker.py`, keyed by session and stream ID) means the user pressed Stop. The processing fence holds 0 after admission, and the live stream ID with the response IDs it writes after `ChatTurnAdmission.publish` (`chat/chat_processing_checker.py:get_processing_stream`). The admission owner key, not a fence, marks a busy session. The per-response keys in `chat/run_store.py:ChatRunStore` are not fences: `chat_response_owner` is the execution lease, and `chat_response_stop` is the flag that `cancel_run` sets when a parent cancels a child agent. See [[core-chat-loop#session-admission]]. |
 | Last cycle | The final allowed chat step offers no tools and must answer. Image generation does not end tool use early. See [[core-chat-loop#stopping-tools]]. |
 | Message types | `ChatMessage` (the row), `ChatResponseItem` (the saved steps of a response), `llm/models.py:Message` (the conversation type the runtime uses) and `llm/model_request.py:ChatCompletionMessage` (the provider wire form). See [[core-chat-loop#three-message-types]]. |
@@ -224,7 +224,7 @@ mobile code checks for it. See [[streaming-protocol]].
 | Reserved message | An assistant `ChatMessage` row created with placeholder text before streaming starts. See [[chat-persistence]]. |
 | Incognito and record mode | `IncognitoRecordMode` is fixed on a session and decides what the database keeps. See [[chat-persistence]]. |
 | Child session | A `ChatSession` with `spawned_by_message_id` set. Background subagents get one in a session that keeps content. The research agents of saved deep research responses have one too. See [[chat-persistence]]. |
-| Not wired | A part of the shared runtime that no product path reaches: explicit suspension (`Run.suspend`), and a tool that waits for a foreground child (`ChildRunWait`). Suspension on chat tool approvals and on tool questions is live, and so are checkpoint handoff and resume: a run whose waits are all on people parks and resumes on any pod ([[mcp-and-custom-tools#chat-approval-durable-wait]]). See [[agent-runtime#wire-module]]. |
+| Not wired | A part of the shared runtime that no product path reaches: explicit suspension (`Run.suspend`). Suspension on chat tool approvals and on tool questions is live, and so are checkpoint handoff and resume: a run whose waits are all on people parks and resumes on any pod ([[mcp-and-custom-tools#chat-approval-durable-wait]]). See [[agent-runtime#wire-module]]. |
 | Tool question | A question that the root chat agent's question tool asks the user (`QuestionRequest`, `question_request`), not the user's chat message, which code also calls a question. Its run waits like an approval. See [[tools-framework]]. |
 | `use_memories` vs `enable_memory_tool` | `use_memories` controls whether memories reach the prompt. `enable_memory_tool` controls whether the memory tool can write them. See [[chat-preferences]]. |
 | Decision model | A model that answers typed predicate, choice or score questions with probabilities, not through LiteLLM. See [[llm-providers]]. |

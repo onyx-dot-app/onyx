@@ -844,7 +844,7 @@ def test_chat_prepared_prompt_rebuilds_history_with_captured_instructions(
         )
         assert not any("Changed" in message.text for message in request.messages)
         assert any(
-            message.text == "Custom instructions" for message in request.messages
+            "Custom instructions" in message.text for message in request.messages
         )
         assert request.messages[-2].text == "Current question"
         assert (

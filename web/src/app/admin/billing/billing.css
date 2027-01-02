@@ -97,56 +97,6 @@
   color: var(--status-success-05);
 }
 
-/* -----------------------------------------------------------------------------
- * Checkout View
- * -------------------------------------------------------------------------- */
-
-.billing-option {
-  width: 14rem;
-  min-width: 10rem;
-  padding: 0.75rem;
-  border-radius: 0.5rem;
-  border: 1px solid var(--border-01);
-  background: var(--background-neutral-00);
-  text-align: left;
-  transition: border-color 0.15s ease;
-  cursor: pointer;
-}
-
-.billing-option:hover {
-  border-color: var(--border-02);
-}
-
-.billing-option[data-selected="true"] {
-  border-color: var(--action-selection-05);
-  background: var(--action-selection-01);
-}
-
-.billing-option-title {
-  color: var(--text-04);
-}
-
-.billing-option-price {
-  display: flex;
-  flex-direction: row;
-  align-items: baseline;
-  gap: 0.25rem;
-}
-
-.billing-option[data-selected="true"] .billing-option-title {
-  color: var(--action-selection-05);
-}
-
-.billing-option-badge {
-  color: var(--action-selection-05);
-}
-
-.billing-option-check {
-  width: 1rem;
-  height: 1rem;
-  stroke: var(--action-selection-05);
-}
-
 .billing-error-text {
   color: var(--status-error-05);
 }

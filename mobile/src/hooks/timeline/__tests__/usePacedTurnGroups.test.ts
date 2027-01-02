@@ -400,7 +400,7 @@ describe("usePacedTurnGroups", () => {
   });
 
   describe("timer cleanup", () => {
-    it("clears the timer on unmount without throwing", () => {
+    it("clears the timer on unmount", () => {
       const { rerender, unmount } = renderHook(
         ({ turnGroups }: { turnGroups: TurnGroup[] }) =>
           usePacedTurnGroups(turnGroups, [], false, 1, false),
@@ -412,10 +412,11 @@ describe("usePacedTurnGroups", () => {
           createTurnGroup([createStep(1, 0)]),
         ],
       });
+      expect(jest.getTimerCount()).toBe(1);
+
       unmount();
-      act(() => {
-        jest.advanceTimersByTime(200);
-      });
+
+      expect(jest.getTimerCount()).toBe(0);
     });
 
     it("clears a pending timer when nodeId changes", () => {

@@ -7,6 +7,7 @@ import type {
   PendingChatMessage,
 } from "@/lib/chat/types";
 import type { LlmManager } from "@/lib/hooks";
+import { agentMentionCount } from "@/lib/chat/mentions";
 import type { OnSubmitProps } from "@/hooks/useChatController";
 
 /**
@@ -84,6 +85,8 @@ export function useSubmitUserText({
     async (composed, { delivery = "queue", send }) => {
       switch (route(false)) {
         case "answer":
+          // An answer is text only: a named agent would not run.
+          if (agentMentionCount(composed.mentions) > 0) return false;
           return answerWithMessage(waitingQuestionIds, composed.message.trim());
         case "send":
           return send ? send(composed) : false;
@@ -139,6 +142,7 @@ export function useWidgetSend({
             new Promise<boolean>((resolve) => {
               void onSubmit({
                 ...composed,
+                mentions: [],
                 currentMessageFiles: [],
                 selectedModels,
                 returnTo: () => resolve(false),

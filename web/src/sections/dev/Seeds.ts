@@ -10,7 +10,9 @@ export function pageCollections(
   agent: boolean
 ): (Collection | "chats")[] {
   if (path.startsWith("/app/automations")) return ["automations"];
-  if (path.startsWith("/app/agents") || agent) return ["agents"];
+  // /app/agents redirects to Customize, so only an agent page lists agents
+  // first here.
+  if (agent) return ["agents"];
   if (
     path === pluginsHref("admin") ||
     path.startsWith(pluginsHref("admin") + "/")

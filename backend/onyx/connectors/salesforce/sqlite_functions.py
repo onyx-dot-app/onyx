@@ -12,7 +12,6 @@ from onyx.connectors.salesforce.utils import (
     ACCOUNT_OBJECT_TYPE,
     ID_FIELD,
     NAME_FIELD,
-    USER_OBJECT_TYPE,
     SalesforceObject,
     remove_sqlite_db_files,
     validate_salesforce_id,
@@ -32,10 +31,6 @@ class OnyxSalesforceSQLite:
     Does autocommit / rollback on exit.
     Does NOT close on exit! .close must be called explicitly.
     """
-
-    # NOTE(rkuo): this string could probably occur naturally. A more unique value
-    # might be appropriate here.
-    NULL_ID_STRING = "N/A"
 
     def __init__(self, filename: str, isolation_level: str | None = None):
         self.filename = filename
@@ -177,14 +172,6 @@ class OnyxSalesforceSQLite:
                 ) WITHOUT ROWID
             """)
 
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS user_email_map (
-                    email TEXT PRIMARY KEY,
-                    user_id TEXT,  -- Nullable to allow for users without IDs
-                    FOREIGN KEY (user_id) REFERENCES salesforce_objects(id)
-                ) WITHOUT ROWID
-            """)
-
             # Create indexes if they don't exist (SQLite ignores IF NOT EXISTS for indexes)
             def create_index_if_not_exists(
                 index_name: str, create_statement: str
@@ -243,61 +230,8 @@ class OnyxSalesforceSQLite:
             # cursor.execute("ANALYZE relationships")
             # cursor.execute("ANALYZE salesforce_objects")
             # cursor.execute("ANALYZE relationship_types")
-            # cursor.execute("ANALYZE user_email_map")
             # elapsed = time.monotonic() - start
             # logger.info(f"init_db - analyze: elapsed={elapsed:.2f}")
-            # If database already existed but user_email_map needs to be populated
-            start = time.monotonic()
-            cursor.execute("SELECT COUNT(*) FROM user_email_map")
-            elapsed = time.monotonic() - start
-            logger.info(
-                "init_db - count user_email_map: elapsed=%s", format(elapsed, ".2f")
-            )
-
-            start = time.monotonic()
-            if cursor.fetchone()[0] == 0:
-                OnyxSalesforceSQLite._update_user_email_map(cursor)
-            elapsed = time.monotonic() - start
-            logger.info(
-                "init_db - update_user_email_map: elapsed=%s", format(elapsed, ".2f")
-            )
-
-    def get_user_id_by_email(self, email: str) -> str | None:
-        """Get the Salesforce User ID for a given email address.
-
-        Args:
-            email: The email address to look up
-
-        Returns:
-            A tuple of (was_found, user_id):
-                - was_found: True if the email exists in the table, False if not found
-                - user_id: The Salesforce User ID if exists, None otherwise
-        """
-        if self._conn is None:
-            raise RuntimeError("Database connection is closed")
-
-        with self._conn:
-            cursor = self._conn.cursor()
-            cursor.execute(
-                "SELECT user_id FROM user_email_map WHERE email = ?", (email,)
-            )
-            result = cursor.fetchone()
-            if result is None:
-                return None
-            return result[0]
-
-    def update_email_to_id_table(self, email: str, id: str | None) -> None:
-        """Update the email to ID map table with a new email and ID."""
-        if self._conn is None:
-            raise RuntimeError("Database connection is closed")
-
-        id_to_use = id or self.NULL_ID_STRING
-        with self._conn:
-            cursor = self._conn.cursor()
-            cursor.execute(
-                "INSERT OR REPLACE INTO user_email_map (email, user_id) VALUES (?, ?)",
-                (email, id_to_use),
-            )
 
     def log_stats(self) -> None:
         if self._conn is None:
@@ -469,27 +403,6 @@ class OnyxSalesforceSQLite:
                 changed_parent_ids.add(parent_id)
                 break
 
-    def object_type_count(self, object_type: str) -> int:
-        """Check if there is at least one object of the specified type in the database.
-
-        Args:
-            object_type: The Salesforce object type to check
-
-        Returns:
-            bool: True if at least one object exists, False otherwise
-        """
-        if self._conn is None:
-            raise RuntimeError("Database connection is closed")
-
-        with self._conn:
-            cursor = self._conn.cursor()
-            cursor.execute(
-                "SELECT COUNT(*) FROM salesforce_objects WHERE object_type = ?",
-                (object_type,),
-            )
-            count = cursor.fetchone()[0]
-            return count
-
     @staticmethod
     def normalize_record(
         original_record: dict[str, Any],
@@ -586,9 +499,6 @@ class OnyxSalesforceSQLite:
                     if uncommitted_rows >= 1024:
                         self._conn.commit()
                         uncommitted_rows = 0
-
-            if object_type == USER_OBJECT_TYPE:
-                OnyxSalesforceSQLite._update_user_email_map(cursor)
 
         return updated_ids
 
@@ -747,20 +657,6 @@ class OnyxSalesforceSQLite:
                 parent_ids,
             )
             raise
-
-    @staticmethod
-    def _update_user_email_map(cursor: sqlite3.Cursor) -> None:
-        """Update the user_email_map table with current User objects.
-        Called internally by update_sf_db_with_csv when User objects are updated.
-        """
-
-        cursor.execute("""
-            INSERT OR REPLACE INTO user_email_map (email, user_id)
-            SELECT json_extract(data, '$.Email'), id
-            FROM salesforce_objects
-            WHERE object_type = 'User'
-            AND json_extract(data, '$.Email') IS NOT NULL
-            """)
 
     def make_basic_expert_info_from_record(
         self,

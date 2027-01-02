@@ -564,7 +564,24 @@ test("the file tree and viewer take the height left in the window", async () => 
   expect(row).toHaveStyle({ minHeight: "24rem" });
 });
 
-test("a skill another user shared names them as its Source, as its row does", async () => {
+test("a required skill with no facts left shows no empty facts card", async () => {
+  open(
+    detail({
+      user_permission: "VIEWER",
+      owner: { id: "other", email: "other@example.com" },
+      marketplace: null,
+      required_for_user: true,
+      installation_policy: "REQUIRED",
+      public_permission: "VIEWER",
+      group_summaries: [],
+    })
+  );
+  expect(await screen.findByText(/by other@example\.com/)).toBeVisible();
+  // The header names the owner and the badge says Required: nothing is left.
+  expect(document.querySelector('[aria-label="Summary"]')).toBeNull();
+});
+
+test("a skill another user shared names them once, in the header", async () => {
   open(
     detail({
       user_permission: "VIEWER",
@@ -572,7 +589,10 @@ test("a skill another user shared names them as its Source, as its row does", as
       marketplace: null,
     })
   );
-  expect(await screen.findByText("Shared by other@example.com")).toBeVisible();
+  expect(await screen.findByText(/by other@example\.com/)).toBeVisible();
+  expect(
+    screen.queryByText("Shared by other@example.com")
+  ).not.toBeInTheDocument();
 });
 
 test("an owner edits SKILL.md and removes a file, then saves one edit", async () => {

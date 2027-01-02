@@ -27,8 +27,8 @@ import {
   Spacer,
   type DropdownItem,
   SelectButton,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import {
   SvgFolder,
   SvgChevronRight,

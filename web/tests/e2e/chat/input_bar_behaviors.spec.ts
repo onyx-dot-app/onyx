@@ -243,7 +243,8 @@ test.describe("Placeholder", () => {
   test("shows placeholder text on load", async ({ chatPage }) => {
     await expect(chatPage.inputBar.textbox).toHaveAttribute(
       "data-placeholder",
-      /How can I help you today\?/
+      // With agents to offer, the placeholder names `@`.
+      /How can I help you today\?|Ask anything, or @ an agent/
     );
   });
 

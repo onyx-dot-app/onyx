@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
@@ -34,20 +34,6 @@ from onyx.redis.redis_rate_window import (
 from onyx.server.metrics import source_api_metrics
 
 _API = "drive"
-
-
-@pytest.fixture
-def tenant_id() -> Iterator[str]:
-    tenant = f"tenant_test_{uuid4().hex[:12]}"
-    yield tenant
-    client = get_redis_client(tenant_id=tenant)
-    for key in client.scan_iter("*"):
-        client.delete(key)
-
-
-@pytest.fixture
-def windows(tenant_id: str) -> RedisRateWindows:
-    return RedisRateWindows(get_redis_client(tenant_id=tenant_id))
 
 
 def _limiter(

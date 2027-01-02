@@ -197,7 +197,7 @@ reason = "Each connector changes alone, and a copied import ties two sources tog
 instead = "Move the shared code to the helper package for the vendor, or to cross_connector_utils/."
 type = "independence"
 container = "onyx/connectors"
-shared = ["cross_connector_utils", "google_utils", "microsoft_utils"]
+shared = ["cross_connector_utils", "google_utils", "microsoft_utils", "personal_index"]
 hubs = ["capability_checks", "edit_plan"]
 
 [[contract.exception]]

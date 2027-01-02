@@ -12,11 +12,13 @@ from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.server import playground as playground_module
 from onyx.server.playground import PlaygroundRestrictedFeature
 from onyx.server.settings import api as settings_api
-from onyx.server.settings.models import Settings, UserSettings
+from onyx.server.settings.models import Settings, Tier, UserSettings
 
 
 def _fetch_settings(
-    monkeypatch: pytest.MonkeyPatch, user: User | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    user: User | None = None,
+    loaded: Settings | None = None,
 ) -> UserSettings:
     """Call the endpoint (by default with no user), with no store behind it."""
     kv_store = MagicMock()
@@ -25,7 +27,7 @@ def _fetch_settings(
     monkeypatch.setattr(
         settings_api,
         "load_settings",
-        lambda raise_on_error=False: Settings(),  # noqa: ARG005
+        lambda raise_on_error=False: loaded or Settings(),  # noqa: ARG005
     )
     monkeypatch.setattr(
         settings_api,
@@ -40,6 +42,14 @@ def _fetch_settings(
     monkeypatch.setattr(settings_api.global_version, "is_ee_version", lambda: False)
     caller: Any = user
     return settings_api.fetch_settings(user=caller, db_session=MagicMock())
+
+
+def test_community_build_never_reports_a_paid_tier(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    settings = _fetch_settings(monkeypatch, loaded=Settings(tier=Tier.ENTERPRISE))
+
+    assert settings.tier is Tier.COMMUNITY
 
 
 @pytest.mark.parametrize("playground", [False, True])

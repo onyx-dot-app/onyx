@@ -8,7 +8,6 @@
 import {
   test as base,
   expect,
-  type APIResponse,
   type Browser,
   type Page,
 } from "@tests/e2e/fixtures/base";
@@ -289,13 +288,6 @@ export async function actAsManager(
   await page.context().clearCookies();
   await apiLogin(page, manager.email, manager.password);
   return new OnyxApiClient(page.request);
-}
-
-/** CE ships no permission registry, so a 404 identifies it. */
-export async function isCommunityEdition(
-  registryResponse: APIResponse
-): Promise<boolean> {
-  return registryResponse.status() === 404;
 }
 
 export { expect };

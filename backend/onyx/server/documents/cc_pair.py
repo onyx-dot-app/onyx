@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from onyx.auth.permissions import has_global_permission, require_permission
 from onyx.auth.scoped_permissions import assert_within_scope
 from onyx.background.celery.tasks.pruning.tasks import (
+    scheduled_prune_freq,
     try_creating_prune_generator_task,
 )
 from onyx.background.celery.tasks.shared.prune_records import (
@@ -43,6 +44,7 @@ from onyx.db.cc_pair_runs import (
 from onyx.db.cc_pair_runs_models import CCPairRunFilter
 from onyx.db.connector import fetch_connector_by_id, set_connector_check_frequency
 from onyx.db.connector_credential_pair import (
+    TEMPLATE_PAIRING_REFUSAL,
     CCPairAccessLevel,
     add_credential_to_connector,
     get_cc_pair_groups_for_ids,
@@ -109,8 +111,11 @@ from onyx.db.permission_sync_attempt import (
     cancel_locked_or_queued_doc_permission_sync_attempt__no_commit,
     cancel_queued_external_group_sync_attempt__no_commit,
     get_latest_doc_permission_sync_attempt_for_cc_pair,
+    get_sync_health_by_pair,
     lock_open_doc_permission_sync_attempt__no_commit,
+    shared_group_sync_sources,
 )
+from onyx.db.personal_index import is_template
 from onyx.db.search_settings import get_current_search_settings
 from onyx.db.sync_record import fetch_latest_sync_record
 from onyx.db.usage import UsageLimitExceededError, counts_as_connector
@@ -326,7 +331,7 @@ def _cc_pair_run_kinds(
             kinds.append(CCPairRunKind.GROUP_SYNC)
     # The pruning beat's gate, plus a manual prune: a file connector never prunes.
     if (
-        cc_pair.connector.prune_freq
+        scheduled_prune_freq(cc_pair)
         or fetch_latest_sync_record(db_session, cc_pair.id, SyncType.PRUNING)
         is not None
     ):
@@ -743,6 +748,10 @@ def get_cc_pair_full_info(
             )
         )
 
+    doc_sync_states, group_sync_states = get_sync_health_by_pair(
+        db_session, [cc_pair], shared_group_sync_sources()
+    )
+
     return CCPairFullInfo.from_models(
         cc_pair_model=cc_pair,
         mask_credential_prefix=bool(
@@ -810,6 +819,8 @@ def get_cc_pair_full_info(
             if has_queued_index_attempt(db_session, cc_pair_id)
             else None
         ),
+        permission_sync_state=doc_sync_states.get(cc_pair.id),
+        group_sync_state=group_sync_states.get(cc_pair.id),
     )
 
 
@@ -1416,6 +1427,8 @@ def associate_credential_to_connector(
             OnyxErrorCode.CONNECTOR_NOT_FOUND,
             f"Connector {connector_id} does not exist",
         )
+    if is_template(connector):
+        raise OnyxError(OnyxErrorCode.INVALID_INPUT, TEMPLATE_PAIRING_REFUSAL)
     validate_pairing_access(
         db_session,
         user=user,

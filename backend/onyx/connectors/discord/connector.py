@@ -6,12 +6,14 @@ from typing import Any, cast
 from discord import Client
 from discord.channel import TextChannel, Thread
 from discord.enums import MessageType
-from discord.errors import LoginFailure
+from discord.errors import DiscordServerError, LoginFailure
 from discord.flags import Intents
+from discord.http import Route
 from discord.message import Message as DiscordMessage
 
 from onyx.configs.app_configs import INDEX_BATCH_SIZE
 from onyx.configs.constants import DocumentSource
+from onyx.connectors.cross_connector_utils.server_wait import bound_server_wait
 from onyx.connectors.exceptions import CredentialInvalidError
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
@@ -27,12 +29,48 @@ from onyx.connectors.models import (
     TextSection,
 )
 from onyx.utils.logger import setup_logger
+from onyx.utils.retry_after import parse_retry_after_seconds
 
 logger = setup_logger()
 
 
 _DISCORD_DOC_ID_PREFIX = "DISCORD_"
 _SNIPPET_LENGTH = 30
+_SERVICE_UNAVAILABLE_STATUS = 503
+_SERVICE_UNAVAILABLE_TRIES = 5
+
+
+def _retry_service_unavailable(discord_client: Client) -> None:
+    """Makes the client repeat a request that Discord answers with 503. The
+    library itself repeats only 500, 502, 504 and 524. The connector only
+    reads, so a repeat is safe."""
+    send = discord_client.http.request
+
+    async def request(route: Route, **kwargs: Any) -> Any:
+        for attempt in range(1, _SERVICE_UNAVAILABLE_TRIES):
+            try:
+                return await send(route, **kwargs)
+            except DiscordServerError as e:
+                if e.status != _SERVICE_UNAVAILABLE_STATUS:
+                    raise
+                retry_after = parse_retry_after_seconds(
+                    e.response.headers.get("Retry-After")
+                )
+                delay = (
+                    bound_server_wait(retry_after, "discord")
+                    if retry_after is not None
+                    else 2 ** (attempt - 1)
+                )
+                logger.warning(
+                    "Discord answered 503, retrying in %s seconds: path=%s attempt=%s",
+                    delay,
+                    route.path,
+                    attempt,
+                )
+                await asyncio.sleep(delay)
+        return await send(route, **kwargs)
+
+    discord_client.http.request = request  # ty: ignore[invalid-assignment]
 
 
 def _convert_message_to_document(
@@ -200,6 +238,7 @@ def _manage_async_retrieval(
         intents = Intents.default()
         intents.message_content = True
         async with Client(intents=intents) as discord_client:
+            _retry_service_unavailable(discord_client)
             start_task = asyncio.create_task(discord_client.start(token))
             ready_task = asyncio.create_task(discord_client.wait_until_ready())
 

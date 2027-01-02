@@ -5,6 +5,7 @@
 import type { LinkValue, EffectivePolicy } from "@/lib/integrations/types";
 import { stricterPolicy } from "@/lib/integrations/utils";
 import type {
+  ScheduledTaskListItem,
   TaskActionSettings,
   TaskActionView,
 } from "@/lib/scheduledTasks/taskTypes";
@@ -58,6 +59,22 @@ export function formatRunDuration(
   const end = new Date(finishedAt).getTime();
   if (!Number.isFinite(start) || !Number.isFinite(end)) return "—";
   return formatDurationMs(end - start);
+}
+
+/** Whether the task names a page that is gone, or that its owner can no
+ * longer edit. Such a task is paused, and it cannot run or resume. */
+export function isTaskPageGone(
+  task: Pick<ScheduledTaskListItem, "page">
+): boolean {
+  return !!task.page && !task.page.available;
+}
+
+/** Whether the task shows as paused because its page is gone. A completed
+ * task has no more runs, so it shows as completed. */
+export function isPausedForGonePage(
+  task: Pick<ScheduledTaskListItem, "page" | "status">
+): boolean {
+  return task.status !== "COMPLETED" && isTaskPageGone(task);
 }
 
 export function isRunUnviewed(run: {

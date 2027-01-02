@@ -40,6 +40,7 @@ from onyx.agents.events import (
     AgentEvent,
     AgentStartEvent,
     AgentSuspendedEvent,
+    ContextCompactedEvent,
     InputEndedEvent,
     InputRequiredEvent,
     MessageEndEvent,
@@ -714,11 +715,36 @@ class Run:
                 state = state.model_copy(update={"child_runs": []})
             return state.model_copy(deep=True)
 
-    def cancel(self, reason: CancelReason = "requested") -> None:
+    def cancel(
+        self,
+        reason: CancelReason = "requested",
+        *,
+        answers: Sequence[HumanToolAnswer] = (),
+    ) -> None:
+        """Cancel the run and end its waiting requests with `answers`. The run
+        applies them only after it sees the cancellation. An answer that the
+        run does not take is logged and never blocks the cancellation.
+
+        Do not call this while holding `execution_lock`: a cancellation
+        callback can wait for a tool that needs the lock to report progress."""
         with self.execution_lock:
             if self._released or self._completed.done():
                 return
-        self.cancellation_signal.cancel(reason)
+            for answer in answers:
+                try:
+                    self.submit(answer)
+                except InputNotWaiting:
+                    logger.debug(
+                        "Run %s no longer waits for request %s",
+                        self.id,
+                        answer.request_id,
+                    )
+                except Exception:
+                    logger.exception(
+                        "Run %s did not take an answer as it was cancelled", self.id
+                    )
+            notify = self.cancellation_signal.begin_cancel(reason)
+        notify()
         self._wake_execution()
 
     def suspend(self) -> None:
@@ -1949,6 +1975,61 @@ def _prepare_step(
     return phase_tools, prepared
 
 
+def _known_tool_call_ids(run: Run, source: Sequence[Message]) -> set[str]:
+    """The IDs of the calls that the run's messages hold, kept on the run."""
+    if run._tool_call_ids is None:
+        run._tool_call_ids = {
+            call.id
+            for message in source
+            if isinstance(message, AssistantMessage)
+            for call in message.tool_calls
+        }
+    return run._tool_call_ids
+
+
+def _write_scripted_step(
+    run: Run,
+    recorded_step: StepRecord,
+    calls: list[ToolCall],
+    prepared: PreparedStep,
+    phase_tools: tuple[AgentTool, ...],
+    step_index: int,
+) -> None:
+    """End a step whose message is `calls`, which the application wrote, as
+    a generated step ends; its tools then run as usual."""
+    allowed = prepared.allowed_tool_names
+    names = {tool.name for tool in run._step_tools or ()}
+    unknown = [call.name for call in calls if call.name not in names]
+    if unknown:
+        raise ValueError(f"A scripted step calls tools it does not offer: {unknown}")
+    with run.execution_lock:
+        run.cancellation_signal.check()
+        recorded_step.message = recorded_step.message.model_copy(
+            update={"content": list(calls)}
+        )
+        recorded_step.generation_status = ExecutionStatus.COMPLETE
+        if run._tool_call_ids is not None:
+            run._tool_call_ids.update(call.id for call in calls)
+        if run.event_delivery:
+            run.event_delivery.publish(
+                MessageEndEvent(
+                    **run.event_context,
+                    message_id=recorded_step.message.id or "",
+                    step_index=step_index,
+                    message=recorded_step.message,
+                    status=ExecutionStatus.COMPLETE,
+                )
+            )
+        run._progress.options = prepared.options
+        run._progress.tools = [tool.definition for tool in phase_tools]
+        run._progress.tool_bindings = {
+            tool.name: tool.binding for tool in phase_tools if tool.binding is not None
+        }
+        run._progress.allowed_tool_names = allowed
+        run._progress.action = RunAction.TOOLS
+        run._state.revision += 1
+
+
 def _advance_step(
     run: Run,
     llm: LLM,
@@ -1996,23 +2077,18 @@ def _advance_step(
         *run._state.messages,
         *inputs,
     ]
-    call_ids = run._tool_call_ids
-    if call_ids is None:
-        call_ids = run._tool_call_ids = {
-            call.id
-            for message in source
-            if isinstance(message, AssistantMessage)
-            for call in message.tool_calls
-        }
+    call_ids = _known_tool_call_ids(run, source)
     # Compaction can leave calls out of the request; new calls must not reuse them.
     reserved = frozenset(call_ids)
+    scripted = prepared.scripted_tool_calls
     request = (
         _compact_context(
             run, llm, source, prepared, generation_context, tools=definitions
         ).model_copy(update={"reserved_tool_call_ids": reserved})
-        if not inputs
+        if not inputs and scripted is None
         else None
     )
+    _drop_unmatched_checkpoint(run, source, prepared, definitions, inputs)
     message_id = f"{run._state.run_id}:{step.index}"
     started = MessageStartEvent(
         message_id=message_id,
@@ -2039,6 +2115,11 @@ def _advance_step(
         if run.event_delivery:
             run.event_delivery.publish(started)
 
+    if scripted is not None:
+        _write_scripted_step(
+            run, recorded_step, scripted, prepared, phase_tools, step.index
+        )
+        return True
     if request is None:
         request = _compact_context(
             run, llm, source, prepared, generation_context, tools=definitions
@@ -2209,6 +2290,27 @@ def _retry_with_images_as_text(
     generate()
 
 
+def _drop_unmatched_checkpoint(
+    run: Run,
+    source: list[Message],
+    prepared: PreparedStep,
+    tools: Sequence[ToolDefinition],
+    inputs: Sequence[Message],
+) -> None:
+    """Clear a checkpoint whose cutoff the history does not hold, as
+    compaction does, for a step that does not compact: a scripted step."""
+    previous = run._state.checkpoint
+    if previous is None or prepared.scripted_tool_calls is None or inputs:
+        return
+    input_start = len(run._history.messages) if run._state.input_messages else None
+    _, applied = _working_request(
+        prepared, source, previous, tools=tools, input_start=input_start
+    )
+    if applied is None:
+        with run.execution_lock:
+            run._state.checkpoint = None
+
+
 def _compact_context(
     run: Run,
     llm: LLM,
@@ -2299,6 +2401,8 @@ def _compact_context(
     with run.execution_lock:
         cancellation_signal.check()
         run._state.checkpoint = selected_checkpoint
+    if run.event_delivery and selected_checkpoint != previous:
+        run.event_delivery.publish(ContextCompactedEvent(**run.event_context))
     return _limit_output(output, candidate_request, candidate_size)
 
 
@@ -2462,9 +2566,12 @@ def _complete_step(run: Run) -> None:
             and bool(previous.message.tool_calls)
         )
         should_continue = bool(calls) and not took_extra_step
+        accepts_empty = run.config.hooks.accepts_empty_answer
         if should_continue:
             step_limit = progress.step_index + 2
-        elif not step.message.text.strip():
+        elif not step.message.text.strip() and not (
+            not calls and accepts_empty is not None and accepts_empty(step.message)
+        ):
             raise RuntimeError(
                 "The model did not return a final answer after tool execution."
             )

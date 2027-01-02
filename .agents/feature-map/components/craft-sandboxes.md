@@ -39,8 +39,9 @@ below), and for Firecracker with `auto` only while a live registered node
 reports the template. Admins see the runtime, the nodes, the backend of new
 sandboxes and why tools are off at `GET /admin/sandbox/status`
 (`backend/onyx/server/features/microvm/admin_api.py`, single tenant only) and
-on the admin page `/admin/sandbox` (`web/src/views/admin/SandboxStatusPage/`,
-hidden on cloud).
+in the sandbox section of the EE Service Status page `/admin/service-status`
+(`web/src/views/admin/ServiceStatusPage/SandboxSection.tsx`, Business tier,
+hidden on cloud). The old `/admin/sandbox` path redirects there.
 
 ---
 
@@ -195,7 +196,8 @@ browser installer and presentation templates. The runtime target is
 an input to `deployment/craft-fc/rootfs/build-rootfs.sh`. It includes execution tools and
 assets, without OpenCode or the Python sidecar. The existing converter
 adds init, the static Go daemon and relay, overlays, and the rootfs manifest.
-Its `container` target (`craft-runtime:<tag>-container`) adds the guest
+Its `container` target (`craft-runtime:<tag>-container`, amd64 and arm64; the
+runtime target is amd64 only) adds the guest
 daemon, `firewall-init` and iptables for one sandbox per container where there
 is no KVM. There the daemon runs as uid 1000 in `--container` mode, on TCP with
 TLS and a key from `--key-file` (no node agent, no `SetKey` race); Init skips

@@ -1,4 +1,5 @@
 import type {
+  ConnectorSyncState,
   DocumentTypeCount,
   HierarchyBreakdownEntry,
   PendingBackfillSnapshot,
@@ -33,6 +34,8 @@ export enum PermissionSyncStatusEnum {
   NOT_STARTED = "not_started",
   SUCCESS = "success",
 }
+
+export type { ConnectorSyncState };
 
 export interface CCPairFullInfo {
   id: number;
@@ -80,6 +83,8 @@ export interface CCPairFullInfo {
   // Why the first index attempt waits, or null once it can start.
   indexing_hold: IndexingHold | null;
   queue_position: number | null;
+  permission_sync_state?: ConnectorSyncState | null;
+  group_sync_state?: ConnectorSyncState | null;
 }
 
 /** Mirrors `IndexingHoldReason` in `backend/onyx/connectors/capability_checks/indexing_hold_models.py`. */
@@ -383,12 +388,6 @@ export interface SyncAttemptError {
 export interface PaginatedIndexAttemptErrors {
   items: IndexAttemptError[];
   total_items: number;
-}
-
-/** Request body for `POST /manage/admin/indexing/targeted-reindex`. */
-export interface TargetedReindexRequest {
-  error_ids?: number[];
-  targets?: { cc_pair_id: number; document_id: string }[];
 }
 
 /** Job status payload from `GET /manage/admin/indexing/targeted-reindex/{job_id}`. */

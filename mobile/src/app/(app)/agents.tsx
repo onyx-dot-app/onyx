@@ -20,11 +20,11 @@ export default function AgentsScreen() {
   const selectAgent = useSelectAgent();
   const [search, setSearch] = useState("");
 
-  const { featured, all } = useMemo(
+  const { recommended, all } = useMemo(
     () => splitAgentsForGallery(agents, search),
     [agents, search],
   );
-  const total = featured.length + all.length;
+  const total = recommended.length + all.length;
 
   // Keep loading/error distinct from a genuinely empty result.
   const statusMessage = isLoading
@@ -74,11 +74,11 @@ export default function AgentsScreen() {
               {statusMessage}
             </Text>
           ) : null}
-          {featured.length > 0 ? (
+          {recommended.length > 0 ? (
             <AgentSection
-              title="Featured Agents"
+              title="Recommended Agents"
               description="Curated by your team"
-              agents={featured}
+              agents={recommended}
               onSelect={selectAgent}
             />
           ) : null}

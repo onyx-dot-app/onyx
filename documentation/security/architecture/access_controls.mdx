@@ -11,7 +11,7 @@ All editions of Onyx support email and password login. An admin can turn passwor
 Admins add single sign-on (SSO) providers under **Admin Panel > SSO Providers**. Onyx supports Google, OpenID Connect (OIDC), and SAML 2.0 providers such as Okta and Microsoft Entra ID.
 
 - One enabled SSO provider works in every edition.
-- More than one enabled SSO provider at the same time requires the Business or Enterprise plan.
+- More than one enabled SSO provider at the same time requires the Enterprise plan.
 - SCIM provisioning from your identity provider (**Admin Panel > SCIM**) requires the Enterprise plan.
 
 Onyx Cloud shows one login page for every workspace. A user enters an email address first, and the page shows the SSO buttons that the user's workspace exposes.
@@ -23,7 +23,7 @@ For setup guides, see [Authentication](/deployment/authentication/basic), [SSO P
 ## Non-human access
 
 - **Personal access tokens (PATs)**: a user creates PATs in their user settings. A PAT acts as that user and can be limited to specific scopes. Admins can switch PAT creation off for the Basic group.
-- **Service accounts**: an admin issues API keys under **Admin Panel > Service Accounts**. A service account gets its capabilities from the groups it belongs to. Business or Enterprise plan.
+- **Service accounts**: an admin issues API keys under **Admin Panel > Service Accounts**. A service account gets its capabilities from the groups it belongs to. Enterprise plan.
 - **MCP server**: external LLM clients use OAuth, a PAT, or an API key to search Onyx through its MCP server, with the same document permissions as the user or token owner.
 
 Onyx stores only a hash of each token. The raw value is shown once, at creation.
@@ -34,7 +34,7 @@ Onyx grants permissions to groups. A user receives the permissions of every grou
 
 - **Basic**: the default group every user joins. Standard access to chat, search, and personal resources.
 - **Admin**: the group that grants full access to the Admin Panel.
-- **Custom groups**: grant specific capabilities, such as managing connectors, agents, or query history. Create them under **Admin Panel > Manage User Groups** (Business or Enterprise plan).
+- **Custom groups**: grant specific capabilities, such as managing connectors, agents, or query history. Create them under **Admin Panel > Manage User Groups** (Enterprise plan).
 - **Group Manager**: a user who manages one group's members and resources without organization-wide permissions.
 
 Admins can limit these resources to users and groups:
@@ -58,10 +58,10 @@ An admin picks a **Document Access** option for each connector:
 | Option | Who can see the documents | Plan |
 | --- | --- | --- |
 | **Everyone in Your Organization** | Every Onyx user | All editions |
-| **Specific Groups** | Members of the selected user groups | Business or Enterprise |
-| **Only Me** | Only the Onyx user who owns the connector's credential, or the connector's creator for sources without a credential | Business or Enterprise |
-| **Sync with (source)** | Users who can see the document in the source system (Google Drive, Confluence, Slack, and so on) | Business or Enterprise |
-| **Sync with (source)**, restricted to groups | Users who pass both the source permissions and a user group check. Turn on **Allow Group Restrictions on Permission-Synced Connectors** under **Security & Hardening** first. | Business or Enterprise |
+| **Specific Groups** | Members of the selected user groups | Enterprise |
+| **Only Me** | Only the Onyx user who owns the connector's credential, or the connector's creator for sources without a credential | Enterprise |
+| **Sync with (source)** | Users who can see the document in the source system (Google Drive, Confluence, Slack, and so on) | Enterprise |
+| **Sync with (source)**, restricted to groups | Users who pass both the source permissions and a user group check. Turn on **Allow Group Restrictions on Permission-Synced Connectors** under **Security & Hardening** first. | Enterprise |
 
 A document that more than one connector indexes is visible to the readers of each of those connectors. For example, if a public connector indexes the same document as an **Only Me** connector, every user can see it.
 
@@ -76,4 +76,4 @@ In the Community Edition, connector documents are public to every user, or visib
 
 ## Audit trail
 
-Admins with the matching permission review **Query History** (Business or Enterprise) and export log bundles (**Export Logs**, Enterprise). Security events such as logins, group changes, and credential access are written as structured audit logs. See [Audit Logs](/admins/auditing/audit_logs).
+Admins with the matching permission review **Query History** (Enterprise) and export log bundles (**Export Logs**, Enterprise). Security events such as logins, group changes, and credential access are written as structured audit logs. See [Audit Logs](/admins/auditing/audit_logs).

@@ -1,4 +1,4 @@
-import { Interactive, type InteractiveStatelessProps } from "@opal/core";
+import { Surface, Container, type SurfacePlainProps } from "@opal/core";
 import type {
   DistributiveOmit,
   IconFunctionComponent,
@@ -31,7 +31,7 @@ type RowActionTrailingProps =
     };
 
 type RowActionProps = DistributiveOmit<
-  InteractiveStatelessProps,
+  SurfacePlainProps,
   "children" | "type" | "passive" | "group" | "prominence"
 > &
   RowActionTrailingProps & {
@@ -92,7 +92,7 @@ function RowAction({
   const TrailingIcon = chevron ? ChevronIcon : rightIcon;
 
   const row = (
-    <Interactive.Stateless
+    <Surface
       type={isStatic || interactiveProps.href ? undefined : "button"}
       passive={isStatic}
       disabled={disabled}
@@ -101,7 +101,7 @@ function RowAction({
       prominence="internal"
       {...interactiveProps}
     >
-      <Interactive.Container
+      <Container
         type={isStatic || interactiveProps.href ? undefined : "button"}
         size="lg"
         width={width}
@@ -125,8 +125,8 @@ function RowAction({
           </Section>
           {iconWrapper(TrailingIcon, "lg", false)}
         </Section>
-      </Interactive.Container>
-    </Interactive.Stateless>
+      </Container>
+    </Surface>
   );
 
   return (

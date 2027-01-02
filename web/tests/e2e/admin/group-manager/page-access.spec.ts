@@ -10,6 +10,7 @@
 
 import { worldTest as test, expect, actAsManager } from "./fixtures";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
+import { AdminChromePage } from "@tests/e2e/pages/AdminChromePage";
 
 /**
  * Heading each page renders once its own content has loaded — the app has no <main>
@@ -33,7 +34,7 @@ const VECTOR_DB_PAGES = [
   ADMIN_ROUTES.INDEXING_STATUS.path,
 ];
 
-/** Also requires Tier.BUSINESS, which the run's license decides. */
+/** Also requires Tier.ENTERPRISE, which the run's license decides. */
 const TIER_GATED_PAGES = [ADMIN_ROUTES.GROUPS.path];
 
 /** Nothing outside this may ever appear — anything else is over-exposure. */
@@ -70,33 +71,17 @@ test.describe("scoped manager admin surface", () => {
     world,
   }) => {
     const managerClient = await actAsManager(page, world.manager);
+    const required = (await managerClient.isVectorDbEnabled())
+      ? [...ALWAYS_PAGES, ...VECTOR_DB_PAGES]
+      : ALWAYS_PAGES;
     await page.goto(ADMIN_ROUTES.INDEXING_STATUS.path);
-    await page.waitForLoadState("networkidle");
 
-    const hrefs = await page.evaluate(() => {
-      const sidebar = document.querySelector(".opal-sidebar-root__column");
-      if (!sidebar) return [];
-      const found = new Set<string>();
-      sidebar
-        .querySelectorAll<HTMLAnchorElement>('a[href^="/admin/"]')
-        .forEach((a) => found.add(a.getAttribute("href")!));
-      return Array.from(found);
-    });
-
+    // under-exposure: these pages must always be linked
+    const hrefs = await new AdminChromePage(page).sidebarPages(required);
     // over-exposure is the security half: nothing outside the bundle may appear
     expect(hrefs.sort()).toEqual(
       hrefs.filter((h) => ALLOWED_PAGES.includes(h)).sort()
     );
-    // under-exposure: the unconditional pages must always be linked
-    for (const path of ALWAYS_PAGES) {
-      expect(hrefs, `${path} missing from the sidebar`).toContain(path);
-    }
-    // the rest only when their feature flag is on
-    if (await managerClient.isVectorDbEnabled()) {
-      for (const path of VECTOR_DB_PAGES) {
-        expect(hrefs, `${path} missing with vector db enabled`).toContain(path);
-      }
-    }
   });
 
   test("every offered page renders for the manager", async ({

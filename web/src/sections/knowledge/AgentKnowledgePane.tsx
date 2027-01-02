@@ -45,7 +45,6 @@ interface AgentKnowledgePaneProps {
   enableKnowledge: boolean;
   onEnableKnowledgeChange: (enabled: boolean) => void;
   selectedSources: ValidSources[];
-  onSourcesChange: (sources: ValidSources[]) => void;
   documentSets: DocumentSetSummary[];
   selectedDocumentSetIds: number[];
   onDocumentSetIdsChange: (ids: number[]) => void;
@@ -54,7 +53,7 @@ interface AgentKnowledgePaneProps {
   selectedFolderIds: number[];
   onFolderIdsChange: (ids: number[]) => void;
   selectedFileIds: string[];
-  onFileIdsChange: (ids: string[]) => void;
+  onFileToggle: (fileId: string) => void;
   allRecentFiles: ProjectFile[];
   onFileClick?: (file: ProjectFile) => void;
   onUploadChange: (e: React.ChangeEvent<HTMLInputElement>) => void;
@@ -76,7 +75,7 @@ export default function AgentKnowledgePane({
   selectedFolderIds,
   onFolderIdsChange,
   selectedFileIds,
-  onFileIdsChange,
+  onFileToggle,
   allRecentFiles,
   onUploadChange,
   hasProcessingFiles,
@@ -306,16 +305,6 @@ export default function AgentKnowledgePane({
     [selectedDocumentSetIds, onDocumentSetIdsChange]
   );
 
-  const handleFileToggle = useCallback(
-    (fileId: string) => {
-      const newIds = selectedFileIds.includes(fileId)
-        ? selectedFileIds.filter((id) => id !== fileId)
-        : [...selectedFileIds, fileId];
-      onFileIdsChange(newIds);
-    },
-    [selectedFileIds, onFileIdsChange]
-  );
-
   const handleDocumentToggle = useCallback(
     (documentId: string) => {
       const newIds = selectedDocumentIds.includes(documentId)
@@ -435,7 +424,7 @@ export default function AgentKnowledgePane({
             onNavigateToDocumentSets={handleNavigateToDocumentSets}
             onNavigateToSource={handleNavigateToSource}
             onDocumentSetToggle={handleDocumentSetToggle}
-            onFileToggle={handleFileToggle}
+            onFileToggle={onFileToggle}
             onToggleDocument={handleDocumentToggle}
             onToggleFolder={handleFolderToggle}
             onSetDocumentIds={onDocumentIdsChange}
@@ -502,7 +491,7 @@ export default function AgentKnowledgePane({
     handleNavigateToRecent,
     handleNavigateToSource,
     handleDocumentSetToggle,
-    handleFileToggle,
+    onFileToggle,
     handleDocumentToggle,
     handleFolderToggle,
     handleDeselectAllDocuments,
@@ -517,36 +506,37 @@ export default function AgentKnowledgePane({
   ]);
 
   return (
-    <Section gap={2} alignItems="stretch" height="auto">
+    <Section gap={3} alignItems="stretch" height="auto">
       <Content
         font="main-content-emphasis"
         title={t("pane.header.title")}
         description={t("pane.header.description")}
       />
+      <Section gap={2} alignItems="stretch" height="auto">
+        <Card border="solid" rounding={4}>
+          <Section alignItems="stretch" height="auto">
+            <Section gap={2} alignItems="stretch" height="auto">
+              <InputHorizontal
+                title={t("pane.useKnowledge.title")}
+                description={t("pane.useKnowledge.description")}
+                withLabel
+              >
+                <InputSwitch
+                  name="enable_knowledge"
+                  checked={enableKnowledge}
+                  onCheckedChange={onEnableKnowledgeChange}
+                />
+              </InputHorizontal>
 
-      <Card border="solid" rounding={4}>
-        <Section alignItems="start" height="fit">
-          <Section gap={2} alignItems="stretch" height="auto">
-            <InputHorizontal
-              title={t("pane.useKnowledge.title")}
-              description={t("pane.useKnowledge.description")}
-              withLabel
-            >
-              <InputSwitch
-                name="enable_knowledge"
-                checked={enableKnowledge}
-                onCheckedChange={onEnableKnowledgeChange}
-              />
-            </InputHorizontal>
-
-            <Disabled disabled={!enableKnowledge}>
-              <Section alignItems="stretch" height="auto">
-                {renderedContent}
-              </Section>
-            </Disabled>
+              <Disabled disabled={!enableKnowledge}>
+                <Section alignItems="stretch" height="auto">
+                  {renderedContent}
+                </Section>
+              </Disabled>
+            </Section>
           </Section>
-        </Section>
-      </Card>
+        </Card>
+      </Section>
     </Section>
   );
 }

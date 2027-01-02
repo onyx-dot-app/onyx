@@ -21,7 +21,10 @@ from ee.onyx.background.celery.tasks.doc_permission_syncing.tasks import (
 from ee.onyx.background.celery.tasks.external_group_syncing.tasks import (
     is_external_group_sync_due,
 )
-from ee.onyx.db.connector_credential_pair import clear_perm_sync_pending__no_commit
+from ee.onyx.db.connector_credential_pair import (
+    PermSyncPendingPair,
+    clear_perm_sync_pending__no_commit,
+)
 from onyx.configs.constants import DocumentSource
 from onyx.db.connector import mark_cc_pair_as_permissions_synced
 from onyx.db.connector_edit_requests import apply_access_change__no_commit
@@ -317,11 +320,16 @@ def _pending_pair(
 
 def _clear(db_session: Session, pair: ConnectorCredentialPair) -> bool:
     cleared = clear_perm_sync_pending__no_commit(
-        db_session, pair.id, needs_doc_sync=True, needs_group_sync=False
+        db_session,
+        [
+            PermSyncPendingPair(
+                cc_pair_id=pair.id, needs_doc_sync=True, needs_group_sync=False
+            )
+        ],
     )
     db_session.commit()
     db_session.refresh(pair)
-    return cleared
+    return pair.id in cleared
 
 
 def test_mark_clears_after_a_later_perm_sync_and_metadata_sync(

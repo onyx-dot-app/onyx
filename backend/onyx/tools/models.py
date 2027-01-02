@@ -593,6 +593,9 @@ class CustomToolCallSummary(BaseModel):
     # place of `tool_result`. Live only: `tool_result` and `files` keep what
     # the chat shows after a reload.
     call_result: dict[str, JsonValue] | None = Field(default=None, exclude=True)
+    # The response was longer than the byte limit of the call, so the call
+    # has no result. Live only: a data request of a hosted page reads it.
+    response_too_large: bool = Field(default=False, exclude=True)
     files: Annotated[list[ToolResultFile] | None, OMITTED_WHEN_NONE] = None
     spilled: Annotated[SpilledOutput | None, OMITTED_WHEN_NONE] = None
 
@@ -738,6 +741,17 @@ class ConnectorAuthFailure(BaseModel):
     missing_scopes: list[str] = []
 
 
+class ToolCallLimits(BaseModel):
+    """The limits that a caller outside a chat gives one call. A tool that
+    sends an HTTP request reads its response as a stream under them."""
+
+    model_config = ConfigDict(frozen=True)
+
+    max_response_bytes: int
+    # The `time.monotonic()` value at which the call ends.
+    deadline: float
+
+
 class ToolContext(BaseModel):
     """Application data available to each tool in an agent step."""
 
@@ -776,6 +790,7 @@ class ToolContext(BaseModel):
     connector_auth_note: Callable[[ConnectorAuthFailure], str] | None = Field(
         default=None, exclude=True
     )
+    call_limits: ToolCallLimits | None = None
 
 
 class ToolCallInfo(BaseModel):
@@ -822,15 +837,6 @@ class BaseCiteableToolResult(BaseModel):
     document_citation_number: int
     unique_identifier_to_strip_away: str | None = None
     type: str
-
-
-class LlmInternalSearchResult(BaseCiteableToolResult):
-    """Result from an internal search query"""
-
-    type: Literal["internal_search"] = "internal_search"
-    title: str
-    excerpt: str
-    metadata: dict[str, Any]
 
 
 class LlmWebSearchResult(BaseCiteableToolResult):

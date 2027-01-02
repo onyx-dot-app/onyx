@@ -7,8 +7,9 @@ from datetime import date, datetime
 from typing import Annotated, Literal, NamedTuple
 from uuid import UUID
 
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 
+from onyx.chat.mention_models import PromptMention, PromptMentions
 from onyx.db.enums import (
     ScheduledTaskRunStatus,
     ScheduledTaskStatus,
@@ -76,6 +77,10 @@ class TaskCreate(BaseModel):
     status: RequestedTaskStatus = ScheduledTaskStatus.ACTIVE
     run_immediately: bool = False
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # The hosted page that the task refreshes; the owner must be able to
+    # edit it.
+    page_id: UUID | None = None
+    mentions: PromptMentions = Field(default_factory=list)
 
 
 class TaskUpdate(BaseModel):
@@ -88,6 +93,11 @@ class TaskUpdate(BaseModel):
     timezone: str | None = None
     status: RequestedTaskStatus | None = None
     integrations: list[IntegrationLinkConfiguration] | None = None
+    # Only a request that sets the field changes the page: an id names the
+    # page that the task refreshes, and None removes it.
+    page_id: UUID | None = None
+    # None keeps the mentions whose `/name` the prompt still holds.
+    mentions: PromptMentions | None = None
 
 
 class RunSummary(BaseModel):
@@ -107,6 +117,12 @@ class RunSummary(BaseModel):
     error_detail: str | None
     revision: int
     viewed_revision: int | None
+    # The version of its page that the run published; None for a run that
+    # published none, and for a run without a page.
+    published_page_version: int | None = None
+    # The revision of the last write that the run made to the saved data of
+    # its page; None for a run that made none.
+    page_data_revision: int | None = None
 
     @classmethod
     def from_model(cls, run: ScheduledTaskRun) -> RunSummary:
@@ -125,13 +141,27 @@ class RunSummary(BaseModel):
             error_detail=run.error_detail,
             revision=run.version,
             viewed_revision=run.viewed_revision,
+            published_page_version=run.published_page_version,
+            page_data_revision=run.page_data_revision,
         )
+
+
+class TaskPage(BaseModel):
+    """The hosted page that a task refreshes."""
+
+    artifact_id: UUID
+    # The page's title, else its file name. None for a page that is gone.
+    name: str | None
+    # False: the page is gone. The task cannot run or resume, and an active
+    # one pauses. It stays true while hosted pages are off.
+    available: bool
 
 
 class _ScheduledTaskBase(BaseModel):
     id: str
     name: str
     prompt: str
+    mentions: list[PromptMention]
     human_readable_schedule: str
     rrule: str
     timezone: str
@@ -143,6 +173,8 @@ class _ScheduledTaskBase(BaseModel):
     status: ScheduledTaskStatus
     next_run_at: datetime | None
     last_run: RunSummary | None
+    # None: the task names no page.
+    page: TaskPage | None = None
     created_at: datetime
     updated_at: datetime
 

@@ -1,7 +1,14 @@
 "use client";
 
 // Adapted from T3 Code (MIT, github.com/pingdotgg/t3code).
-import { useContext, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import {
   Button,
@@ -11,8 +18,8 @@ import {
   type DropdownMenuItem,
   type DropdownMenuRow,
   type DropdownRowState,
+  Hoverable,
 } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { cn } from "@opal/utils";
 import {
   SvgAlertCircle,
@@ -48,7 +55,9 @@ import {
   useToolRequestUi,
   type WaitingToolRequest,
 } from "@/lib/chat/toolApprovals";
-import type { ChatSubagent, RunStatus } from "@/lib/chat/types";
+import { useAgent } from "@/lib/agents/hooks";
+import type { RunStatus } from "@/lib/chat/types";
+import type { ChatSubagent } from "@onyx-ai/shared/api";
 import type { PublishedFile } from "@/app/app/services/streamingModels";
 import {
   artifactKey,
@@ -67,6 +76,7 @@ import {
   ChromeMissingRow,
 } from "@/sections/chat/browser/ChromeActivityRow";
 import FrostedDiv from "@/refresh-components/FrostedDiv";
+import AgentAvatar from "@/refresh-components/avatars/AgentAvatar";
 import { useStreamingDuration } from "@/lib/timeline/useStreamingDuration";
 
 /** A live agent: the agent glyph with a small blue dot, as T3 Code's. */
@@ -121,6 +131,8 @@ interface AgentRowProps {
   row: DropdownRowState;
   /** Without it, the row has no Stop: a reader of a shared chat. */
   onStop?: (agentId: string) => Promise<void>;
+  /** Gets the name that the row shows, for type-ahead. */
+  onName: (agentId: string, name: string) => void;
 }
 
 /** The agent's name as the rows show it. */
@@ -133,10 +145,42 @@ function agentName(agent: ChatSubagent): string {
  * has worked, which hover, focus or the keyboard's highlight swaps for its
  * Stop; a finished agent shows its outcome.
  */
-function AgentRow({ agent, row, onStop }: AgentRowProps) {
+function AgentRow({ agent, row, onStop, onName }: AgentRowProps) {
   const t = useTranslations("chat.activity.agents");
   const finished = finishedState(agent);
-  const name = agentName(agent);
+  // An agent that Onyx called or that the user named shows that agent: its
+  // name, also for a viewer who cannot load it, and its avatar.
+  const { agent: persona } = useAgent(agent.persona_id ?? null);
+  const fallbackName = agent.agent_name ?? agentName(agent);
+  const calledAgent = useMemo(
+    () =>
+      agent.persona_id == null
+        ? null
+        : (persona ?? { id: agent.persona_id, name: fallbackName }),
+    [agent.persona_id, persona, fallbackName]
+  );
+  const name = calledAgent?.name ?? agentName(agent);
+  useEffect(() => onName(agent.id, name), [onName, agent.id, name]);
+  const live = finished === null;
+  const avatarIcon = useMemo(
+    () =>
+      calledAgent === null
+        ? null
+        : function CalledAgentIcon({ size }: IconProps) {
+            return (
+              <span className="relative inline-block">
+                <AgentAvatar agent={calledAgent} size={size ?? 16} />
+                {live && (
+                  <span
+                    aria-hidden
+                    className="absolute -end-0.5 -inset-bs-0.5 size-1.5 rounded-full bg-status-info-05"
+                  />
+                )}
+              </span>
+            );
+          },
+    [calledAgent, live]
+  );
   const parsed = agent.started_at ? Date.parse(agent.started_at) : NaN;
   const startedAt =
     finished === null && !Number.isNaN(parsed) ? parsed : undefined;
@@ -147,7 +191,10 @@ function AgentRow({ agent, row, onStop }: AgentRowProps) {
       presentational
       interaction={interaction}
       {...row.props}
-      icon={finished === null ? LiveAgentIcon : FINISHED_ICONS[finished]}
+      icon={
+        avatarIcon ??
+        (finished === null ? LiveAgentIcon : FINISHED_ICONS[finished])
+      }
       title={name}
       titleMaxLines={1}
       rightChildren={
@@ -265,28 +312,45 @@ export default function ChatActivity({
   const opensAgents = useContext(SubagentLinksContext);
   const { open: openAgent } = useSubagentNavigation();
   const onStop = shared ? undefined : stopAgent;
+  // The name that each row shows, once it loads its agent.
+  const [shownNames, setShownNames] = useState<Record<string, string>>({});
+  const onName = useCallback(
+    (agentId: string, name: string) =>
+      setShownNames((names) =>
+        names[agentId] === name ? names : { ...names, [agentId]: name }
+      ),
+    []
+  );
   const agentRow = (agent: ChatSubagent): DropdownMenuRow => ({
     kind: "custom",
     id: `agent-${agent.id}`,
-    keywords: [agentName(agent)],
+    // Type-ahead matches the first keyword: the name that the row shows.
+    keywords: [
+      shownNames[agent.id] ?? agent.agent_name ?? agentName(agent),
+      agentName(agent),
+    ],
     // A row that opens nothing leaves the menu as it is.
     keepOpen: !opensAgents,
     onActivate: opensAgents ? () => openAgent(agent) : undefined,
     onSecondary:
       onStop && !isFinished(agent) ? () => void onStop(agent.id) : undefined,
-    render: (row) => <AgentRow agent={agent} row={row} onStop={onStop} />,
+    render: (row) => (
+      <AgentRow agent={agent} row={row} onStop={onStop} onName={onName} />
+    ),
   });
   // Agents that start while the chat shows open the card, once per run of
   // agents. In the first list, only runs that started just before the card
   // mounted count as new: a new chat's reply can start agents before that
   // list arrives, while a chat opened later has older runs.
+  // An agent that the user named answers in the chat, so it opens nothing.
   const [mountedAt] = useState(() => Date.now());
-  const liveCount = loaded ? liveAgents.length : null;
+  const opensCard = liveAgents.filter((agent) => !agent.named_by_user);
+  const liveCount = loaded ? opensCard.length : null;
   const newAtLoad =
     loaded &&
-    liveAgents.some(
+    opensCard.some(
       (agent) =>
-        agent.started_at !== null &&
+        typeof agent.started_at === "string" &&
         Date.parse(agent.started_at) > mountedAt - NEW_RUN_WINDOW_MS
     );
   const previousLiveCount = useRef<number | null>(null);

@@ -37,7 +37,7 @@ def test_theme_contrast_stays_in_range(value: int) -> None:
     "ee.onyx.server.enterprise_settings.api.load_settings",
     return_value=EnterpriseSettings(),
 )
-@patch("ee.onyx.server.enterprise_settings.api.get_tier", return_value=Tier.BUSINESS)
+@patch("ee.onyx.server.enterprise_settings.api.get_tier", return_value=Tier.COMMUNITY)
 def test_theme_settings_need_enterprise_tier(
     _get_tier: MagicMock, _load: MagicMock, store: MagicMock
 ) -> None:

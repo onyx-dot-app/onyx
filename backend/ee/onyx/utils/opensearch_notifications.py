@@ -144,11 +144,11 @@ def _read_issues(db_session: Session) -> dict[str, ClusterIssue] | None:
 
 def notify_admins_of_cluster_issues() -> None:
     """Sends new critical cluster issues to full admins and dismisses cleared
-    ones. Only for self-hosted deployments on the Business tier or above, the
+    ones. Only for self-hosted deployments on the Enterprise tier, the
     ones that can open the Service Status page."""
     if MULTI_TENANT or DISABLE_VECTOR_DB:
         return
-    if not tier_at_least(get_tier(), Tier.BUSINESS):
+    if not tier_at_least(get_tier(), Tier.ENTERPRISE):
         return
     cache: CacheBackend = get_shared_cache_backend()
     if not cache.set_if_absent(LEASE_KEY, "1", ex=RESOURCE_CHECK_INTERVAL_SECONDS // 2):

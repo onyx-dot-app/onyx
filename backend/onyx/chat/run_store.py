@@ -65,6 +65,11 @@ from onyx.chat.checkpoint import (
     deserialize_checkpoint,
     serialize_checkpoint,
 )
+from onyx.chat.delegation import (
+    DelegatedAgentUnavailableError,
+    check_delegated_access,
+)
+from onyx.chat.mention_history import with_mention_thread
 from onyx.chat.mention_models import AcceptedPicks, PickedMentions
 from onyx.chat.models import (
     AutoApprovalCall,
@@ -120,6 +125,7 @@ from onyx.db.chat_checkpoint import (
     release_checkpoint_claim__no_commit,
 )
 from onyx.db.chat_inputs import (
+    START_FAILED_MESSAGE,
     active_agent_response_ids,
     agent_result_states,
     consume_inputs__no_commit,
@@ -143,6 +149,7 @@ from onyx.db.chat_response import (
     save_response_record__no_commit,
 )
 from onyx.db.chat_subagents import (
+    delegated_owners,
     load_agent_history,
     load_session_agent_metadata,
     lookup_session_agent,
@@ -161,6 +168,7 @@ from onyx.file_store.staging import delete_files_best_effort
 from onyx.integrations.access import mentionable_integrations
 from onyx.integrations.models import ApprovalMode
 from onyx.llm.cancellation import CancelReason
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import Message, ToolCall, ToolResult, UserMessage
 from onyx.server.query_and_chat.token_limit import check_token_rate_limits
 from onyx.skills.built_in import skills_for_tools
@@ -285,6 +293,8 @@ def resume_failure(error: BaseException) -> RunFailure:
     """The failure of a suspended response that `error` stops from
     continuing. Saved data that the running code cannot read gets the
     message that Onyx was updated."""
+    if isinstance(error, DelegatedAgentUnavailableError):
+        return RunFailure(kind=RunFailureKind.EXECUTION, message=str(error))
     return RunFailure(
         kind=RunFailureKind.EXECUTION,
         message=RESUME_UPDATED_MESSAGE
@@ -406,24 +416,24 @@ def _approves_another_action(
 ) -> bool:
     """The tool that now has the request's tool name is not the integration
     action that the user approved (``identities``: the action id of each
-    integration tool by name), such as after two integrations swapped names
-    while the call waited. A built-in action has no id, and its name is
-    fixed."""
+    integration tool by name, of the agent whose run waits), such as after
+    two integrations swapped names while the call waited. A built-in action
+    has no id, and its name is fixed."""
     return identities.get(approval.tool_name) != approval.integration_action_id
 
 
 def _saved_answers(
     session: Session,
     requests: Sequence[PendingToolInput],
-    identities: Mapping[str, int],
+    identities: Callable[[int], Mapping[str, int]],
     *,
     deleted: bool = True,
 ) -> dict[str, HumanToolAnswer]:
     """The answers that the saved rows give `requests`, by request ID: each
     approval request's decision and each question's answer. A deleted row
     gives its call no tool, or with `deleted` False no answer; a row that
-    still waits gives no answer. `identities` holds the action of each tool
-    by name: an approval of a call whose tool is now another action gives
+    still waits gives no answer. `identities(response_id)` holds the action
+    of each tool by name, for the agent of that response: an approval of a call whose tool is now another action gives
     the call no tool."""
     approval_ids = [
         UUID(request.request_id) for request in requests if request.approval
@@ -445,7 +455,9 @@ def _saved_answers(
                 if approval is not None
                 and not (
                     approval.decision == ApprovalDecision.APPROVED
-                    and _approves_another_action(approval, identities)
+                    and _approves_another_action(
+                        approval, identities(approval.chat_message_id)
+                    )
                 )
                 else None,
             )
@@ -522,6 +534,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         model_configuration_id: int | None = None,
         temperature: float | None = None,
         tool_options: ToolOptions | None = None,
+        tool_family: ToolFamily | None = None,
         browser_target: BrowserTarget | None = None,
         approval_mode: ApprovalMode = ApprovalMode.INTERACTIVE,
         auto_approval_llm: AutoApprovalClientFactory | None = None,
@@ -536,6 +549,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._model_configuration_id = model_configuration_id
         self._temperature = temperature
         self._tool_options = tool_options
+        self._tool_family = tool_family
         self._browser_target = browser_target
         self._answers_agent_results = answers_agent_results
         self._capped_runs: set[str] = set()
@@ -572,6 +586,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         self._has_running_children = True
         self._next_input_poll = 0.0
         self._tool_identities: dict[str, int] = {}
+        # A delegated agent's tools, by the agent's address: they can share a
+        # name with another agent's tool.
+        self._delegate_identities: dict[str, dict[str, int]] = {}
         self.add_tool_identities(tools)
         # Whether a run of this store can have open approval requests: one
         # opened here, or a resumed run's from an earlier process. Without
@@ -706,18 +723,26 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
         # Restoration must use the conversation's tenant, not the worker's context.
         return self._with_tenant(
             lambda: restore_subagent(
-                load_agent_history(self._input_branch, saved.id), saved.depth
+                with_mention_thread(
+                    load_agent_history(self._input_branch, saved.id),
+                    in_sandbox=self._sandbox_tools,
+                ),
+                saved.depth,
             )
         )
 
     def _child_context(self, agent_id: str, response_id: int) -> AgentState:
-        """A child run's history: the saved runs of its agent before this one.
+        """A child run's history: the saved runs of its agent before this one,
+        after the thread that a child named with `@` saw.
 
         A child's checkpoint binds to it, so any pod rebuilds the same history.
         """
         history = self._with_tenant(
-            lambda: load_agent_history(
-                self._input_branch, agent_id, before_response_id=response_id
+            lambda: with_mention_thread(
+                load_agent_history(
+                    self._input_branch, agent_id, before_response_id=response_id
+                ),
+                in_sandbox=self._sandbox_tools,
             )
         )
         return AgentState(messages=history.messages, checkpoint=history.checkpoint)
@@ -793,7 +818,11 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                         (),
                     ),
                     mentionable_integrations(
-                        self._user, self._persona_id, picks, session
+                        self._user,
+                        self._persona_id,
+                        picks,
+                        session,
+                        chat_session_id=self.chat_session_id,
                     ),
                     self._user.id,
                     session,
@@ -934,15 +963,27 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             self._next_input_poll = time.monotonic() + INPUT_POLL_SECONDS
         try:
             inbox, selected = self._read_inbox()
+            agent_ids = [
+                UUID(run.agent_id) for run in inbox.resumable_runs if not run.is_root
+            ]
+            with get_session_with_tenant(tenant_id=self.tenant_id) as session:
+                owned = delegated_owners(session, agent_ids) if agent_ids else {}
+            # A delegated agent's run gets its agent's model and tools from
+            # the delegate, whatever this host's settings. Its sandbox shell
+            # comes from this host's tool family, so a parked program saved
+            # with another family's shell ends as a run that cannot continue.
             parked = [
                 run
                 for run in inbox.resumable_runs
                 if not run.is_root
                 and run.root_response_id in self.visible_response_ids
-                and run.matches_host_settings(
-                    model_configuration_id=self._model_configuration_id,
-                    temperature=self._temperature,
-                    tool_options=self._tool_options,
+                and (
+                    UUID(run.agent_id) in owned
+                    or run.matches_host_settings(
+                        model_configuration_id=self._model_configuration_id,
+                        temperature=self._temperature,
+                        tool_options=self._tool_options,
+                    )
                 )
             ]
             for run in parked:
@@ -952,6 +993,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 if not lock.acquire(blocking_timeout=0):
                     continue
                 try:
+                    if (
+                        UUID(run.agent_id) in owned
+                        and run.tool_family is not None
+                        and run.tool_family != self._tool_family
+                    ):
+                        raise ValueError("The run saved another tool family")
                     # None: another store claimed it first.
                     self.resume(
                         str(run.response_id),
@@ -979,14 +1026,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     self._has_running_children = False
                     self._pending_dispatch = self._pending_dispatch or bool(parked)
                 return
+            child_ids = [UUID(work.agent_id) for work in inbox.child_work]
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
-                spawners = (
-                    session_ancestors(
-                        session, [UUID(work.agent_id) for work in inbox.child_work]
-                    )
-                    if inbox.child_work
-                    else {}
-                )
+                spawners = session_ancestors(session, child_ids) if child_ids else {}
+                owners = delegated_owners(session, child_ids) if child_ids else {}
             waiting = len(
                 ownerless_response_ids(self.control_cache, inbox.waiting_response_ids)
             ) < len(inbox.waiting_response_ids)
@@ -1012,6 +1055,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     spawner_id = spawners[UUID(work.agent_id)].parent_id
                     if spawner_id is None:
                         raise ValueError("Inbox work cannot start the root")
+                    # A loaded child starts without a restore, which checks.
+                    if (owner := owners.get(UUID(work.agent_id))) is not None:
+                        with get_session_with_tenant(
+                            tenant_id=self.tenant_id
+                        ) as session:
+                            check_delegated_access(session, self._user, owner)
                     coordinator.start_message_run(
                         work.agent_id,
                         spawner_id=str(spawner_id),
@@ -1029,7 +1078,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     continue
                 except RETRYABLE_START_ERRORS:
                     raise
-                except Exception:
+                except Exception as error:
                     logger.exception("Could not start agent inbox work")
                     with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                         fail_inbox_start__no_commit(
@@ -1037,6 +1086,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                             inbox.branch,
                             work.agent_id,
                             work.message.id if work.message is not None else None,
+                            str(error)
+                            if isinstance(error, DelegatedAgentUnavailableError)
+                            else START_FAILED_MESSAGE,
                         )
                         session.commit()
                 finally:
@@ -1152,6 +1204,12 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     response = find_response__no_commit(session, response_id)
                     if response is None:
                         raise ValueError("Child response is unavailable")
+                    # A delegated agent and its children run on its model, not
+                    # on the parent's model that the reservation copied.
+                    if display.request_params is not None and delegated_owners(
+                        session, [response.chat_session_id]
+                    ):
+                        response.model_display_name = display.request_params.model_name
                     save_chat_turn(
                         message_text=display.answer or "",
                         reasoning_tokens=display.reasoning,
@@ -1632,7 +1690,9 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 answers = _saved_answers(
                     session,
                     [request for _, request in waits],
-                    self._tool_identities,
+                    self._identities_of(
+                        session, {int(run.id): run.agent_id for run, _ in waits}
+                    ),
                     deleted=False,
                 )
         except Exception:
@@ -1681,15 +1741,36 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
             status == RunStatus.SUSPENDED or status.is_terminal for status in waited
         )
 
-    def add_tool_identities(self, tools: Sequence[Tool]) -> None:
+    def add_tool_identities(
+        self, tools: Sequence[Tool], owner: str | None = None
+    ) -> None:
         """Record the action of each integration tool of `tools`: the
-        configured tools, and the tools that only a root agent offers. A
-        saved approval applies only to a tool of the action it names."""
-        self._tool_identities |= {
+        configured tools, and the tools that only a root agent offers; with
+        `owner`, the tools of that delegated agent and its children. A saved
+        approval applies only to a tool of the action it names."""
+        identities = (
+            self._tool_identities
+            if owner is None
+            else self._delegate_identities.setdefault(owner, {})
+        )
+        identities |= {
             tool.name: action.action_id
             for tool in tools
             if (action := tool.integration_action) is not None
         }
+
+    def _identities_of(
+        self, session: Session, runs: Mapping[int, str]
+    ) -> Callable[[int], Mapping[str, int]]:
+        """The tool identities of the agent of each response, from `runs`
+        (the agent id of each response id)."""
+        owners = delegated_owners(session, [UUID(agent) for agent in runs.values()])
+        return lambda response_id: (
+            self._delegate_identities.get(owner, {})
+            if (agent := runs.get(response_id)) is not None
+            and (owner := owners.get(UUID(agent))) is not None
+            else self._tool_identities
+        )
 
     def request_approval(
         self,
@@ -1700,22 +1781,29 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
     ) -> PendingToolInput | ToolResult | ToolProgress | None:
         tool, scope = gated_tool(tool)
         call = nested_call or tool_call
-        # A tool that joined the run after it started, such as a connected
-        # integration's, has an action that the store did not record yet.
-        self.add_tool_identities([tool])
         # Before any database work: a call that needs no approval runs.
         details = tool.call_approval_details(run.id, call.id, call.arguments)
         if details is None:
             return None
+        # A tool that joined the run after it started, such as a connected
+        # integration's, has an action that the store did not record yet.
+        with get_session_with_tenant(tenant_id=self.tenant_id) as session:
+            owner = delegated_owners(session, [UUID(run.agent_id)]).get(
+                UUID(run.agent_id)
+            )
+        self.add_tool_identities([tool], owner)
         if details.builtin_action is not None:
             scope = scope.model_copy(update={"builtin_action": details.builtin_action})
         arguments = tool_arguments_for_display(call)
-        if scope.auto:
+        # A plugin hook that asks to confirm the call needs the user's
+        # decision, not the model's.
+        if scope.auto and details.ask_reason is None:
             auto_call = AutoApprovalCall(
                 tool_name=call.name,
                 description=tool.description,
                 read_only=scope.read_only,
                 arguments=call.arguments,
+                approval_details=details.payload,
             )
             # No database session is open while the model decides.
             decision = self._with_tenant(
@@ -1733,6 +1821,7 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                     arguments=arguments,
                     scope=scope,
                     reason=decision.reason,
+                    tool_options=self._tool_options,
                 )
                 if decision.verdict is AutoApprovalVerdict.SAFE
                 else None
@@ -1860,29 +1949,24 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                             if _is_question(request)
                         ],
                     )
-                    answers = _saved_answers(session, requests, self._tool_identities)
+                    answers = _saved_answers(
+                        session,
+                        requests,
+                        self._identities_of(
+                            session, {int(run.id): run.agent_id for run in runs}
+                        ),
+                    )
                     session.commit()
             except Exception:
                 logger.exception("Could not end the tool requests of a Stop")
         for run in runs:
-            # The run applies its answers only after it sees the Stop.
-            with run.execution_lock:
-                for request in waits[run.id]:
-                    answer = answers.get(request.request_id)
-                    if answer is None:
-                        continue
-                    try:
-                        run.submit(answer)
-                    except (InputNotWaiting, RunReleased):
-                        # The request ended, or the run parked, after the read.
-                        logger.debug(
-                            "Run %s no longer waits for request %s",
-                            run.id,
-                            request.request_id,
-                        )
-                    except Exception:
-                        logger.exception("Run %s did not take a Stop's answer", run.id)
-                run.cancel()
+            run.cancel(
+                answers=[
+                    answers[request.request_id]
+                    for request in waits[run.id]
+                    if request.request_id in answers
+                ]
+            )
 
     def handoff(self, run_id: str) -> None:
         """Save a paused run before releasing ownership for another API pod.
@@ -1964,6 +2048,10 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 temperature=self._temperature,
                 tool_options=self._tool_options,
                 browser_target=self._browser_target,
+                # Only a parked program calls the host turn's shell by name.
+                tool_family=self._tool_family
+                if dumps and self._sandbox_tools
+                else None,
             )
             owned.run.handoff(expected_revision=captured.run_state.revision, save=save)
         except BaseException:
@@ -2050,13 +2138,14 @@ class ChatRunStore(RunStore, RunOwnership, AgentDirectory, ToolApprovals):
                 self._binding(saved.message_id),
             )
             progress = captured.run_state.progress
+            # Building first gives a delegated agent's tools their identities.
+            agent = self._with_tenant(lambda: build_agent(captured, saved.agent.depth))
             with get_session_with_tenant(tenant_id=self.tenant_id) as session:
                 answers = _saved_answers(
                     session,
                     progress.input_requests if progress else [],
-                    self._tool_identities,
+                    self._identities_of(session, {int(run_id): saved.agent.id}),
                 )
-            agent = self._with_tenant(lambda: build_agent(captured, saved.agent.depth))
             self._coordinator.register(saved.agent)
             for info in self.list_agents():
                 self._coordinator.register(info)

@@ -1,3 +1,4 @@
+import re
 from email import policy
 from email.parser import BytesParser
 from urllib.parse import parse_qs, urlsplit
@@ -48,7 +49,7 @@ def test_password_recovery(smtp_inbox: Mailbox, scenario: str) -> None:
         .get_body(("plain",))
     )
     assert body is not None
-    link = body.get_content().strip().splitlines()[-1]
+    [link] = re.findall(r"https?://\S+/auth/reset-password\?\S+", body.get_content())
     query = parse_qs(urlsplit(link).query)
     assert set(query) == {"token"}
     token = query["token"][0]

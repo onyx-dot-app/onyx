@@ -17,8 +17,8 @@ from ee.onyx.server.tenants.tenant_management_api import (
     FORBIDDEN_COMMON_EMAIL_SUBSTRINGS,
 )
 from onyx.auth.invited_users import (
+    add_pending_user,
     get_pending_users,
-    write_pending_users,
 )
 from onyx.auth.permissions import require_permission
 from onyx.auth.users import User
@@ -42,10 +42,7 @@ router = APIRouter(prefix="/tenants")
 def invite_self_to_tenant(email: str, tenant_id: str) -> None:
     token = CURRENT_TENANT_ID_CONTEXTVAR.set(tenant_id)
     try:
-        pending_users = get_pending_users()
-        if email in pending_users:
-            return
-        write_pending_users(pending_users + [email])
+        add_pending_user(email)
     finally:
         CURRENT_TENANT_ID_CONTEXTVAR.reset(token)
 
@@ -149,6 +146,9 @@ def accept_invite(
                     for account in user.oauth_accounts
                 ],
             )
+        except OnyxError:
+            # The seat could not be billed, and the person needs the reason.
+            raise
         except Exception as e:
             logger.exception("Failed to accept invite: %s", str(e))
             raise OnyxError(OnyxErrorCode.INTERNAL_ERROR, "Failed to accept invitation")

@@ -18,6 +18,7 @@ from onyx.tools.tool_implementations.question.models import (
     MAX_QUESTIONS_BYTES,
     ToolQuestion,
 )
+from onyx.utils.pydantic_util import OMITTED_WHEN_NONE
 
 MAX_SEARCH_PLUGINS_RESULTS = 50
 MAX_SUGGESTED_PLUGINS = 3
@@ -113,6 +114,9 @@ class ConnectionOffer(BaseModel):
     apps: list[DirectoryEntry]
     scopes: list[str] = []
     question_request_ids: list[str] = []
+    # For the chat's agent: the apps (entry ID) that another agent's open
+    # card already asks for, with that agent's name. They get no new card.
+    asked_by: Annotated[dict[str, str] | None, OMITTED_WHEN_NONE] = None
 
 
 class OpenedConnectRequests(BaseModel):

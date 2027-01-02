@@ -23,12 +23,22 @@ from pydantic import JsonValue
 from sqlalchemy.orm import Session
 
 from onyx.access.models import DocumentAccess
+from onyx.access.personal_index_gate import (
+    _GATE_KEY,
+    mark_personal_index_recheck_needed,
+)
 from onyx.agents.tools import ToolInvocation
+from onyx.cache.factory import get_cache_backend
 from onyx.configs.constants import DocumentSource
 from onyx.connectors.models import Document
 from onyx.context.search.models import CCPairAccessMode
 from onyx.context.search.preprocessing import access_filters
-from onyx.db.enums import HierarchyNodeType, VectorQuantization
+from onyx.db.enums import (
+    AccessType,
+    CCPairRole,
+    HierarchyNodeType,
+    VectorQuantization,
+)
 from onyx.db.models import (
     ConnectorCredentialPair,
     DocumentByConnectorCredentialPair,
@@ -418,6 +428,54 @@ def test_counts_in_opensearch_without_postgres_filters(
         content_env.tool, table="document", content_contains=_PHRASE, count=True
     )
     assert text.startswith("3 matching documents")
+
+
+@pytest.mark.parametrize("postgres_filters", [True, False])
+@pytest.mark.parametrize("postgres_first", [True, False])
+def test_phrase_count_leaves_out_documents_that_need_a_source_check(
+    content_env: ContentEnv,
+    db_session: Session,
+    postgres_first: bool,
+    postgres_filters: bool,
+) -> None:
+    """A count shows no document, so it cannot run the personal index
+    re-check: it counts only documents granted with no check, and says so.
+    Otherwise a phrase count would tell what a revoked document contains."""
+    content_pair = make_cc_pair(db_session, source=DocumentSource.WEB)
+    try:
+        content_pair.access_type = AccessType.PERSONAL
+        content_pair.role = CCPairRole.CONTENT
+        # The app adds a content pair through insert_content_pair__no_commit,
+        # which marks the tenant for the re-check.
+        mark_personal_index_recheck_needed()
+        db_session.add(
+            DocumentByConnectorCredentialPair(
+                id=content_env.ids["dog"],
+                connector_id=content_pair.connector_id,
+                credential_id=content_pair.credential_id,
+                has_been_indexed=True,
+            )
+        )
+        db_session.commit()
+        filters: dict[str, JsonValue] = (
+            {"title_contains": content_env.tag} if postgres_filters else {}
+        )
+
+        with _force_path(postgres_first):
+            text = _run(
+                content_env.tool,
+                table="document",
+                content_contains=_PHRASE,
+                count=True,
+                **filters,
+            )
+
+        assert text.startswith("2 matching documents")
+        assert "need an access check with the source are not counted" in text
+    finally:
+        db_session.rollback()
+        cleanup_cc_pair(db_session, content_pair)
+        get_cache_backend().delete(_GATE_KEY)
 
 
 def test_count_stops_at_its_limit(content_env: ContentEnv) -> None:

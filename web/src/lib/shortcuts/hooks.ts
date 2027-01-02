@@ -48,7 +48,7 @@ export function useResetNewSession(): (mode?: AppMode) => void {
 /** The actions behind the chat shortcuts. */
 export function useChatShortcutActions(): ChatShortcutActions {
   const appPosition = useAppPosition();
-  const { chatSessions } = useChatSessions();
+  const { recentChatSessions: chatSessions } = useChatSessions();
   // The chats in the order Recents shows them, also while a drag or a move
   // changes that order, so a shortcut opens the chat its label is on.
   const shownChats = useShownChats(DRAG_TYPES.RECENTS, chatSessions);

@@ -8,6 +8,7 @@ Comprehensive guide for writing integration tests in the Onyx web application us
 
 - [Running Tests](#running-tests)
 - [Test timing](#test-timing)
+- [Assertions](#assertions)
 - [Clean output](#clean-output)
 - [Core Concepts](#core-concepts)
 - [Writing Tests](#writing-tests)
@@ -31,8 +32,8 @@ bun run test -- EmailPasswordForm.test
 # Run tests matching pattern
 bun run test -- --testPathPattern="auth"
 
-# Run without coverage
-bun run test -- --no-coverage
+# Run with coverage (report in web/coverage/lcov-report)
+bun run test:coverage
 
 # Run in watch mode
 bun run test -- --watch
@@ -46,6 +47,13 @@ bun run test -- --verbose
 oxlint rejects real-time waits (`setTimeout` or a frame inside a `Promise`), per-test
 timeouts and retries, and skips without a reason. Wait with `waitFor` or drive Jest fake
 timers. To disable a test, put `// Skip: <reason> <issue URL>` directly above it.
+
+## Assertions
+
+oxlint rejects a Jest test without an assertion. A `findBy*` query is not an assertion: put it
+in `expect(...)`. A helper that asserts must have a name that starts with `expect`. oxlint also
+rejects `test.only`, two tests with the same title, a commented-out test and an `expect` outside
+a test.
 
 ## Clean output
 

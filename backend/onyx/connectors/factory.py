@@ -10,7 +10,11 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.auth.permissions import has_global_permission
-from onyx.configs.app_configs import INTEGRATION_TESTS_MODE, REQUEST_TIMEOUT_SECONDS
+from onyx.configs.app_configs import (
+    ENABLED_CONNECTOR_TYPES,
+    INTEGRATION_TESTS_MODE,
+    REQUEST_TIMEOUT_SECONDS,
+)
 from onyx.configs.constants import DocumentSource
 from onyx.configs.llm_configs import get_image_extraction_and_analysis_enabled
 from onyx.connectors.capability_checks.models import ProposedPairingValidation
@@ -30,17 +34,26 @@ from onyx.connectors.interfaces import (
     BaseConnector,
     CheckpointedConnector,
     CredentialsConnector,
+    IntegrationTokenConnector,
     LoadConnector,
     NewParentBackfillConnector,
+    PermissionRecheckConnector,
     PollConnector,
     prune_listing_honors_indexing_start,
 )
 from onyx.connectors.models import InputType
+from onyx.connectors.personal_index.token_source import (
+    ConnectionTokenSource,
+    uses_integration_token,
+)
 from onyx.connectors.registry import CONNECTOR_CLASS_MAP
 from onyx.connectors.source_api_limiter import build_source_api_limiter
 from onyx.db.backfill_models import NewParentBackfill
 from onyx.db.connector import fetch_connector_by_id
-from onyx.db.connector_credential_pair import get_cc_pairs_using_credential
+from onyx.db.connector_credential_pair import (
+    fetch_cc_pair_role,
+    get_cc_pairs_using_credential,
+)
 from onyx.db.credentials import (
     CREDENTIAL_PERMISSIONS_TO_IGNORE,
     backend_update_credential_json,
@@ -51,6 +64,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import (
     AccessType,
     CapabilityCheckTrigger,
+    CCPairRole,
     Permission,
 )
 from onyx.db.models import ConnectorCredentialPair, Credential, User
@@ -61,6 +75,7 @@ from onyx.redis.redis_run_scoped_cache import RedisRunScopedCache
 from onyx.utils.credential_audit import emit_credential_access
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import run_with_timeout
+from shared_configs.contextvars import get_current_tenant_id
 
 logger = setup_logger()
 
@@ -197,6 +212,27 @@ def source_new_parent_backfill(
     )
 
 
+def validate_connector_allowed(source: DocumentSource) -> None:
+    """Raises ``ValueError`` when the deployment does not allow the source
+    (``ENABLED_CONNECTOR_TYPES``, or the mock connector outside test mode)."""
+    # The registry has the mock connector only in test mode.
+    if source == DocumentSource.MOCK_CONNECTOR and source not in CONNECTOR_CLASS_MAP:
+        raise ValueError("The mock connector is available only in test mode.")
+
+    valid_connectors = [
+        x for x in ENABLED_CONNECTOR_TYPES.replace("_", "").split(",") if x
+    ]
+    if not valid_connectors:
+        return
+    for connector_type in valid_connectors:
+        if source.value.lower().replace("_", "") == connector_type:
+            return
+
+    raise ValueError(
+        "This connector type has been disabled by your system admin. Please contact them to get it enabled if you wish to use it."
+    )
+
+
 def validate_connector_config(
     source: DocumentSource, connector_specific_config: dict[str, Any]
 ) -> None:
@@ -260,10 +296,31 @@ def instantiate_connector(
         )
     )
 
+    if cc_pair_id is not None and isinstance(connector, PermissionRecheckConnector):
+        role = fetch_cc_pair_role(db_session, cc_pair_id)
+        if role is not None and role != CCPairRole.STANDARD:
+            connector.set_personal_index_role(role)
+
     # The credential in the source's own keys, read only when the limiter
     # needs it.
     load_credential_json: Callable[[], dict[str, Any]]
-    if isinstance(connector, CredentialsConnector):
+    source_api_budget_key: str | None = None
+    if uses_integration_token(db_session, credential):
+        # A personal index user pair: the credential references the user's
+        # integration connection and holds no secret, so load_credentials
+        # has nothing to load and nothing to write back.
+        if not isinstance(connector, IntegrationTokenConnector):
+            raise ConnectorValidationError(
+                f"Source {source} cannot run on an integration connection."
+            )
+        token_source = ConnectionTokenSource(get_current_tenant_id(), credential.id)
+        connector.set_integration_token_source(token_source)
+        source_api_budget_key = connector.source_api_budget_key(token_source)
+
+        def load_credential_json() -> dict[str, Any]:
+            return {}
+
+    elif isinstance(connector, CredentialsConnector):
         provider = build_db_credentials_provider(source, credential.id)
         connector.set_credentials_provider(provider)
         load_credential_json = provider.get_credentials
@@ -310,6 +367,7 @@ def instantiate_connector(
         load_credential_json=load_credential_json,
         cc_pair_id=cc_pair_id,
         connector_specific_config=connector_specific_config,
+        budget_key=source_api_budget_key,
     )
     if source_api_limiter is not None:
         connector.set_source_api_limiter(source_api_limiter)
@@ -437,6 +495,30 @@ def _bound_values(
         ).comparison_values()
     except pydantic.ValidationError:
         return None
+
+
+def credential_bound_fields_changed(
+    source: DocumentSource,
+    old_config: dict[str, Any],
+    new_config: dict[str, Any],
+) -> list[str]:
+    """The credential-bound fields whose compared value differs between the
+    two configs. A new config that does not validate counts every bound
+    field as changed."""
+    binding_class = _credential_binding_class(source)
+    if binding_class is None:
+        return []
+    old_values = _bound_values(binding_class, old_config) or {}
+    new_values = _bound_values(binding_class, new_config)
+    if new_values is None:
+        return sorted(
+            set(binding_class.model_fields) - binding_class.credential_derived_fields
+        )
+    return sorted(
+        field
+        for field in set(old_values) | set(new_values)
+        if old_values.get(field) != new_values.get(field)
+    )
 
 
 def credential_use_refusal(
