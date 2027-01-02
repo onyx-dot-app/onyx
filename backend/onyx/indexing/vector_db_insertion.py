@@ -4,6 +4,7 @@ from itertools import chain, groupby
 
 import sentry_sdk
 
+from onyx.cache.interface import CacheLockLostError
 from onyx.connectors.models import ConnectorFailure, DocumentFailure
 from onyx.document_index.interfaces import (
     DocumentIndex,
@@ -39,6 +40,9 @@ def write_chunks_to_vector_db_with_backoff(
             ),
             [],
         )
+    except CacheLockLostError:
+        # Another writer can own the documents now, so there is nothing to retry.
+        raise
     except OpenSearchIndexWriteBlockedError as e:
         # A block rejects every document alike, so a per-doc retry only
         # repeats the same rejection once per document.
@@ -96,6 +100,8 @@ def write_chunks_to_vector_db_with_backoff(
                     indexing_metadata=indexing_metadata,
                 )
             )
+        except CacheLockLostError:
+            raise
         except Exception as e:
             with sentry_sdk.new_scope() as scope:
                 scope.set_tag("stage", "vector_db_write")

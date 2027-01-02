@@ -84,6 +84,7 @@ from onyx.document_index.opensearch.search import (
     get_normalization_pipeline_name_and_config,
     get_zscore_normalization_pipeline_name_and_config,
 )
+from onyx.indexing.document_write_lock import confirm_document_write_locks
 from onyx.indexing.models import DocMetadataAwareIndexChunk
 from onyx.natural_language_processing.english_stopwords import strip_stopwords
 from onyx.utils.datetime import datetime_to_utc
@@ -520,6 +521,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
                 cleaning / updating.
 
         Raises:
+            CacheLockLostError: The caller lost the write lock of a document.
+                The group is neither deleted nor written.
             Exception: Failed to index some or all of the chunks for the
                 specified documents.
 
@@ -558,6 +561,9 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     if chunk.source_document.id not in deleted_doc_ids
                 )
             )
+            # For each group: a later group of a long document deletes nothing, and
+            # would still overwrite the chunks of a writer that took over.
+            confirm_document_write_locks()
             if docs_to_delete:
                 num_chunks_deleted = self._client.delete_by_query(
                     DocumentQuery.delete_from_document_ids_query(
@@ -604,6 +610,8 @@ class OpenSearchDocumentIndex(DocumentIndex):
                     "Failed to bulk index documents: %s. Refreshing index and trying again.",
                     e,
                 )
+                # The chunks can also exist because another writer took over.
+                confirm_document_write_locks()
                 self._client.refresh_index()
                 self._client.bulk_index_documents(
                     documents=chunk_batch,
