@@ -86,9 +86,11 @@ export default function MessageFooter({
       revealed={alwaysShow}
     >
       {/* Under a reply or a notice the band keeps 0.5rem from the line's
-          start and 0.625rem from the content above it. The classes are
-          logical; Section's padding is physical. */}
-      <div className={cn("w-fit", align === "start" && "ps-2 pt-2.5")}>
+          start, with a logical class: Section's padding is physical. It also
+          shows 0.625rem lower, inside the gap to the next message. A
+          translate leaves the layout, so the band takes 2rem and messages
+          stay 4rem apart, as under the user's message. */}
+      <div className={cn("w-fit", align === "start" && "ps-2 translate-y-2.5")}>
         <Section
           flexDirection="row"
           justifyContent={align}

@@ -941,8 +941,9 @@
   (`lib/timeline/chat/message/ErrorBanner.tsx:ErrorCard`) is the last item of
   `AgentMessage` (its `failure` prop); `ErrorBanner` is the card with its own
   toolbar, for a failure that showed no text. The error, usage-limit,
-  time-limit and expired-approval cards are each an Opal `MessageCard`. The toolbar band (`MessageFooter`) keeps its
-  distance with padding and takes its full height in the row. In a multi-model turn, only the failed panel shows the error. In a
+  time-limit and expired-approval cards are each an Opal `MessageCard`. The toolbar band (`MessageFooter`) takes 2rem in the row, so
+  messages stay 4rem apart. Under a reply it has 0.5rem of start padding and
+  shows 0.625rem lower by a translate, with no margins. In a multi-model turn, only the failed panel shows the error. In a
   single-model send, a usage limit shows a banner with the reset time and no
   retry ([[rate-and-usage-limits]]).
 - **After a failed answer**, the next message continues the conversation
