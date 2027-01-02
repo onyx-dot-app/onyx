@@ -3946,9 +3946,12 @@ def visible_message_ids(db_session: Session, message: ChatMessage) -> list[int]:
         ids.append(current)
         visited.add(current)
         if current not in parents:
-            raise ValueError(
-                "Chat history exceeds its traversal limit or has a missing ancestor"
-            )
+            if len(ids) > MAX_CONVERSATION_MESSAGES:
+                raise OnyxError(
+                    OnyxErrorCode.INVALID_INPUT,
+                    "This chat has too many messages. Start a new chat to continue.",
+                )
+            raise ValueError("Chat history has a missing ancestor")
         current = parents[current]
     return ids
 
