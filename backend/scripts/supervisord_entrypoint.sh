@@ -1,4 +1,5 @@
 #!/bin/sh
 # Entrypoint script for supervisord
 
-exec /usr/bin/supervisord -c /etc/supervisor/conf.d/supervisord.conf
+exec python -m onyx.background.supervisord_preload \
+    --nodaemon --configuration /etc/supervisor/conf.d/supervisord.conf

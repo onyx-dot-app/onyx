@@ -79,6 +79,14 @@ workers use thread pools.
 | `scheduled_tasks` | Runs user-scheduled tasks |
 | `beat` | Periodic task scheduler (`DynamicTenantScheduler`) |
 
+**One container, shared code.** In Docker Compose, supervisord starts all
+programs in one container. Its entrypoint is
+`background/supervisord_preload.py`: supervisord imports the common modules one
+time, and starts each worker, beat and the bots as a fork of itself, so they share that
+memory. A program with its own `environment=` in `supervisord.conf` starts as a new
+interpreter, and so do all programs when the preload fails
+([[#preload-stays-clean]]). Helm runs one program for each pod and does not use it.
+
 **Where Celery does not run.** The Helm chart with `vectorDB.enabled` off and
 the Lite compose overlay start no Celery. There, a poller in the API server runs
 user-file recovery and a few periodic tasks
@@ -367,6 +375,13 @@ on `task_revoked`, by the same prefixes, because an expired task never reaches
     a new worker can receive a message from an old sender. Give a new kwarg a
     default, and send an optional kwarg only when it is set, as the
     docprocessing send does for `is_backfill`.
+12. `preload-stays-clean` **An import must not start a thread or open a
+    connection.** `background/supervisord_preload.py:preload` refuses to fork after
+    such an import, and Docker Compose loses the shared memory. Its unit test names
+    the thread or the socket. A module in `PRELOADED_MODULES` must not reach a task
+    module or a Celery app, because these register tasks and signal handlers in every
+    program. A worker must not call `gc.unfreeze`: the next collection copies all
+    shared pages into that worker.
 
 ## Known issues
 

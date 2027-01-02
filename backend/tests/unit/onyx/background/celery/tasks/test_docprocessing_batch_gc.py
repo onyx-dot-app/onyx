@@ -1,3 +1,6 @@
+import os
+import subprocess
+import sys
 from unittest.mock import patch
 
 import pytest
@@ -44,3 +47,40 @@ def test_frozen_objects_are_collected_again_each_interval() -> None:
 
     # Unfreeze comes first, or a cycle frozen with a batch is never collected.
     assert calls == [*_FULL, "collect", *_FULL]
+
+
+_COLLECT_AFTER_FREEZE = """
+import gc, sys, weakref
+
+class Node:
+    pass
+
+node = Node()
+node.itself = node
+alive = weakref.ref(node)
+if sys.argv[1] == "before_import":
+    gc.freeze()
+from onyx.background.celery.tasks.docprocessing.tasks import _collect_batch_garbage
+gc.freeze()
+del node
+_collect_batch_garbage()
+print("RESULT", alive() is not None)
+"""
+
+
+@pytest.mark.parametrize(
+    ("freeze", "stays_frozen"), [("before_import", True), ("after_import", False)]
+)
+def test_only_objects_frozen_before_the_worker_started_stay_frozen(
+    freeze: str, stays_frozen: bool
+) -> None:
+    """supervisord_preload freezes the objects that all programs share. A collection
+    that reaches them copies their memory into this worker."""
+    result = subprocess.run(
+        [sys.executable, "-c", _COLLECT_AFTER_FREEZE, freeze],
+        env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert f"RESULT {stays_frozen}" in result.stdout, result.stderr
