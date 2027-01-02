@@ -28,6 +28,7 @@ import { ZAIIcon } from "@/components/icons/icons";
 import { LLMProviderName } from "@/lib/languageModels/types";
 import OpenAIModal from "@/sections/modals/languageModels/OpenAIModal";
 import TypeSafeModal from "@/sections/modals/languageModels/TypeSafeModal";
+import NaceModal from "@/sections/modals/languageModels/NaceModal";
 import ZoomModal from "@/sections/modals/languageModels/ZoomModal";
 import OpenAIVoiceModal from "@/sections/modals/languageModels/OpenAIVoiceModal";
 import {
@@ -62,6 +63,13 @@ export const PROVIDERS: Record<string, ProviderEntry> = {
     productName: "System One",
     companyName: "TypeSafe AI",
     Modal: TypeSafeModal,
+  },
+  [LLMProviderName.NACE]: {
+    decisionOnly: true,
+    icon: SvgCpu,
+    productName: "Drex",
+    companyName: "Nace AI",
+    Modal: NaceModal,
   },
   // Zoom AI Decisions and Zoom Scribe are separate providers, each with its
   // own key and secret.
@@ -294,6 +302,7 @@ export const AGGREGATOR_PROVIDERS = new Set([
 
 export const MODEL_ICON_MAP: Record<string, IconFunctionComponent> = {
   [LLMProviderName.TYPESAFE]: SvgTypeSafe,
+  [LLMProviderName.NACE]: SvgCpu,
   [LLMProviderName.ZOOM_AI]: SvgZoom,
   [LLMProviderName.AZURE_SPEECH]: SvgAzure,
   [LLMProviderName.ELEVENLABS]: SvgElevenLabs,

@@ -43,7 +43,8 @@ export type DecisionProviderName =
   | LLMProviderName.OPENROUTER
   | LLMProviderName.VERCEL_AI_GATEWAY
   | LLMProviderName.ZOOM_AI
-  | LLMProviderName.TYPESAFE;
+  | LLMProviderName.TYPESAFE
+  | LLMProviderName.NACE;
 
 /** The default API base of a type whose decision API takes one. */
 function defaultApiBase(

@@ -34,6 +34,7 @@ _ENDPOINTS = {
         "https://ai-gateway.vercel.sh/v1",
         "decisions",
     ),
+    DecisionProvider.NACE: ("https://console.nace.ai/v1", "decisions"),
 }
 
 

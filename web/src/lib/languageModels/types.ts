@@ -73,6 +73,7 @@ export interface ModelConfiguration {
 
 export enum LLMProviderName {
   TYPESAFE = "typesafe",
+  NACE = "nace",
   ZOOM_AI = "zoom_ai",
   AZURE_SPEECH = "azure_speech",
   ELEVENLABS = "elevenlabs",
