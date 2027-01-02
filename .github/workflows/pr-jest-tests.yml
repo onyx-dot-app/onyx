@@ -113,6 +113,10 @@ jobs:
         working-directory: ./web
         run: bun run test -- --ci
 
+      - name: Run DIL tests with the coverage floor
+        working-directory: ./web
+        run: bun run test:dil -- --ci
+
   widget-tests:
     name: Widget unit tests
     needs: changes

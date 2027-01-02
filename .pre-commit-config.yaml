@@ -702,6 +702,14 @@ repos:
         pass_filenames: false
         files: ^web/lib/shared/(.*\.(ts|tsx)|package\.json|tsconfig.*\.json)$
 
+      - id: dil-typescript-check
+        priority: 1000
+        name: dil TypeScript type check
+        entry: bash -c 'cd web && node node_modules/typescript/bin/tsc -p lib/dil/tsconfig.json --noEmit'
+        language: system
+        pass_filenames: false
+        files: ^web/(lib/dil/(.*\.ts|package\.json|tsconfig\.json)|tsconfig\.json)$
+
       # Needs a Rust toolchain + GTK3/WebKitGTK headers, absent on the shared
       # Quality-Checks-PR runner -- that workflow SKIPs both hooks and relies on
       # desktop.yml as the actual CI gate instead.

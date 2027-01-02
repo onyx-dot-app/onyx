@@ -39,6 +39,9 @@
       ],
       "@opal/types/*": [
         "./lib/opal/src/types/*"
+      ],
+      "@onyx-ai/dil/*": [
+        "./lib/dil/src/*"
       ]
     }
   },
@@ -51,6 +54,7 @@
   ],
   "exclude": [
     "node_modules",
+    "lib/dil",
     "lib/opal",
     "lib/shared",
     "tools"
