@@ -1,11 +1,10 @@
 """Tests for ``ImageGenerationTool._resolve_reference_image_file_ids``.
 
 The resolver turns the LLM's ``reference_image_file_ids`` argument into a
-cleaned list of file IDs to hand to ``_load_reference_images``. It trusts
-the LLM's picks — the LLM can only see file IDs that actually appear in
-the conversation (via ``[attached image — file_id: <id>]`` tags on user
-messages and the JSON returned by prior generate_image calls), so we
-don't re-validate against an allow-list in the tool itself.
+cleaned list of file IDs to hand to ``_load_reference_images``. The
+resolver keeps the LLM's picks. A user can make the LLM pass any ID, so
+``_load_reference_images`` reads only a file that the user can read through
+GET /chat/file.
 """
 
 import contextvars
@@ -306,7 +305,7 @@ def _limited_tool(user_id: UUID | None, num_imgs: int = 2) -> ImageGenerationToo
             tool_id=1,
             chat_session_id=uuid4(),
             num_imgs=num_imgs,
-            user_id=user_id,
+            user=MagicMock(id=user_id) if user_id is not None else None,
         )
 
 
@@ -354,3 +353,60 @@ def test_skips_without_a_user_or_a_limit(
         _limited_tool(user_id)._check_image_limit()
     check.assert_not_called()
     limit_session.assert_not_called()
+
+
+# Reference images are read only when the user can read the file.
+
+
+def _reference_tool(user: MagicMock | None) -> ImageGenerationTool:
+    with patch.object(module, "get_image_generation_provider"):
+        return ImageGenerationTool(
+            image_generation_credentials=ImageGenerationProviderCredentials(),
+            tool_id=1,
+            chat_session_id=uuid4(),
+            user=user,
+        )
+
+
+@pytest.mark.usefixtures("limit_session")
+def test_a_reference_image_the_user_cannot_read_is_not_loaded() -> None:
+    user = MagicMock(id=_USER)
+    with (
+        patch.object(
+            module, "user_can_access_chat_file", side_effect=lambda f, *_: f == "own"
+        ) as can_access,
+        patch.object(module, "load_chat_file_by_id") as load,
+        pytest.raises(ToolCallException) as error,
+    ):
+        _reference_tool(user)._load_reference_images(["own", "someone-elses"])
+
+    assert "'someone-elses' could not be loaded" in error.value.llm_facing_message
+    assert [call.args[:2] for call in can_access.call_args_list] == [
+        ("own", user),
+        ("someone-elses", user),
+    ]
+    load.assert_not_called()
+
+
+def test_no_user_reads_no_reference_image() -> None:
+    with (
+        patch.object(module, "load_chat_file_by_id") as load,
+        pytest.raises(ToolCallException),
+    ):
+        _reference_tool(None)._load_reference_images(["any"])
+
+    load.assert_not_called()
+
+
+@pytest.mark.usefixtures("limit_session")
+def test_a_readable_reference_image_is_loaded() -> None:
+    with (
+        patch.object(module, "user_can_access_chat_file", return_value=True),
+        patch.object(
+            module, "load_chat_file_by_id", side_effect=RuntimeError("stop")
+        ) as load,
+        pytest.raises(ToolCallException, match="Could not load reference image"),
+    ):
+        _reference_tool(MagicMock(id=_USER))._load_reference_images(["own"])
+
+    load.assert_called_once_with("own")

@@ -195,6 +195,11 @@ not limited: Craft has its own limits.
    inside the provider's `generate_image`. They raise `ValueError`, which
    `ImageGenerationTool._generate_image` turns into a `ToolExecutionException`
    with an error packet that the user sees.
+   Before it loads any reference image,
+   `ImageGenerationTool._check_reference_image_access` requires that the user
+   can read each file through `onyx/access/access.py:user_can_access_chat_file`, the
+   same rule as GET /chat/file. A refusal reads like a missing file, so a caller
+   cannot probe for file IDs.
 6. `image-default-stays-selected` **The default image model stays selected.**
    IMAGE_GENERATION is in `db/llm.py:_ENABLED_ROLES`: setting it selects the
    model, and a provider save that disables it fails unless the same save moves
@@ -227,11 +232,6 @@ not limited: Craft has its own limits.
 
 ## Known issues
 
-- **Reference images skip the file access check.**
-  `ImageGenerationTool._load_reference_images` reads each file ID that the model
-  passes with `file_store/utils.py:load_chat_file_by_id`, which does not check
-  that the user can read the file. A file ID that reaches the model, for example
-  through document text, can load another user's image.
 - **The image heartbeat packet is not used.** `ImageGenerationToolHeartbeat`
   (`image_generation_heartbeat`) is defined in
   `server/query_and_chat/streaming_models.py`, but nothing emits it.

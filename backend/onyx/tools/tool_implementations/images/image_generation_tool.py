@@ -8,10 +8,12 @@ import requests
 from sqlalchemy.orm import Session
 from typing_extensions import override
 
+from onyx.access.access import user_can_access_chat_file
 from onyx.agents.tools import ToolInvocation
 from onyx.configs.app_configs import IMAGE_MODEL_NAME, IMAGE_MODEL_PROVIDER
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import UsageType
+from onyx.db.models import User
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.models import ChatFileType
 from onyx.file_store.utils import (
@@ -77,12 +79,14 @@ class ImageGenerationTool(Tool):
         model: str = IMAGE_MODEL_NAME,
         provider: str = IMAGE_MODEL_PROVIDER,
         num_imgs: int = 1,
-        user_id: UUID | None = None,
+        user: User | None = None,
     ) -> None:
         self.model = model
         self._chat_session_id = chat_session_id
-        # The user whose images count toward the playground's per-user limit.
-        self._user_id = user_id
+        # The user whose images count toward the playground's per-user limit,
+        # and who must be able to read each reference image.
+        self._user = user
+        self._user_id = user.id if user is not None else None
         self.provider = provider
         self.num_imgs = num_imgs
 
@@ -213,10 +217,36 @@ class ImageGenerationTool(Tool):
             return reference_image_file_ids[:max_reference_images]
         return reference_image_file_ids
 
+    def _check_reference_image_access(self, file_ids: list[str]) -> None:
+        """The model passes the IDs, and a user can make it pass any ID. So
+        a reference image is read only when the user can read the file
+        through GET /chat/file. The refusal reads like a missing file, so
+        that a caller cannot probe for files."""
+        if not file_ids:
+            return
+        if self._user is None:
+            denied = file_ids
+        else:
+            with get_session_with_current_tenant() as db_session:
+                denied = [
+                    file_id
+                    for file_id in file_ids
+                    if not user_can_access_chat_file(file_id, self._user, db_session)
+                ]
+        if denied:
+            raise ToolCallException(
+                message=f"The user cannot read reference image file '{denied[0]}'",
+                llm_facing_message=(
+                    f"Reference image file '{denied[0]}' could not be loaded. "
+                    "Use file_id values returned by previous generate_image calls."
+                ),
+            )
+
     def _load_reference_images(
         self,
         reference_image_file_ids: list[str],
     ) -> list[ReferenceImage]:
+        self._check_reference_image_access(reference_image_file_ids)
         reference_images: list[ReferenceImage] = []
 
         for file_id in reference_image_file_ids:
