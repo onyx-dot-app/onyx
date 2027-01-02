@@ -45,10 +45,18 @@ export const ONE_SHOT_SEARCH_PARAMS: readonly string[] = [
   SEARCH_PARAM_NAMES.TITLE,
 ];
 
+function isEnabledFlag(
+  searchParams: URLSearchParams | null,
+  name: SearchParamName
+) {
+  const raw = searchParams?.get(name);
+  return raw === "true" || raw === "1";
+}
+
 export function shouldSubmitOnLoad(searchParams: URLSearchParams | null) {
-  const rawSubmitOnLoad = searchParams?.get(SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD);
-  if (rawSubmitOnLoad === "true" || rawSubmitOnLoad === "1") {
-    return true;
-  }
-  return false;
+  return isEnabledFlag(searchParams, SEARCH_PARAM_NAMES.SUBMIT_ON_LOAD);
+}
+
+export function shouldSendOnLoad(searchParams: URLSearchParams | null) {
+  return isEnabledFlag(searchParams, SEARCH_PARAM_NAMES.SEND_ON_LOAD);
 }
