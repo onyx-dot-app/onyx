@@ -632,3 +632,12 @@ def test_the_poll_goes_on_while_running_calls_finish_after_a_failure() -> None:
         run_calls_in_parallel([fail, slow], max_workers=2, poll=poll, poll_seconds=0.01)
 
     assert polled_after_failure.is_set()
+
+
+@pytest.mark.parametrize("error", [ValueError("no"), AgentCancelled()], ids=repr)
+def test_wait_on_background_raises_the_error_of_the_task(error: BaseException) -> None:
+    def fail() -> None:
+        raise error
+
+    with pytest.raises(type(error)):
+        wait_on_background(run_in_background(fail))

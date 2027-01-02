@@ -111,6 +111,8 @@ class OnyxErrorCode(Enum):
     # `skill_limit` gives the caller's usage after the write and the limits.
     SKILL_LIMIT_EXCEEDED = ("SKILL_LIMIT_EXCEEDED", 413)
 
+    # Nobody reads this response. The status keeps it out of the server errors.
+    CLIENT_CLOSED_REQUEST = ("CLIENT_CLOSED_REQUEST", 499)
     CONNECTOR_VALIDATION_FAILED = ("CONNECTOR_VALIDATION_FAILED", 400)
     CREDENTIAL_INVALID = ("CREDENTIAL_INVALID", 400)
     CREDENTIAL_EXPIRED = ("CREDENTIAL_EXPIRED", 401)
