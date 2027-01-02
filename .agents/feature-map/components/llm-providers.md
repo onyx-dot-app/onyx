@@ -379,7 +379,7 @@ voice row holds the Scribe model.
    `yielded_any` is false, up to `1 + LLM_FIRST_CHUNK_MAX_RETRIES` attempts. A
    rate limit (HTTP 429, raw or mapped to `LLMRateLimitError` by `_completion`)
    retries too, after the provider's Retry-After (seconds or a date) or a
-   doubling backoff (`_rate_limit_backoff_s`, at most 30 s). A cancel or the
+   doubling backoff (`rate_limit_backoff_s`, at most 30 s). A cancel or the
    generation deadline ends the wait. A 429 for an exhausted quota does not
    retry. A retry after content would duplicate output, and the tool calls of
    a step come only in its chunks. The boundary is the first

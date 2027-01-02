@@ -258,11 +258,14 @@ crawl rewrote the document while the batch embedded. It runs once: a stored
 record (`KV_TABULAR_RECHUNK_PROGRESS_KEY`) stops it even while the variable
 stays set. To run it again, delete that record through the KV store.
 
-**Contextual RAG.** The pipeline asks an LLM for a document summary
-(`indexing/indexing_pipeline.py:add_document_summaries`) and a context line per
-chunk, and embeds both. `SearchSettings.enable_contextual_rag` or the
+**Contextual RAG.** The pipeline asks an LLM for a document summary and a
+context line per chunk (`indexing/indexing_pipeline.py:add_contextual_summaries`),
+and embeds both. `SearchSettings.enable_contextual_rag` or the
 `ENABLE_CONTEXTUAL_RAG` env flag turns it on; the setting cannot turn the flag
-off ([[document-index#contextual-rag-validator]]).
+off ([[document-index#contextual-rag-validator]]). A batch enriches small
+documents side by side. `indexing/contextual_rag_calls.py:ContextualRagCalls`
+bounds these calls for the worker process, waits out a rate limit, and then
+makes all batches enrich one document after the other for some minutes.
 
 **Hooks and push.** The document-ingestion hook and the document-push sink
 call the customer endpoint once per document, in sequence. The push runs only

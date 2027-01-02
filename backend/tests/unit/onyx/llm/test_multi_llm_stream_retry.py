@@ -18,8 +18,8 @@ from onyx.llm.multi_llm import (
     LitellmLLM,
     LLMRateLimitError,
     LLMTimeoutError,
-    _is_quota_error,
-    _rate_limit_backoff_s,
+    is_quota_error,
+    rate_limit_backoff_s,
 )
 
 
@@ -300,7 +300,7 @@ def test_an_http_date_retry_after_sets_the_wait() -> None:
     retry_at = datetime.now(timezone.utc) + timedelta(seconds=20)
     error = _mapped(_rate_limit(format_datetime(retry_at, usegmt=True)))
 
-    assert _rate_limit_backoff_s(error, attempt=0) == pytest.approx(20.0, abs=2.0)
+    assert rate_limit_backoff_s(error, attempt=0) == pytest.approx(20.0, abs=2.0)
 
 
 def test_a_message_override_does_not_hide_an_exhausted_quota() -> None:
@@ -312,7 +312,7 @@ def test_a_message_override_does_not_hide_an_exhausted_quota() -> None:
         "__defaults__",
         (False, {"insufficient_quota": "Contact your administrator."}),
     ):
-        assert _is_quota_error(error)
+        assert is_quota_error(error)
 
 
 def test_a_retry_after_in_the_litellm_headers_sets_the_wait() -> None:
@@ -320,7 +320,7 @@ def test_a_retry_after_in_the_litellm_headers_sets_the_wait() -> None:
     error = RateLimitError("rate limited", "anthropic", "claude-test")
     error.litellm_response_headers = httpx.Headers({"retry-after": "9"})  # ty: ignore[unresolved-attribute]
 
-    assert _rate_limit_backoff_s(_mapped(error), attempt=0) == 9.0
+    assert rate_limit_backoff_s(_mapped(error), attempt=0) == 9.0
 
 
 def test_an_exhausted_litellm_proxy_budget_is_a_quota_error() -> None:
@@ -330,4 +330,4 @@ def test_an_exhausted_litellm_proxy_budget_is_a_quota_error() -> None:
         )
     )
 
-    assert _is_quota_error(error)
+    assert is_quota_error(error)
