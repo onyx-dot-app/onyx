@@ -102,8 +102,11 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
     # attempts. Delay before attempt N (N >= 2) is CALL_DETAILS_DELAY * 2^(N-2)
     # seconds (30, 60, 120, 240, 480 = ~15.5min total) — matching the original
     # blocking-retry schedule, but enforced via checkpoint deadline rather
-    # than in-call time.sleep.
+    # than one long in-call time.sleep.
     CALL_DETAILS_DELAY = 30
+    # The caller saves the checkpoint and checks for a stop after each
+    # invocation, so an invocation waits at most this long for the deadline.
+    MAX_PENDING_WAIT = 5  # seconds
     # Gong API limit is 3 calls/sec — stay safely under it
     MIN_REQUEST_INTERVAL = 0.5  # seconds between requests
     # (connect, read) seconds. A page of transcripts can take a while to arrive.
@@ -513,9 +516,7 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
             return checkpoint
 
         # Step 2: Resolve any transcripts stashed by a prior invocation whose
-        # call details were missing due to Gong's propagation race. Worker
-        # cadence between checkpoint calls provides the spacing between retry
-        # attempts — no in-call sleep needed.
+        # call details were missing due to Gong's propagation race.
         if checkpoint.pending_transcripts:
             yield from self._resolve_pending_transcripts(checkpoint)
             if checkpoint.pending_transcripts:
@@ -594,17 +595,18 @@ class GongConnector(CheckpointedConnector[GongConnectorCheckpoint]):
         are removed from pending_transcripts; on attempt exhaustion, emits
         ConnectorFailure for each unresolved call_id and clears pending state.
 
-        If the backoff deadline hasn't elapsed yet, returns without issuing
-        any API call so the next invocation can try again later.
+        If the backoff deadline hasn't elapsed yet, waits at most
+        MAX_PENDING_WAIT for it and returns without issuing any API call, so
+        the caller can check for a stop before the next invocation.
         """
-        if (
-            checkpoint.pending_retry_after is not None
-            and time.time() < checkpoint.pending_retry_after
-        ):
-            # Backoff still in effect — defer to a later invocation without
-            # burning an attempt or an API call.
-            checkpoint.has_more = True
-            return
+        if checkpoint.pending_retry_after is not None:
+            remaining = checkpoint.pending_retry_after - time.time()
+            if remaining > 0:
+                # Backoff still in effect — defer to a later invocation without
+                # burning an attempt or an API call.
+                time.sleep(min(remaining, self.MAX_PENDING_WAIT))
+                checkpoint.has_more = True
+                return
 
         pending_call_ids = list(checkpoint.pending_transcripts.keys())
         resolved = self._get_call_details_by_ids(pending_call_ids)

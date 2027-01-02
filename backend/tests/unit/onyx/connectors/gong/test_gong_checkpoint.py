@@ -225,8 +225,8 @@ class TestGongConnectorCheckpoint:
     ) -> None:
         """Missing call details persist across checkpoint invocations and
         eventually yield ConnectorFailure once MAX_CALL_DETAILS_ATTEMPTS is hit.
-        No in-call sleep — retries happen on subsequent invocations, gated by
-        the wall-clock retry-after deadline on the checkpoint.
+        Retries happen on subsequent invocations, gated by the wall-clock
+        retry-after deadline on the checkpoint.
         """
         transcript_response = MagicMock()
         transcript_response.status_code = 200
@@ -507,7 +507,10 @@ class TestGongConnectorCheckpoint:
             pending_retry_after=retry_after,
         )
 
-        with patch("onyx.connectors.gong.connector.time.time", return_value=fixed_now):
+        with (
+            patch("onyx.connectors.gong.connector.time.time", return_value=fixed_now),
+            patch("onyx.connectors.gong.connector.time.sleep"),
+        ):
             generator = connector.load_from_checkpoint(0, fixed_now, checkpoint)
             try:
                 while True:
@@ -523,15 +526,15 @@ class TestGongConnectorCheckpoint:
         assert checkpoint.has_more is True
 
     @patch.object(GongConnector, "_throttled_request")
-    def test_pending_retry_does_not_block_on_time_sleep(
+    def test_pending_retry_waits_in_short_steps(
         self,
         mock_request: MagicMock,
         connector: GongConnector,
     ) -> None:
-        """Pending-transcript retry must never call time.sleep() with a
-        non-trivial delay — spacing between retries is enforced via the
-        wall-clock retry-after deadline stored on the checkpoint, not by
-        blocking inside load_from_checkpoint.
+        """While call details are missing, the caller invokes the connector in
+        a tight loop and saves the checkpoint each time. Each invocation must
+        use up a part of the wait, but a short one, so that a stop is seen.
+        The attempts keep their exponential backoff.
         """
         transcript_response = MagicMock()
         transcript_response.status_code = 200
@@ -543,45 +546,50 @@ class TestGongConnectorCheckpoint:
         empty_details.status_code = 200
         empty_details.json.return_value = {"calls": []}
 
-        mock_request.side_effect = [transcript_response] + [
-            empty_details
-        ] * GongConnector.MAX_CALL_DETAILS_ATTEMPTS
+        start = 1_000_000.0
+        fake_now = [start]
+        attempt_times: list[float] = []
+        sleeps: list[float] = []
 
+        def _request(_method: str, url: str, **_kwargs: Any) -> MagicMock:
+            if "transcript" in url:
+                return transcript_response
+            attempt_times.append(fake_now[0] - start)
+            return empty_details
+
+        def _sleep(seconds: float) -> None:
+            sleeps.append(seconds)
+            fake_now[0] += seconds
+
+        mock_request.side_effect = _request
         checkpoint = GongConnectorCheckpoint(
             has_more=True,
             workspace_ids=[None],
             workspace_index=0,
         )
 
-        fake_now = [1_000_000.0]
-
-        def _advance_clock() -> float:
-            fake_now[0] += 10_000.0
-            return fake_now[0]
-
+        invocations = 0
+        # 930 s of backoff in steps of 5 s is 186 invocations.
+        max_invocations = 200
         with (
-            patch("onyx.connectors.gong.connector.time.sleep") as mock_sleep,
+            patch("onyx.connectors.gong.connector.time.sleep", side_effect=_sleep),
             patch(
-                "onyx.connectors.gong.connector.time.time", side_effect=_advance_clock
+                "onyx.connectors.gong.connector.time.time",
+                side_effect=lambda: fake_now[0],
             ),
         ):
-            invocation_cap = GongConnector.MAX_CALL_DETAILS_ATTEMPTS + 5
-            for _ in range(invocation_cap):
-                if not checkpoint.has_more:
-                    break
-                generator = connector.load_from_checkpoint(0, fake_now[0], checkpoint)
+            while checkpoint.has_more and invocations < max_invocations:
+                invocations += 1
+                generator = connector.load_from_checkpoint(0, start, checkpoint)
                 try:
                     while True:
                         next(generator)
                 except StopIteration as e:
                     checkpoint = e.value
 
-            # The only legitimate sleep is the sub-second throttle in
-            # _throttled_request (<= MIN_REQUEST_INTERVAL). Assert we never
-            # sleep for anything close to the per-retry backoff delays.
-            for call in mock_sleep.call_args_list:
-                delay_arg = call.args[0] if call.args else 0
-                assert delay_arg <= GongConnector.MIN_REQUEST_INTERVAL
+        assert checkpoint.has_more is False
+        assert attempt_times == [0, 30, 90, 210, 450, 930]
+        assert max(sleeps) <= GongConnector.MAX_PENDING_WAIT
 
     @patch.object(GongConnector, "_throttled_request")
     def test_expired_cursor_restarts_workspace(
