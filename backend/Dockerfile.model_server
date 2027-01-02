@@ -19,7 +19,8 @@ ENV ONYX_RUNNING_IN_DOCKER="true" \
     VIRTUAL_ENV=/app/.venv \
     PATH="/app/.venv/bin:$PATH" \
     UV_PYTHON_DOWNLOADS=never \
-    UV_PYTHON_PREFERENCE=only-system
+    UV_PYTHON_PREFERENCE=only-system \
+    PYTHONDONTWRITEBYTECODE=1
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85 /uv /uvx /bin/
 
@@ -40,29 +41,47 @@ RUN mkdir -p /app/.cache/huggingface /var/log/onyx
 RUN printf 'onyx:x:1001:\n' >> /etc/group && \
     printf 'onyx:x:1001:1001::/home/onyx:/usr/sbin/nologin\n' >> /etc/passwd
 
+# The `torch`, `deps` and `embedding-models` stages each fill one layer of the final image.
+# Equal inputs must give an equal layer, also when a release builds without cache. If not, every
+# customer downloads about 4GB again. So each stage sets the owner and one fixed file time itself,
+# and writes nothing that holds a build time, such as bytecode.
+FROM builder AS torch
 COPY ./requirements/model_server.txt /tmp/requirements.txt
-
-# Install torch + CUDA/GPU deps in a dedicated layer: together they are ~3GB,
-# and isolating them avoids a single oversized layer that is unreliable to push.
 # awk extracts each matching package block in full — the package line plus its
 # `--hash=...` continuation lines — so --require-hashes can verify them.
 RUN awk '/^[[:alnum:]]/ { keep = ($0 ~ /^(torch|nvidia-[a-z0-9-]+|triton)==/) } keep' /tmp/requirements.txt \
         | uv pip install --python /app/.venv/bin/python --no-cache-dir --no-deps --require-hashes -r /dev/stdin && \
-    rm -rf ~/.cache/uv
+    rm -rf ~/.cache/uv && \
+    chown -Rh 1001:1001 /app/.venv /app/.cache && \
+    find /app -exec touch -h -d 2000-01-01T00:00:00Z {} +
 
+# All other packages: the awk condition is the opposite of the one above.
 # TODO: drop --no-deps once we upgrade to a litellm version with looser dependencies.
-RUN uv pip install --python /app/.venv/bin/python --no-cache-dir --no-deps --require-hashes \
-        -r /tmp/requirements.txt && \
-    rm -rf ~/.cache/uv /tmp/*.txt
+FROM builder AS deps
+COPY ./requirements/model_server.txt /tmp/requirements.txt
+RUN awk '/^[[:alnum:]]/ { keep = ($0 !~ /^(torch|nvidia-[a-z0-9-]+|triton)==/) } keep' /tmp/requirements.txt \
+        | uv pip install --python /app/.venv/bin/python --no-cache-dir --no-deps --require-hashes -r /dev/stdin && \
+    rm -rf ~/.cache/uv && \
+    chown -Rh 1001:1001 /app/.venv /app/.cache && \
+    find /app -exec touch -h -d 2000-01-01T00:00:00Z {} +
 
 # Cache the default embedding model at its pinned revision, so fresh and air-gapped
 # installs embed with no download. The name and revision must match
 # shared_configs/embedding_models.py (a unit test checks this). Other self-hosted
 # models, nomic included, download on first use.
-FROM builder AS embedding-models
+#
+# In case the user has volumes mounted to /app/.cache/huggingface that they've downloaded while
+# running Onyx, the image holds the model in a temporary folder. The model server merges it
+# in at startup without overwriting files, so a volume keeps its models (e.g. nomic).
+FROM torch AS embedding-models
+COPY --from=deps /app /app
+# Only the model goes to /model. HF_HOME also gets logs with a time in them.
+ENV HF_HUB_CACHE=/model/.cache/temp_huggingface/hub
 RUN python -c "from sentence_transformers import SentenceTransformer; \
 SentenceTransformer(model_name_or_path='ibm-granite/granite-embedding-97m-multilingual-r2', \
-revision='835ad14087e140460703cf0fae09f97d469d65c2', trust_remote_code=False);"
+revision='835ad14087e140460703cf0fae09f97d469d65c2', trust_remote_code=False);" && \
+    chown -Rh 1001:1001 /model/.cache && \
+    find /model -exec touch -h -d 2000-01-01T00:00:00Z {} +
 
 # Runtime stage. We run as the `onyx` user (UID 1001, carried over from the previous
 # image; see USER below) and chown everything the runtime writes to it. The DHI runtime
@@ -75,6 +94,12 @@ LABEL com.danswer.description="This image is for the Onyx model server which run
 AI models for Onyx. This container and all the code is MIT Licensed and free for all to use. \
 You can find it at https://hub.docker.com/r/onyx/onyx-model-server. For more details, \
 visit https://github.com/onyx-dot-app/onyx."
+
+# The large layers. They come directly after the base, because Docker can use a layer again only
+# when all layers below it are equal. The one that changes most often is the last.
+COPY --link --from=torch /app /app
+COPY --link --from=embedding-models /model /app
+COPY --link --from=deps /app /app
 
 WORKDIR /app
 
@@ -92,18 +117,9 @@ ENV ONYX_RUNNING_IN_DOCKER="true" \
 COPY --from=builder /etc/passwd /etc/passwd
 COPY --from=builder /etc/group /etc/group
 
-# Installed dependencies (the venv) plus the writable runtime dirs, owned by the
-# onyx UID (1001) so the process can write the HF cache and logs. When users mount
-# named volumes over these paths, the volume seeds with the same ownership.
-COPY --from=builder --chown=1001:1001 /app/.venv /app/.venv
-COPY --from=builder --chown=1001:1001 /app/.cache/huggingface /app/.cache/huggingface
+# The process writes its logs here. When users mount a named volume over this path, the volume
+# seeds with the same ownership.
 COPY --from=builder --chown=1001:1001 /var/log/onyx /var/log/onyx
-
-# In case the user has volumes mounted to /app/.cache/huggingface that they've downloaded while
-# running Onyx, move the current contents of the cache folder to a temporary location to ensure
-# it's preserved in order to combine with the user's cache contents. The model server merges it
-# in at startup without overwriting files, so a volume keeps its models (e.g. nomic).
-COPY --chown=1001:1001 --from=embedding-models /app/.cache/huggingface /app/.cache/temp_huggingface
 
 COPY --chown=1001:1001 ./onyx/utils/logger.py /app/onyx/utils/logger.py
 COPY --chown=1001:1001 ./onyx/utils/platform_utils.py /app/onyx/utils/platform_utils.py
