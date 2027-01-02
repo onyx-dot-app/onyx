@@ -220,7 +220,11 @@ For a document another pair still links, it removes this pair's link, bumps
 `last_modified`, and updates the chunks' ACL and cc-pair IDs. It skips ids that
 are already gone. On its last retry it removes the link of every remaining
 document in the batch and marks them modified, so the metadata sync corrects
-the index. The per-document `document_by_cc_pair_cleanup_task` only drains
+the index. That sync deletes nothing, so a document without a link keeps its chunks
+with an empty ACL. When no delete can reach the index
+(`indexing/service_outage.py`, `UNREACHABLE`), the last retry thus keeps the link of a
+document that only this pair holds. The deletion then fails and starts again at the
+next check, and the prune ends as failed and runs again after its backoff. The per-document `document_by_cc_pair_cleanup_task` only drains
 messages queued before an upgrade.
 
 **User exports.** Query-history and manual usage exports claim their pending task row with a

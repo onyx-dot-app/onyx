@@ -2,7 +2,8 @@
 sent as one cleanup task per document batch, the monitor queues the next pass
 only after the taskset drains with fewer documents linked, the last drained
 pass hands over to the Postgres finalize, and a pass that does not lower the
-linked count fails the deletion and clears the fence."""
+linked count fails the deletion and clears the fence. A deletion that cannot reach
+the index keeps its documents and starts again."""
 
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
@@ -12,6 +13,9 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from onyx.background.celery.tasks.connector_deletion import tasks as deletion_tasks
+from onyx.background.celery.tasks.shared.tasks import (
+    document_batch_by_cc_pair_cleanup_task,
+)
 from onyx.db.enums import ConnectorCredentialPairStatus, SyncStatus, SyncType
 from onyx.db.models import (
     Connector,
@@ -21,6 +25,7 @@ from onyx.db.models import (
     SyncRecord,
 )
 from onyx.db.models import Document as DbDocument
+from onyx.document_index.opensearch.client import OpenSearchIndexWriteBlockedError
 from onyx.redis import redis_connector_delete
 from onyx.redis.redis_connector import RedisConnector
 from onyx.redis.redis_pool import get_redis_client
@@ -259,3 +264,64 @@ def test_finalize_deletes_the_file_connectors_uploads(
         _run_monitor(seeded, celery_app)
 
     delete_files.assert_called_once_with(["upload-1"], context="connector deletion")
+
+
+def _get_pair(
+    db_session: Session, seeded: SeededPair
+) -> ConnectorCredentialPair | None:
+    return (
+        db_session.query(ConnectorCredentialPair)
+        .filter(ConnectorCredentialPair.id == seeded.cc_pair_id)
+        .one_or_none()
+    )
+
+
+def _run_deletion_pass(db_session: Session, seeded: SeededPair) -> None:
+    """Starts the deletion, runs its cleanup tasks with all their retries, and then
+    checks it, as the workers do."""
+    celery_app = MagicMock()
+    generated = deletion_tasks.try_generate_document_cc_pair_cleanup_tasks(
+        celery_app, seeded.cc_pair_id, db_session, MagicMock(), TENANT_ID
+    )
+    assert generated
+    for call in celery_app.send_task.call_args_list:
+        document_batch_by_cc_pair_cleanup_task.apply(kwargs=call.kwargs["kwargs"]).get()
+    # The light worker takes each finished task out of the taskset.
+    RedisConnector(TENANT_ID, seeded.cc_pair_id).delete.taskset_clear()
+    db_session.rollback()
+    _run_monitor(seeded, celery_app)
+
+
+def test_a_deletion_while_the_index_refuses_writes_starts_again(
+    db_session: Session, deleting_pair: SeededPair
+) -> None:
+    """Nothing else deletes a document that lost its last link, so its text would stay
+    in the index after the connector is gone."""
+    seeded = deleting_pair
+    indexed = set(seeded.doc_ids)
+    index = MagicMock()
+    index.delete_documents.side_effect = OpenSearchIndexWriteBlockedError("read-only")
+
+    with patch(
+        "onyx.background.celery.tasks.shared.tasks.get_default_document_index",
+        return_value=index,
+    ):
+        for _ in range(2):
+            with pytest.raises(RuntimeError, match="did not lower"):
+                _run_deletion_pass(db_session, seeded)
+            db_session.expire_all()
+            pair = _get_pair(db_session, seeded)
+            assert pair is not None
+            assert pair.status == ConnectorCredentialPairStatus.DELETING
+            assert pair.deletion_failure_message
+
+        index.delete_documents.side_effect = indexed.difference_update
+        _run_deletion_pass(db_session, seeded)
+
+    assert indexed == set()
+    db_session.expire_all()
+    assert _get_pair(db_session, seeded) is None
+    assert (
+        db_session.query(DbDocument).filter(DbDocument.id.in_(seeded.doc_ids)).count()
+        == 0
+    )

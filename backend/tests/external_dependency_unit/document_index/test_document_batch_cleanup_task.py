@@ -2,8 +2,10 @@
 Postgres, Redis and OpenSearch: one batch deletes the docs only this cc_pair
 holds, re-syncs the docs another cc_pair still holds, skips ids already gone,
 records and clears port orphan candidates, and on the last retry hands every
-remaining doc to reconciliation and counts each as a failed prune doc. A shared
-doc whose update keeps failing does not stop the exclusive docs from deleting."""
+remaining doc to reconciliation and counts each as a failed prune doc. When the index
+cannot be reached, only the shared docs go to reconciliation, and a prune ends as
+failed. A shared doc whose update keeps failing does not stop the exclusive docs from
+deleting."""
 
 from collections.abc import Generator
 from unittest.mock import MagicMock, patch
@@ -29,7 +31,10 @@ from onyx.db.port_orphan_candidate import (
 )
 from onyx.db.search_settings import get_current_search_settings
 from onyx.document_index.interfaces import TenantState
-from onyx.document_index.opensearch.client import OpenSearchIndexClient
+from onyx.document_index.opensearch.client import (
+    OpenSearchIndexClient,
+    OpenSearchIndexWriteBlockedError,
+)
 from onyx.document_index.opensearch.opensearch_document_index import (
     OpenSearchDocumentIndex,
 )
@@ -248,6 +253,50 @@ def test_last_retry_hands_every_doc_to_reconciliation_and_counts_prune_failures(
         assert modified_at is None or row.last_modified > modified_at
 
     assert RedisConnector(TENANT_ID, batch.pair.id).prune.failed_docs == 3
+
+
+@pytest.mark.parametrize("is_prune", [True, False])
+def test_docs_keep_their_last_link_while_the_index_is_unreachable(
+    is_prune: bool,
+    db_session: Session,
+    batch: _Batch,
+    opensearch_index: OpenSearchDocumentIndex,
+) -> None:
+    """Reconciliation does not delete a doc without links, so the next pass must find
+    the exclusive docs. The shared doc loses this link at once in both cases."""
+    prune = RedisConnector(TENANT_ID, batch.pair.id).prune
+    prune_cc_pair_id = batch.pair.id if is_prune else None
+    blocked_index = MagicMock()
+    blocked_index.delete_documents.side_effect = OpenSearchIndexWriteBlockedError(
+        "read-only"
+    )
+    try:
+        with patch(
+            f"{TASKS_MODULE}.get_default_document_index", return_value=blocked_index
+        ):
+            result = _run_cleanup(batch, prune_cc_pair_id=prune_cc_pair_id)
+        assert result.successful(), result.traceback
+
+        counts = _connector_counts(db_session, [*batch.exclusive_ids, batch.shared_id])
+        assert counts == dict.fromkeys([*batch.exclusive_ids, batch.shared_id], 1)
+        shared = get_doc_row(db_session, batch.shared_id)
+        assert shared is not None
+        assert shared.last_modified is not None
+        assert shared.last_synced is None or shared.last_modified > shared.last_synced
+        # A failed prune does not move last_pruned, and runs again after the backoff.
+        assert prune.generator_failed is is_prune
+        assert prune.in_failure_backoff is is_prune
+        assert prune.failed_docs == (3 if is_prune else 0)
+    finally:
+        prune.clear_failure_backoff()
+
+    with patch(
+        f"{TASKS_MODULE}.get_default_document_index", return_value=opensearch_index
+    ):
+        assert _run_cleanup(batch, prune_cc_pair_id=prune_cc_pair_id).successful()
+    for doc_id in batch.exclusive_ids:
+        assert get_doc_row(db_session, doc_id) is None
+    assert opensearch_index.get_documents_with_any_chunk(batch.exclusive_ids) == set()
 
 
 def test_failed_shared_update_still_completes_exclusive_deletes(
