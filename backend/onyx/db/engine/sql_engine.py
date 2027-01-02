@@ -2,8 +2,8 @@ import os
 import re
 import threading
 import time
-from collections.abc import Generator
-from contextlib import contextmanager
+from collections.abc import Callable, Generator
+from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict
@@ -438,6 +438,27 @@ def get_session_with_current_tenant() -> Generator[Session, None, None]:
     """Standard way to get a DB session."""
     with get_session_with_tenant(tenant_id=get_optional_tenant_id()) as session:
         yield session
+
+
+def prepare_unpooled_session() -> Callable[[], AbstractContextManager[Session]]:
+    """Opens a session of the current tenant on a new connection of its own,
+    for a short write that must not wait for the pool, or fail when the pool is
+    full. This call finds the database of the tenant, which can fail. The call
+    that it returns only connects."""
+    tenant_id = require_tenant_schema(get_optional_tenant_id())
+    engine = get_engine_for_tenant(tenant_id)
+
+    @contextmanager
+    def open_session() -> Generator[Session, None, None]:
+        # The same connection settings, IAM included, and an empty pool.
+        own_engine = Engine(engine.pool.recreate(), engine.dialect, engine.url)
+        try:
+            with _session_on_schema(own_engine, tenant_id) as session:
+                yield session
+        finally:
+            own_engine.dispose()
+
+    return open_session
 
 
 @contextmanager

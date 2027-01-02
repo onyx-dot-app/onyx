@@ -6,35 +6,52 @@ import base64
 import threading
 import time
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import AbstractContextManager, contextmanager
 from logging import Logger, LoggerAdapter
+from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import parse_qs
 from uuid import uuid4
 
 import httpx
 import pytest
+from redis.exceptions import ReadOnlyError
+from sqlalchemy import Connection
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
 
 from onyx.auth import oauth_refresher
 from onyx.auth.oauth_refresher import onyx_login_refresh_lock_name
+from onyx.cache.factory import get_cache_backend
 from onyx.cache.locks import cache_shared_lock
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.shard_routing import ShardLookupError
+from onyx.db.engine.sql_engine import (
+    SqlEngine,
+    get_session_with_current_tenant,
+    prepare_unpooled_session,
+)
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
     IntegrationConnectionStatus,
     IntegrationOAuthProviderMode,
     OAuthTokenEndpointAuthMethod,
+    PluginInstallationPolicy,
 )
 from onyx.db.integration import get_integration_by_id
 from onyx.db.integration_connection import (
     delete_connection__no_commit,
     get_connection_by_id,
+    update_connection_secret__no_commit,
     upsert_connection__no_commit,
 )
-from onyx.db.models import Integration, OAuthAccount, User
-from onyx.integrations.call_credentials import signed_in
+from onyx.db.models import Integration, IntegrationConnection, OAuthAccount, User
+from onyx.integrations.call_credentials import (
+    resolve_call_credentials,
+    resolve_fresh_call_credentials,
+    signed_in,
+)
 from onyx.integrations.connection_models import (
     OAUTH_CLIENT_INFO_KEY,
     OAUTH_METADATA_KEY,
@@ -44,10 +61,14 @@ from onyx.integrations.connection_models import (
 )
 from onyx.integrations.connections import (
     ConnectionProblem,
+    _save_grant,
     ensure_fresh_connection,
     mark_sign_in_settings_changed,
+    renew_connection,
     resolve_connection,
 )
+from onyx.integrations.models import CallCredentials
+from onyx.integrations.unsaved_grant import UnsavedGrant, _entry, read_unsaved_grant
 from onyx.utils.logger import setup_logger
 from shared_configs.contextvars import CURRENT_TENANT_ID_CONTEXTVAR
 from tests.external_dependency_unit.conftest import MakeTestUser
@@ -472,6 +493,400 @@ def test_connection_deleted_during_the_token_request_is_not_connected(
 
     assert isinstance(result, ConnectionProblem)
     assert result.code is ConnectionState.NOT_CONNECTED
+
+
+def _expired_call(
+    db_session: Session, integration: Integration, user: User
+) -> CallCredentials:
+    """What a chat tool holds when its token expired after the turn started."""
+    give_access(db_session, [integration])
+    add_connection(
+        db_session, integration, user.id, _stale_secret(), expires_at=expired()
+    )
+    call = resolve_call_credentials(integration, user, db_session, refresh=False)
+    assert isinstance(call, CallCredentials)
+    # The session of the test gives its connection back to the pool.
+    db_session.commit()
+    return call
+
+
+def _pool() -> QueuePool:
+    pool = SqlEngine.get_engine().pool
+    assert isinstance(pool, QueuePool)
+    return pool
+
+
+@pytest.mark.parametrize("kind", ["api", "mcp"])
+def test_a_call_holds_no_database_connection_during_the_token_request(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+    kind: str,
+) -> None:
+    integration = (
+        _manual_integration(db_session)
+        if kind == "api"
+        else _discovery_mcp_integration(db_session)
+    )
+    user = make_test_user("no_connection_during_request")
+    call = _expired_call(db_session, integration, user)
+    in_use = _pool().checkedout()
+    in_use_during_request: list[int] = []
+
+    def send(request: httpx.Request, *, mcp: bool) -> httpx.Response:
+        in_use_during_request.append(_pool().checkedout())
+        return token_endpoint.send(request, mcp=mcp)
+
+    with patch("onyx.integrations.connections._send_token_request", send):
+        fresh = resolve_fresh_call_credentials(call, user.id)
+
+    assert isinstance(fresh, CallCredentials)
+    assert fresh.headers["Authorization"] == "Bearer new-access"
+    assert in_use_during_request == [in_use]
+
+
+@pytest.mark.parametrize("lost_connections", [0, 1])
+def test_a_new_refresh_token_is_saved_when_the_pool_is_full(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+    lost_connections: int,
+) -> None:
+    """The service ended the old refresh token with its answer, so the save
+    must not wait for a connection of the pool, or fail for it."""
+    integration = _manual_integration(db_session)
+    user = make_test_user("save_with_a_full_pool")
+    connection = add_connection(
+        db_session, integration, user.id, _stale_secret(), expires_at=expired()
+    )
+    db_session.commit()
+    taken: list[Connection] = []
+    in_use_at_save: list[int] = []
+
+    routing = patch(
+        "onyx.db.engine.sql_engine.get_engine_for_tenant",
+        side_effect=ShardLookupError("catalog down"),
+    )
+
+    def send(request: httpx.Request, *, mcp: bool) -> httpx.Response:
+        while _pool().checkedin():
+            taken.append(SqlEngine.get_engine().connect())
+        # Nothing finds the database of the tenant after the request.
+        routing.start()
+        return token_endpoint.send(request, mcp=mcp)
+
+    def save(*args: Any, **kwargs: Any) -> None:
+        in_use_at_save.append(_pool().checkedout())
+        if len(in_use_at_save) <= lost_connections:
+            raise OperationalError("save", {}, Exception("connection lost"))
+        update_connection_secret__no_commit(*args, **kwargs)
+
+    try:
+        with (
+            patch("onyx.integrations.connections._send_token_request", send),
+            patch(
+                "onyx.integrations.connections.update_connection_secret__no_commit",
+                save,
+            ),
+            patch("onyx.integrations.connections.time"),
+        ):
+            renew_connection(connection.id, user.id, integration)
+        # No save took a connection of the pool.
+        assert in_use_at_save == [len(taken)] * (lost_connections + 1)
+    finally:
+        routing.stop()
+        for held in taken:
+            held.close()
+
+    db_session.refresh(connection)
+    assert read_connection_secret(connection).refresh_token == "new-refresh"
+    assert len(token_endpoint.requests) == 1
+
+
+@pytest.mark.parametrize("refused", [3, 100], ids=["for_some_seconds", "longer"])
+def test_a_new_refresh_token_is_saved_when_the_database_takes_no_new_connection(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+    refused: int,
+) -> None:
+    """The database is at its connection limit when the answer arrives. The
+    save waits between its tries, and only the last one uses the pool."""
+    integration = _manual_integration(db_session)
+    user = make_test_user("save_with_no_new_connection")
+    connection = add_connection(
+        db_session, integration, user.id, _stale_secret(), expires_at=expired()
+    )
+    tries = 0
+
+    def open_session() -> AbstractContextManager[Session]:
+        nonlocal tries
+        tries += 1
+        if tries <= refused:
+            raise OperationalError("connect", {}, Exception("too many clients"))
+        return prepare_unpooled_session()()
+
+    with (
+        patch(
+            "onyx.integrations.connections.prepare_unpooled_session",
+            return_value=open_session,
+        ),
+        patch("onyx.integrations.connections.time") as clock,
+    ):
+        fresh = ensure_fresh_connection(connection, integration, db_session)
+
+    assert fresh is not None
+    assert read_connection_secret(fresh).refresh_token == "new-refresh"
+    assert len(token_endpoint.requests) == 1
+    waits = [call.args[0] for call in clock.sleep.call_args_list]
+    assert waits[:4] == [0.0, 1.0, 3.0, 6.0]
+    assert tries == 4
+
+
+class _Killed(BaseException):
+    """The process ends."""
+
+
+def _row_with_an_unsaved_grant(
+    db_session: Session, user: User, token_endpoint: FakeTokenEndpoint
+) -> tuple[Integration, IntegrationConnection]:
+    """A connection whose renewed grant did not reach the database: the process
+    ended between the answer of the service and the save."""
+    integration = _manual_integration(db_session)
+    connection = add_connection(
+        db_session, integration, user.id, _stale_secret(), expires_at=expired()
+    )
+    with (
+        patch("onyx.integrations.connections._save_grant", side_effect=_Killed),
+        pytest.raises(_Killed),
+    ):
+        renew_connection(connection.id, user.id, integration)
+    db_session.refresh(connection)
+    assert read_connection_secret(connection).refresh_token == "old-refresh"
+    assert len(token_endpoint.requests) == 1
+    # The service ended the old refresh token.
+    token_endpoint.status_code = 400
+    token_endpoint.body = {"error": "invalid_grant"}
+    return integration, connection
+
+
+def test_the_next_renewal_saves_a_grant_that_was_not_saved(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    user = make_test_user("unsaved_grant")
+    integration, connection = _row_with_an_unsaved_grant(
+        db_session, user, token_endpoint
+    )
+
+    fresh = ensure_fresh_connection(connection, integration, db_session)
+
+    assert fresh is not None
+    assert read_connection_secret(fresh).refresh_token == "new-refresh"
+    assert fresh.status is IntegrationConnectionStatus.CONNECTED
+    assert len(token_endpoint.requests) == 1
+    assert read_unsaved_grant(connection.id, _stale_secret()) is None
+
+
+def test_a_save_that_fails_for_long_leaves_the_grant_for_the_next_renewal(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    integration = _manual_integration(db_session)
+    user = make_test_user("save_fails_for_long")
+    call = _expired_call(db_session, integration, user)
+
+    with (
+        patch("onyx.integrations.connections.time"),
+        patch(
+            "onyx.integrations.connections._save_grant",
+            side_effect=OperationalError(
+                "save", {"secret": "new-refresh"}, Exception()
+            ),
+        ),
+    ):
+        failed = resolve_fresh_call_credentials(call, user.id)
+    later = resolve_fresh_call_credentials(call, user.id)
+
+    assert isinstance(failed, ConnectionProblem)
+    assert failed.retry_later
+    assert isinstance(later, CallCredentials)
+    assert later.headers["Authorization"] == "Bearer new-access"
+    assert len(token_endpoint.requests) == 1
+
+
+@pytest.mark.parametrize("change", ["reconnect", "settings", "disconnect"])
+def test_an_unsaved_grant_does_not_replace_a_later_change(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+    change: str,
+) -> None:
+    user = make_test_user(f"unsaved_grant_{change}")
+    integration, connection = _row_with_an_unsaved_grant(
+        db_session, user, token_endpoint
+    )
+    connection_id = connection.id
+    if change == "settings":
+        mark_sign_in_settings_changed(integration.id, db_session)
+    if change == "disconnect":
+        delete_connection__no_commit(db_session, integration.id, user.id)
+    db_session.commit()
+    if change == "reconnect":
+        add_connection(
+            db_session,
+            integration,
+            user.id,
+            ConnectionSecret(access_token="mine", refresh_token="mine-refresh"),
+            expires_at=far_future(),
+        )
+
+    renew_connection(connection_id, user.id, integration)
+    renew_connection(connection_id, user.id, integration, rejected=change == "settings")
+
+    db_session.expire_all()
+    kept = get_connection_by_id(db_session, connection_id)
+    if change == "disconnect":
+        assert kept is None
+    else:
+        assert kept is not None
+        assert read_connection_secret(kept).refresh_token == (
+            "mine-refresh" if change == "reconnect" else "old-refresh"
+        )
+    assert len(token_endpoint.requests) == 1
+
+
+def test_an_expired_unsaved_grant_is_saved_once_while_the_cache_takes_no_writes(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    """The service keeps the refresh token, the grant that waits has expired,
+    and the cache answers reads only, so its entry stays after the save."""
+    token_endpoint.body = {
+        "access_token": "waited",
+        "refresh_token": "old-refresh",
+        "expires_in": 1,
+    }
+    user = make_test_user("unsaved_grant_read_only_cache")
+    integration, connection = _row_with_an_unsaved_grant(
+        db_session, user, token_endpoint
+    )
+    token_endpoint.status_code = 200
+    token_endpoint.body = {"access_token": "latest", "expires_in": 3600}
+    read_only = MagicMock(wraps=get_cache_backend())
+    read_only.set.side_effect = read_only.delete.side_effect = ReadOnlyError()
+    saves: list[str | None] = []
+
+    def save(connection_id: int, record: Any, grant: UnsavedGrant, db: Session) -> None:
+        saves.append(grant.secret.access_token)
+        assert len(saves) < 5, "the renewal does not end"
+        _save_grant(connection_id, record, grant, db)
+
+    with (
+        patch(
+            "onyx.integrations.unsaved_grant.get_cache_backend", lambda **_: read_only
+        ),
+        patch("onyx.integrations.connections._save_grant", save),
+    ):
+        renew_connection(connection.id, user.id, integration)
+
+    assert saves == ["waited", "latest"]
+    assert len(token_endpoint.requests) == 2
+    db_session.refresh(connection)
+    assert read_connection_secret(connection).access_token == "latest"
+
+
+def test_an_unsaved_grant_does_not_replace_a_reconnect_with_the_same_refresh_token(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    user = make_test_user("unsaved_grant_same_refresh_token")
+    integration, connection = _row_with_an_unsaved_grant(
+        db_session, user, token_endpoint
+    )
+    add_connection(
+        db_session,
+        integration,
+        user.id,
+        ConnectionSecret(access_token="reconnected", refresh_token="old-refresh"),
+        expires_at=far_future(),
+    )
+    token_endpoint.status_code = 200
+    token_endpoint.body = {"access_token": "latest", "expires_in": 3600}
+
+    # A source refused the token of the reconnect.
+    renew_connection(connection.id, user.id, integration, rejected=True)
+
+    assert len(token_endpoint.requests) == 2
+    db_session.refresh(connection)
+    assert read_connection_secret(connection).access_token == "latest"
+
+
+def test_an_unsaved_grant_is_not_readable_in_the_cache(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    user = make_test_user("unsaved_grant_sealed")
+    _, connection = _row_with_an_unsaved_grant(db_session, user, token_endpoint)
+    old = _stale_secret()
+    name, _ = _entry(connection.id, old)
+
+    sealed = get_cache_backend().get(name)
+
+    assert sealed is not None
+    for value in (b"new-access", b"new-refresh", b"old-refresh"):
+        assert value not in sealed
+    for other in ({"access_token": "another"}, {"refresh_token": "another"}):
+        changed = old.model_copy(update=other)
+        assert read_unsaved_grant(connection.id, changed) is None
+    # Another connection does not get it, also with the same tokens.
+    assert read_unsaved_grant(connection.id + 1, old) is None
+    # An entry that does not open must not stop the renewals.
+    get_cache_backend().set(name, b"broken", ex=60)
+    assert read_unsaved_grant(connection.id, old) is None
+
+
+def test_a_call_whose_access_ends_during_the_token_request_does_not_resolve(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    integration = _manual_integration(db_session)
+    user = make_test_user("access_ends_during_request")
+    call = _expired_call(db_session, integration, user)
+
+    def send(request: httpx.Request, *, mcp: bool) -> httpx.Response:
+        integration.installation_policy = PluginInstallationPolicy.NOT_AVAILABLE
+        db_session.commit()
+        return token_endpoint.send(request, mcp=mcp)
+
+    with patch("onyx.integrations.connections._send_token_request", send):
+        result = resolve_fresh_call_credentials(call, user.id)
+
+    assert isinstance(result, ConnectionProblem)
+    assert result.code is ConnectionState.NOT_SET_UP
+
+
+def test_a_call_asks_a_failing_token_endpoint_once(
+    db_session: Session,
+    make_test_user: MakeTestUser,
+    token_endpoint: FakeTokenEndpoint,
+) -> None:
+    integration = _manual_integration(db_session)
+    user = make_test_user("one_request_for_a_call")
+    call = _expired_call(db_session, integration, user)
+    token_endpoint.status_code = 503
+
+    result = resolve_fresh_call_credentials(call, user.id)
+
+    assert isinstance(result, ConnectionProblem)
+    assert result.retry_later
+    assert len(token_endpoint.requests) == 1
 
 
 def test_expired_token_after_a_temporary_refresh_error_is_not_used(

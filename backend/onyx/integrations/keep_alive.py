@@ -14,7 +14,7 @@ from onyx.db.integration import get_integration_by_id
 from onyx.db.integration_connection import get_connection_by_id
 from onyx.db.models import IntegrationConnection
 from onyx.integrations.connection_models import read_connection
-from onyx.integrations.connections import renew_connection
+from onyx.integrations.connections import REFRESH_LOCK_LEASE_S, renew_connection
 from onyx.utils.logger import setup_logger
 from onyx.utils.threadpool_concurrency import start_thread_with_context
 
@@ -27,8 +27,6 @@ _ATTEMPT_KEY_PREFIX = "integration_keep_alive:"
 # A sign-in server that does not answer keeps at most this many threads of the
 # process. A turn that finds no free one leaves the renewal to a later turn.
 MAX_RENEWAL_THREADS = 4
-# One token request ends within this time.
-_SHUTDOWN_WAIT_S = 35.0
 _free_threads = threading.BoundedSemaphore(MAX_RENEWAL_THREADS)
 renewal_work = WorkTracker()
 _stopping = threading.Event()
@@ -89,13 +87,14 @@ def _renew(connection_id: int, integration_id: int) -> None:
 
 
 def finish_renewals() -> None:
-    """Wait for the renewal of each thread before the API server stops: the service can have
-    ended the old refresh token. uvicorn ends the process with a signal, so the
-    exit does not wait for the threads. The exit of a worker does: they are not
-    daemons."""
+    """Wait for the renewal of each thread before the API server stops: the
+    service can have ended the old refresh token. The lease of the lock covers
+    one renewal with all tries to save. uvicorn ends the process with a signal,
+    so the exit does not wait for the threads. The exit of a worker does: they
+    are not daemons."""
     _stopping.set()
     try:
-        if not renewal_work.wait_idle(_SHUTDOWN_WAIT_S):
+        if not renewal_work.wait_idle(REFRESH_LOCK_LEASE_S):
             logger.warning("Sign-in renewals did not end before the shutdown")
     finally:
         _stopping.clear()

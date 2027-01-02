@@ -1,4 +1,6 @@
+import asyncio
 import re
+import time
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -7,6 +9,8 @@ from uuid import UUID
 import httpx
 import httpx2
 from pydantic import JsonValue, ValidationError
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import TimeoutError as DatabaseTimeoutError
 from sqlalchemy.orm import Session
 
 from onyx.auth.oauth_refresher import (
@@ -20,7 +24,10 @@ from onyx.auth.oauth_token_manager import (
 )
 from onyx.cache.interface import CacheLockAcquisitionError
 from onyx.cache.locks import cache_shared_lock
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    prepare_unpooled_session,
+)
 from onyx.db.enums import (
     ApiAppType,
     IntegrationAuthMethod,
@@ -86,6 +93,11 @@ from onyx.integrations.integration_catalog import (
     uses_onyx_client,
 )
 from onyx.integrations.models import CatalogIntegration, McpServerConfig
+from onyx.integrations.unsaved_grant import (
+    UnsavedGrant,
+    keep_unsaved_grant,
+    read_unsaved_grant,
+)
 from onyx.oauth.authorization_attempt import canonical_json_fingerprint
 from onyx.oauth.protocol import authenticate_token_request
 from onyx.server.features.integrations.models import CredentialField
@@ -121,10 +133,15 @@ logger = setup_logger()
 
 # Refresh this long before expiry so no request leaves with an expired token.
 REFRESH_SKEW = timedelta(seconds=120)
-# The lock must outlast one token POST plus a few writes.
 _TOKEN_REQUEST_TIMEOUT_S = 30.0
+# The waits before each try to save a new token. A database at its connection
+# limit can take a connection again some seconds later.
+_SAVE_WAITS_S = (0.0, 1.0, 3.0, 6.0)
 _REFRESH_LOCK_WAIT_S = _TOKEN_REQUEST_TIMEOUT_S + 5.0
-_REFRESH_LOCK_LEASE_S = 60.0
+# The lease must outlast the token request, the waits of the save, and its last
+# try, which can wait 30 s for the pool. Else a second process sends the refresh
+# token that the service already ended.
+REFRESH_LOCK_LEASE_S = _TOKEN_REQUEST_TIMEOUT_S + sum(_SAVE_WAITS_S) + 50.0
 _LOGIN_REFRESH_WINDOW_S = 300
 
 # "{{" and "}}" are literal braces; "{name}" is a placeholder.
@@ -139,7 +156,7 @@ CLIENT_CREDENTIALS_REJECTED_REASON = (
 )
 
 
-_SIGN_IN_NOT_RENEWED = ConnectionProblem(
+SIGN_IN_NOT_RENEWED = ConnectionProblem(
     code=ConnectionState.NEEDS_RECONNECT,
     reason=SIGN_IN_NOT_RENEWED_REASON,
     retry_later=True,
@@ -215,7 +232,7 @@ def _connection_or_problem(
                 code=ConnectionState.NEEDS_RECONNECT, reason=SIGN_IN_EXPIRED_REASON
             )
         if refresh:
-            return _SIGN_IN_NOT_RENEWED
+            return SIGN_IN_NOT_RENEWED
     return ResolvedConnection(
         integration_id=integration.id,
         connection_id=connection.id,
@@ -480,7 +497,7 @@ def _fresh_onyx_login_account(
         try:
             with cache_shared_lock(
                 onyx_login_refresh_lock_name(user.id),
-                max_time_lock_held_s=_REFRESH_LOCK_LEASE_S,
+                max_time_lock_held_s=REFRESH_LOCK_LEASE_S,
                 wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
                 logger=logger,
             ):
@@ -495,7 +512,7 @@ def _fresh_onyx_login_account(
     # A refresh with no expires_in keeps the old expiry.
     if not refreshed and _login_token_expired(current):
         return (
-            _SIGN_IN_NOT_RENEWED
+            SIGN_IN_NOT_RENEWED
             if current.refresh_token
             and not login_refresh_refused(current.refresh_token)
             else _ONYX_LOGIN_LOST
@@ -645,14 +662,14 @@ def renew_connection(
     *,
     rejected: bool = False,
 ) -> None:
-    """One refresh under the connection's lock, in a session of its own.
-    When the lock is taken, another caller is refreshing the connection now:
-    nothing to do. ``user_id``: the user of the connection, None for the
-    organization connection."""
+    """One refresh under the connection's lock, in sessions of its own, so
+    the caller needs none. When the lock is taken, another caller is
+    refreshing the connection now: nothing to do. ``user_id``: the user of
+    the connection, None for the organization connection."""
     try:
         with cache_shared_lock(
             connection_refresh_lock_name(integration.id, user_id),
-            max_time_lock_held_s=_REFRESH_LOCK_LEASE_S,
+            max_time_lock_held_s=REFRESH_LOCK_LEASE_S,
             wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
             logger=logger,
         ):
@@ -664,68 +681,93 @@ def renew_connection(
         )
 
 
-def _still_holds(
-    connection: IntegrationConnection, secret: ConnectionSecret, db_session: Session
-) -> bool:
-    """Lock the row and check that it is still connected with ``secret``.
-    An OAuth callback or a sign-in settings change does not take the refresh
-    lock, so it can change the row while a refresh runs."""
-    current = get_connection_by_id(db_session, connection.id, for_update=True)
+def _lock_if_unchanged(
+    connection_id: int, secret: ConnectionSecret, db_session: Session
+) -> IntegrationConnection | None:
+    """The locked row, when it is still connected with ``secret``. An OAuth
+    callback or a sign-in settings change does not take the refresh lock, so
+    it can change the row while a refresh runs."""
+    current = get_connection_by_id(db_session, connection_id, for_update=True)
     if current is not None:
         record = read_connection(current)
         if record.status is IntegrationConnectionStatus.CONNECTED and (
             record.secret.access_token,
             record.secret.refresh_token,
         ) == (secret.access_token, secret.refresh_token):
-            return True
+            return current
     logger.info(
-        "integration_connection.refresh.superseded connection_id=%s", connection.id
+        "integration_connection.refresh.superseded connection_id=%s", connection_id
     )
-    return False
+    return None
+
+
+def _load_for_refresh(
+    connection_id: int, *, rejected: bool
+) -> tuple[IntegrationConnection, ConnectionRecord] | None:
+    """The row, when it needs a refresh now."""
+    with get_session_with_current_tenant() as db_session:
+        connection = get_connection_by_id(db_session, connection_id)
+        if connection is None:
+            return None
+        record = read_connection(connection)
+    if _needs_refresh(record, datetime.now(timezone.utc)) or (
+        rejected and record.status is IntegrationConnectionStatus.CONNECTED
+    ):
+        return connection, record
+    return None
 
 
 def _refresh_under_lock(
     connection_id: int, integration: Integration, *, rejected: bool = False
 ) -> None:
-    """Writes in its own session, so the session of the caller stays
-    unchanged. A return before the commit discards the row lock.
-    ``rejected``: a source refused the token, so refresh a connected row
-    also before its expiry."""
+    """Works in sessions of its own, so the session of the caller stays
+    unchanged. ``rejected``: a source refused the token, so refresh a
+    connected row also before its expiry."""
+    loaded = _load_for_refresh(connection_id, rejected=rejected)
+    # An earlier renewal got this grant, and could not save it.
+    unsaved = loaded and read_unsaved_grant(connection_id, loaded[1].secret)
+    if loaded and unsaved:
+        with get_session_with_current_tenant() as db_session:
+            _save_grant(connection_id, loaded[1], unsaved, db_session)
+        # The row has another token now. It can have expired in the meantime.
+        rejected = False
+        loaded = _load_for_refresh(connection_id, rejected=rejected)
+    if loaded:
+        _refresh_connection(*loaded, integration, rejected=rejected)
+
+
+def _needs_reconnect_if_unchanged(
+    connection_id: int, secret: ConnectionSecret, reason: str
+) -> None:
     with get_session_with_current_tenant() as db_session:
-        connection = get_connection_by_id(db_session, connection_id)
-        if connection is None:
-            return
-        record = read_connection(connection)
-        if _needs_refresh(record, datetime.now(timezone.utc)) or (
-            rejected and record.status is IntegrationConnectionStatus.CONNECTED
-        ):
-            _refresh_connection(
-                connection, record, integration, db_session, rejected=rejected
-            )
+        current = _lock_if_unchanged(connection_id, secret, db_session)
+        if current is not None:
+            mark_connection_needs_reconnect__no_commit(db_session, current, reason)
+            db_session.commit()
 
 
 def _refresh_connection(
     connection: IntegrationConnection,
     record: ConnectionRecord,
     integration: Integration,
-    db_session: Session,
     *,
     rejected: bool = False,
 ) -> None:
+    """Holds no session during the token request, which can take long."""
     secret = record.secret
     if not _can_renew(integration, secret):
         expired = record.expires_at is not None and record.expires_at <= datetime.now(
             timezone.utc
         )
-        if (rejected or expired) and _still_holds(connection, secret, db_session):
-            mark_connection_needs_reconnect__no_commit(
-                db_session, connection, SIGN_IN_EXPIRED_REASON
-            )
-            db_session.commit()
+        if rejected or expired:
+            _needs_reconnect_if_unchanged(connection.id, secret, SIGN_IN_EXPIRED_REASON)
         return
 
+    # Before the request, so that only the connect and the save are left when the
+    # service has ended the old refresh token.
+    open_save_session = prepare_unpooled_session()
     try:
-        grant = _request_refreshed_grant(integration, connection, record, db_session)
+        grant = _request_refreshed_grant(integration, connection, record)
     except _RefreshTemporaryError as error:
         logger.warning(
             "integration_connection.refresh.temporary connection_id=%s error=%s",
@@ -738,12 +780,42 @@ def _refresh_connection(
             "integration_connection.refresh.permanent connection_id=%s",
             connection.id,
         )
-        if not _still_holds(connection, secret, db_session):
-            return
-        mark_connection_needs_reconnect__no_commit(db_session, connection, error.reason)
-        db_session.commit()
+        _needs_reconnect_if_unchanged(connection.id, secret, error.reason)
         return
 
+    renewed = UnsavedGrant(
+        secret=grant.secret,
+        expires_at=expiry_from_expires_in(grant.expires_in, datetime.now(timezone.utc)),
+    )
+    # The service can have ended the old refresh token, so only this process has
+    # one that works. When no try saves it, or the process ends, the next renewal
+    # finds the grant in the cache.
+    keep_unsaved_grant(connection.id, secret, renewed)
+    # The save does not wait for the pool. The pool is the last try, for a
+    # database that takes no new connection.
+    tries = [(wait_s, open_save_session) for wait_s in _SAVE_WAITS_S]
+    for wait_s, open_session in [*tries, (0.0, get_session_with_current_tenant)]:
+        time.sleep(wait_s)
+        try:
+            with open_session() as db_session:
+                _save_grant(connection.id, record, renewed, db_session)
+            return
+        except (OperationalError, DatabaseTimeoutError) as error:
+            # Only the type: the text of the error can hold the values of the row.
+            logger.warning(
+                "integration_connection.refresh.save_failed connection_id=%s error=%s",
+                connection.id,
+                type(error).__name__,
+            )
+
+
+def _save_grant(
+    connection_id: int,
+    record: ConnectionRecord,
+    grant: UnsavedGrant,
+    db_session: Session,
+) -> None:
+    secret = record.secret
     refreshed = secret.model_copy(
         update={
             "access_token": grant.secret.access_token,
@@ -752,18 +824,20 @@ def _refresh_connection(
             "fields": {**secret.fields, **grant.secret.fields},
         }
     )
-    if not _still_holds(connection, secret, db_session):
+    current = _lock_if_unchanged(connection_id, secret, db_session)
+    if current is None:
         return
     update_connection_secret__no_commit(
         db_session,
-        connection,
+        current,
         secret=refreshed.model_dump(mode="json"),
-        expires_at=expiry_from_expires_in(grant.expires_in, datetime.now(timezone.utc)),
+        expires_at=grant.expires_at,
         granted_scopes=record.granted_scopes,
     )
     db_session.commit()
+    keep_unsaved_grant(connection_id, secret, None)
     logger.info(
-        "integration_connection.refresh.succeeded connection_id=%s", connection.id
+        "integration_connection.refresh.succeeded connection_id=%s", connection_id
     )
 
 
@@ -771,19 +845,24 @@ def _request_refreshed_grant(
     integration: Integration,
     connection: IntegrationConnection,
     record: ConnectionRecord,
-    db_session: Session,
 ) -> RefreshedGrant:
-    secret = record.secret
-    oauth_client = get_oauth_client(db_session, integration.id)
-    if oauth_client is None:
-        raise _RefreshTemporaryError("the integration has no OAuth client")
+    """Reads the client settings in a session that ends before the request."""
+    with get_session_with_current_tenant() as db_session:
+        oauth_client = get_oauth_client(db_session, integration.id)
+        if oauth_client is None:
+            raise _RefreshTemporaryError("the integration has no OAuth client")
+        config = (
+            load_mcp_server_config(integration, db_session)
+            if integration.kind is IntegrationKind.MCP
+            else None
+        )
     if integration.auth_method is IntegrationAuthMethod.CLIENT_CREDENTIALS:
         return _client_credentials_grant(oauth_client)
-    if integration.kind is IntegrationKind.MCP:
+    if config is not None:
         return _refresh_with_mcp_sdk(
-            integration, connection, record, oauth_client, db_session
+            integration, connection, record, oauth_client, config
         )
-    return _refresh_with_token_url(secret, oauth_client)
+    return _refresh_with_token_url(record.secret, oauth_client)
 
 
 def _client_credentials(
@@ -800,7 +879,9 @@ def _send_token_request(
     ``MAX_TOKEN_RESPONSE_BYTES`` of the answer: a member can set the token
     URL. An MCP token endpoint goes through the client of the MCP SDK, so a
     refresh trusts the same certificates and follows the same redirects as
-    the sign-in. Another token endpoint must be https and gets no redirects."""
+    the sign-in. Another token endpoint must be https and gets no redirects.
+    ``TimeoutError`` when the whole request takes too long: the limits of the
+    client are for each read, so a slow answer could go on for days."""
     if not mcp:
         validate_oauth_endpoint_url(str(request.url), resolve_dns=False)
     sent = (
@@ -825,7 +906,10 @@ def _send_token_request(
     )
 
     async def _send() -> httpx2.Response:
-        async with ResponseBudget(MAX_TOKEN_RESPONSE_BYTES).attach(client) as bounded:
+        async with (
+            asyncio.timeout(_TOKEN_REQUEST_TIMEOUT_S),
+            ResponseBudget(MAX_TOKEN_RESPONSE_BYTES).attach(client) as bounded,
+        ):
             response = await bounded.send(sent)
             await response.aread()
             return response
@@ -850,6 +934,8 @@ def _grant_from_token_response(
 ) -> RefreshedGrant:
     try:
         response = _send_token_request(request, mcp=mcp)
+    except TimeoutError as error:
+        raise _RefreshTemporaryError("token request took too long") from error
     except (httpx.HTTPError, httpx2.HTTPError, OnyxError, ValueError) as error:
         raise _RefreshTemporaryError(f"token request failed: {error}") from error
 
@@ -1016,7 +1102,7 @@ def _connect_client_credentials_under_lock(
     try:
         with cache_shared_lock(
             connection_refresh_lock_name(integration.id, None),
-            max_time_lock_held_s=_REFRESH_LOCK_LEASE_S,
+            max_time_lock_held_s=REFRESH_LOCK_LEASE_S,
             wait_for_lock_s=_REFRESH_LOCK_WAIT_S,
             logger=logger,
         ):
@@ -1157,9 +1243,9 @@ def _refresh_with_mcp_sdk(
     connection: IntegrationConnection,
     record: ConnectionRecord,
     oauth_client: IntegrationOAuthClient,
-    db_session: Session,
+    config: McpServerConfig,
 ) -> RefreshedGrant:
-    endpoint = load_mcp_server_config(integration, db_session).sign_in_endpoint
+    endpoint = config.sign_in_endpoint
     if endpoint is None:
         raise _RefreshTemporaryError("the integration has no MCP server")
     storage = IntegrationTokenStorage(

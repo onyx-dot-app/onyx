@@ -1,6 +1,7 @@
 """An MCP token request uses the client of the MCP SDK, so a refresh trusts the
 same certificates (the operating system's, through httpx2) as the sign-in."""
 
+import asyncio
 from collections.abc import AsyncIterator, Callable
 from typing import Any
 from unittest.mock import MagicMock
@@ -85,3 +86,29 @@ def test_a_token_response_over_the_limit_is_refused_while_it_streams(
     with pytest.raises(ResponseTooLarge):
         connections._send_token_request(request, mcp=mcp)
     assert sent_chunks * len(chunk) <= connections.MAX_TOKEN_RESPONSE_BYTES + len(chunk)
+
+
+def test_a_token_answer_that_never_ends_is_a_temporary_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The client limits each read only, so an answer of one byte now and then
+    needs a limit for the whole request."""
+
+    async def slow() -> AsyncIterator[bytes]:
+        yield b'{"access_token": "late", '
+        await asyncio.wait([asyncio.ensure_future(asyncio.Event().wait())], timeout=5)
+        yield b'"token_type": "Bearer"}'
+
+    def factory(**_: Any) -> httpx2.AsyncClient:
+        return httpx2.AsyncClient(
+            transport=httpx2.MockTransport(
+                lambda _: httpx2.Response(200, content=slow())
+            )
+        )
+
+    monkeypatch.setattr(connections, "mcp_ssrf_httpx_client_factory", factory)
+    monkeypatch.setattr(connections, "_TOKEN_REQUEST_TIMEOUT_S", 0.05)
+    request = httpx.Request("POST", "https://identity.example/token")
+
+    with pytest.raises(connections._RefreshTemporaryError, match="too long"):
+        connections._grant_from_token_response(request, mcp=True)

@@ -343,7 +343,7 @@ def test_mcp_refresh_redeems_the_captured_grant_not_a_newer_one(
     )
     db_session.commit()
 
-    _refresh_connection(connection, captured, integration, db_session)
+    _refresh_connection(connection, captured, integration)
 
     assert len(token_endpoint.requests) == 1
     request = token_endpoint.requests[0]

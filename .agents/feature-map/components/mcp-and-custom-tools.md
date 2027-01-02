@@ -418,9 +418,24 @@ or API app). Queries are in `db/integration_connection.py`.
   personal index); there a refused token with no refresh token also sets
   `needs_reconnect`. `invalid_grant`, or a 400 or 401 without an OAuth
   error, sets `needs_reconnect` with a reason and keeps the row. Other errors,
-  including `invalid_client`, keep the token. The refresh writes in a session
+  including `invalid_client`, keep the token. The refresh works in sessions
   that it opens and then re-reads the row of the caller, so it never commits or
   rolls back the session of the caller. The `onyx_login` refresh does the same.
+  A refresh (`renew_connection`) holds no session during the token request
+  (with `CACHE_BACKEND=postgres` the lock still holds one connection, and no
+  grant goes into the cache), and
+  saves only when the row still has the tokens that it sent. The save must not
+  fail for a full pool, because the service can have ended the old refresh
+  token (`db/engine/sql_engine.py:prepare_unpooled_session`). It tries again for
+  about 10 s when the database takes no connection. Before the save, the grant
+  goes into the cache (`integrations/unsaved_grant.py`), encrypted with a key from
+  the old access token and the old refresh token, so it opens only while the row
+  has both. When no try saves it, or the process ends, the next
+  renewal saves it from there and does not ask the service. The lease of the lock must
+  be longer than the token request and these tries. A chat call
+  (`resolve_fresh_call_credentials`) also holds none of its own. The other
+  callers, the `onyx_login` refresh and the first `client_credentials` token
+  still hold a session during the request.
 - `integration_status` gives Connected, Not connected, Needs reconnect or Not set
   up. It maps `resolve_connection(..., refresh=False)`, so it never calls the
   service. An OAuth integration with no client ID, and an individual API key

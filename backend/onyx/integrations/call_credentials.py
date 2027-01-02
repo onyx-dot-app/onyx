@@ -38,11 +38,13 @@ from onyx.integrations.connection_models import (
 )
 from onyx.integrations.connections import (
     REFRESH_SKEW,
+    SIGN_IN_NOT_RENEWED,
     ConnectionProblem,
     MissingHeaderValueError,
     has_placeholder,
     mcp_sign_in_scopes,
     render_headers,
+    renew_connection,
     resolve_connection,
     sign_in_host,
 )
@@ -182,30 +184,72 @@ def mcp_server_problem(mcp_server_id: int, server_url: str) -> ConnectionProblem
     return None
 
 
+def _load_for_call(
+    integration_id: int, acting_user_id: UUID | None, db_session: Session
+) -> tuple[Integration, User | None] | ConnectionProblem:
+    """The integration and the caller, or a problem when the caller no
+    longer has access to the integration."""
+    integration = get_integration_by_id(integration_id, db_session)
+    acting_user = (
+        fetch_user_by_id(db_session, acting_user_id)
+        if acting_user_id is not None
+        else None
+    )
+    if integration is None or not user_can_use_integration(
+        db_session,
+        integration.id,
+        acting_user.id if acting_user is not None else None,
+    ):
+        return ConnectionProblem(
+            code=ConnectionState.NOT_SET_UP,
+            reason="The integration is no longer available.",
+        )
+    return integration, acting_user
+
+
+def _renew_and_resolve(
+    credentials: CallCredentials, acting_user_id: UUID | None
+) -> CallCredentials | ConnectionProblem:
+    with get_session_with_current_tenant() as db_session:
+        loaded = _load_for_call(credentials.integration_id, acting_user_id, db_session)
+        if isinstance(loaded, ConnectionProblem):
+            return loaded
+        integration, acting_user = loaded
+        stored = resolve_call_credentials(
+            integration, acting_user, db_session, refresh=False
+        )
+        if isinstance(stored, ConnectionProblem) or (
+            stored.connection_id is None and credentials_near_expiry(stored)
+        ):
+            # The first token of a client credentials app, and an Onyx login.
+            return resolve_call_credentials(integration, acting_user, db_session)
+    if stored.connection_id is None or not credentials_near_expiry(stored):
+        return stored
+    # A token request can take long, so this call holds no session during it.
+    renew_connection(stored.connection_id, stored.connection_user_id, integration)
+    with get_session_with_current_tenant() as db_session:
+        # The access can change while the token request runs.
+        loaded = _load_for_call(credentials.integration_id, acting_user_id, db_session)
+        if isinstance(loaded, ConnectionProblem):
+            return loaded
+        renewed = resolve_call_credentials(*loaded, db_session, refresh=False)
+    if (
+        not isinstance(renewed, ConnectionProblem)
+        and renewed.expires_at is not None
+        and renewed.expires_at <= datetime.now(timezone.utc)
+    ):
+        return SIGN_IN_NOT_RENEWED
+    return renewed
+
+
 def resolve_fresh_call_credentials(
     credentials: CallCredentials, acting_user_id: UUID | None
 ) -> CallCredentials | ConnectionProblem:
-    """``resolve_call_credentials`` in a session of its own, for a call that
+    """``resolve_call_credentials`` in sessions of its own, for a call that
     runs after construction. A problem when the caller no longer has access
     to the integration, and when the endpoint changed since ``credentials``:
     the call still sends to the old one."""
-    with get_session_with_current_tenant() as db_session:
-        integration = get_integration_by_id(credentials.integration_id, db_session)
-        acting_user = (
-            fetch_user_by_id(db_session, acting_user_id)
-            if acting_user_id is not None
-            else None
-        )
-        if integration is None or not user_can_use_integration(
-            db_session,
-            integration.id,
-            acting_user.id if acting_user is not None else None,
-        ):
-            return ConnectionProblem(
-                code=ConnectionState.NOT_SET_UP,
-                reason="The integration is no longer available.",
-            )
-        fresh = resolve_call_credentials(integration, acting_user, db_session)
+    fresh = _renew_and_resolve(credentials, acting_user_id)
     if (
         not isinstance(fresh, ConnectionProblem)
         and fresh.sign_in_host != credentials.sign_in_host
