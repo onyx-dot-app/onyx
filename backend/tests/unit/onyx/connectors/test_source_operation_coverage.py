@@ -63,6 +63,15 @@ from onyx.connectors.google_drive.models import (
 )
 from onyx.connectors.google_utils.shared_constants import GoogleCredentialKind
 from onyx.connectors.jira.models import JiraGroupPage
+from onyx.connectors.jira_service_management.models import (
+    JsmCommentPage,
+    JsmCustomerRequest,
+    JsmProjectIssue,
+    JsmProjectIssuePage,
+    JsmServiceDesk,
+    JsmServiceDeskPage,
+    JsmSlaPage,
+)
 from onyx.connectors.microsoft_utils.drive_delta import (
     DriveDeltaFetchResult,
     DriveDeltaPage,
@@ -598,6 +607,37 @@ def _configure_smb_spy(spy: MagicMock) -> None:
     ]
 
 
+def _configure_jsm_spy(spy: MagicMock) -> None:
+    """A JSM site with one service desk and one ticket so search, request,
+    comment, and SLA operations are exercised."""
+    desk = JsmServiceDesk(
+        id="10",
+        project_id="10001",
+        project_name="IT Help Desk",
+        project_key="ITSD",
+    )
+    spy._is_cloud.return_value = True
+    spy.list_service_desks.return_value = JsmServiceDeskPage(
+        values=[desk], start=0, limit=1, is_last_page=True
+    )
+    spy.get_service_desk.return_value = desk
+    spy.search_project_issues.return_value = JsmProjectIssuePage(
+        issues=[JsmProjectIssue(id="10010", key="ITSD-1")],
+        is_last=True,
+    )
+    spy.get_request.return_value = JsmCustomerRequest(
+        issue_id="10010",
+        issue_key="ITSD-1",
+        service_desk_id="10",
+    )
+    spy.list_request_comments.return_value = JsmCommentPage(
+        values=[], start=0, limit=1, is_last_page=True
+    )
+    spy.list_request_slas.return_value = JsmSlaPage(
+        values=[], start=0, limit=1, is_last_page=True
+    )
+
+
 # A unit is covered when the checks exercise it under any one configuration:
 # a source whose credential picks the API family needs one per family.
 _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
@@ -608,6 +648,7 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     ],
     DocumentSource.GOOGLE_DRIVE: [_configure_google_drive_spy],
     DocumentSource.JIRA: [_configure_jira_cloud_spy, _configure_jira_server_spy],
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: [_configure_jsm_spy],
     DocumentSource.SHAREPOINT: [_configure_sharepoint_spy],
     DocumentSource.GITHUB: [_configure_github_spy, _configure_github_user_owner_spy],
     DocumentSource.SLACK: [_configure_slack_spy],
@@ -659,6 +700,9 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
     ],
     DocumentSource.DEALCLOUD: [
         {"base_url": "https://example.dealcloud.com", "entry_types": ["Company"]}
+    ],
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: [
+        {"jira_base_url": "https://example.atlassian.net", "project_key": "ITSD"}
     ],
 }
 

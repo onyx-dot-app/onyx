@@ -404,6 +404,9 @@
         "jira": {
           "description": "Rastreador de issues da Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "Central de atendimento da Atlassian"
+        },
         "productboard": {
           "description": "Gestão de produto"
         },
@@ -3147,6 +3150,32 @@
             "comment_email_blacklist": {
               "label": "Lista de bloqueio de e-mails de comentários",
               "description": "Em geral é útil para ignorar determinados bots. Adicione os e-mails dos usuários cujos comentários NÃO devem ser indexados."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurar conector do Jira Service Management",
+          "subtext": "Indexe solicitações de clientes, campos do portal, comentários e status de SLA de um projeto do Jira Service Management.",
+          "fields": {
+            "jira_base_url": {
+              "label": "URL do site",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "Chave do projeto",
+              "description": "A chave do projeto da central de atendimento do Jira Service Management a indexar (por exemplo, 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "Incluir comentários internos",
+              "description": "Indexe notas internas exclusivas de agentes junto com comentários públicos de clientes. Deixe desativado se não agentes puderem acessar este conector."
+            },
+            "include_sla": {
+              "label": "Incluir métricas de SLA",
+              "description": "Inclui o status de SLA, estado de violação e durações-alvo nos tickets indexados."
+            },
+            "comment_email_blacklist": {
+              "label": "Lista de bloqueio de e-mails de comentários",
+              "description": "Exclua comentários feitos por estes endereços de e-mail, como bots de notificação automatizados."
             }
           }
         },

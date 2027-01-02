@@ -404,6 +404,9 @@
         "jira": {
           "description": "Atlassian 이슈 트래커"
         },
+        "jiraServiceManagement": {
+          "description": "Atlassian 서비스 데스크"
+        },
         "productboard": {
           "description": "제품 관리"
         },
@@ -3147,6 +3150,32 @@
             "comment_email_blacklist": {
               "label": "댓글 이메일 차단 목록",
               "description": "특정 봇을 무시할 때 유용합니다. 댓글을 인덱싱하지 않을 사용자의 이메일을 추가하세요."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Jira Service Management 커넥터 구성",
+          "subtext": "Jira Service Management 프로젝트의 고객 요청, 포털 필드, 댓글 및 SLA 상태를 인덱싱합니다.",
+          "fields": {
+            "jira_base_url": {
+              "label": "사이트 URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "프로젝트 키",
+              "description": "인덱싱할 Jira Service Management 서비스 데스크의 프로젝트 키입니다(예: 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "내부 댓글 포함",
+              "description": "공개 고객 댓글과 함께 에이전트 전용 내부 메모를 인덱싱합니다. 비에이전트가 이 커넥터에 접근할 수 있는 경우 꺼 두세요."
+            },
+            "include_sla": {
+              "label": "SLA 메트릭 포함",
+              "description": "인덱싱된 티켓에 SLA 상태, 위반 여부 및 목표 기간을 포함합니다."
+            },
+            "comment_email_blacklist": {
+              "label": "댓글 이메일 차단 목록",
+              "description": "자동 알림 봇 등 이 이메일 주소가 작성한 댓글을 제외합니다."
             }
           }
         },

@@ -404,6 +404,9 @@
         "jira": {
           "description": "Suivi des tickets Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "Centre de services Atlassian"
+        },
         "productboard": {
           "description": "Gestion de produit"
         },
@@ -3147,6 +3150,32 @@
             "comment_email_blacklist": {
               "label": "Liste noire d'e-mails des commentaires",
               "description": "Utile en général pour ignorer certains bots. Ajoutez les e-mails des utilisateurs dont les commentaires ne doivent PAS être indexés."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurer le connecteur Jira Service Management",
+          "subtext": "Indexez les demandes clients, les champs du portail, les commentaires et l'état des SLA d'un projet Jira Service Management.",
+          "fields": {
+            "jira_base_url": {
+              "label": "URL du site",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "Clé du projet",
+              "description": "La clé du projet du centre de services Jira Service Management à indexer (par exemple, 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "Inclure les commentaires internes",
+              "description": "Indexe les notes internes réservées aux agents avec les commentaires publics des clients. Laissez désactivé si des non-agents peuvent accéder à ce connecteur."
+            },
+            "include_sla": {
+              "label": "Inclure les métriques SLA",
+              "description": "Inclut l'état des SLA, le statut de dépassement et les durées cibles dans les tickets indexés."
+            },
+            "comment_email_blacklist": {
+              "label": "Liste noire d'e-mails pour les commentaires",
+              "description": "Exclut les commentaires rédigés par ces adresses e-mail, comme les bots de notification automatisés."
             }
           }
         },

@@ -404,6 +404,9 @@
         "jira": {
           "description": "متتبع مشكلات Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "مكتب خدمة Atlassian"
+        },
         "productboard": {
           "description": "إدارة المنتجات"
         },
@@ -3147,6 +3150,32 @@
             "comment_email_blacklist": {
               "label": "قائمة حظر البريد الإلكتروني للتعليقات",
               "description": "مفيد عادةً لتجاهل بعض الروبوتات. أضف البريد الإلكتروني للمستخدمين الذين يجب ألا تُفهرس تعليقاتهم."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "تهيئة موصل Jira Service Management",
+          "subtext": "فهرسة طلبات العملاء وحقول البوابة والتعليقات وحالة اتفاقية مستوى الخدمة من مشروع Jira Service Management.",
+          "fields": {
+            "jira_base_url": {
+              "label": "عنوان URL للموقع",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "مفتاح المشروع",
+              "description": "مفتاح المشروع لمكتب خدمة Jira Service Management المراد فهرسته (مثلاً 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "تضمين التعليقات الداخلية",
+              "description": "فهرسة الملاحظات الداخلية الخاصة بالوكلاء إلى جانب تعليقات العملاء العامة. اتركه مغلقاً إذا كان بإمكان غير الوكلاء الوصول إلى هذا الموصل."
+            },
+            "include_sla": {
+              "label": "تضمين مقاييس اتفاقية مستوى الخدمة",
+              "description": "تضمين حالة اتفاقية مستوى الخدمة وحالة الخرق والمدد المستهدفة في التذاكر المفهرسة."
+            },
+            "comment_email_blacklist": {
+              "label": "القائمة السوداء لبريد التعليقات",
+              "description": "استبعاد التعليقات المكتوبة بواسطة عناوين البريد الإلكتروني هذه، مثل روبوتات الإشعارات التلقائية."
             }
           }
         },

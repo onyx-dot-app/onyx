@@ -404,6 +404,9 @@
         "jira": {
           "description": "Gestor de issues de Atlassian"
         },
+        "jiraServiceManagement": {
+          "description": "Mesa de servicio de Atlassian"
+        },
         "productboard": {
           "description": "Gestión de producto"
         },
@@ -3147,6 +3150,32 @@
             "comment_email_blacklist": {
               "label": "Lista negra de correos de comentarios",
               "description": "Suele ser útil para ignorar ciertos bots. Añade los correos de los usuarios cuyos comentarios NO deben indexarse."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configurar conector de Jira Service Management",
+          "subtext": "Indexa solicitudes de clientes, campos del portal, comentarios y estado de SLA de un proyecto de Jira Service Management.",
+          "fields": {
+            "jira_base_url": {
+              "label": "URL del sitio",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "Clave del proyecto",
+              "description": "La clave del proyecto de la mesa de servicio de Jira Service Management que deseas indexar (por ejemplo, 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "Incluir comentarios internos",
+              "description": "Indexa notas internas exclusivas de agentes junto con comentarios públicos de clientes. Déjalo desactivado si usuarios que no son agentes pueden acceder a este conector."
+            },
+            "include_sla": {
+              "label": "Incluir métricas de SLA",
+              "description": "Incluye el estado de SLA, el estado de incumplimiento y las duraciones objetivo en los tickets indexados."
+            },
+            "comment_email_blacklist": {
+              "label": "Lista negra de correos de comentarios",
+              "description": "Excluye los comentarios creados por estas direcciones de correo, como bots de notificaciones automáticas."
             }
           }
         },

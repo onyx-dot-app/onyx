@@ -404,6 +404,9 @@
         "jira": {
           "description": "Atlassian issue tracker"
         },
+        "jiraServiceManagement": {
+          "description": "Atlassian service desk"
+        },
         "productboard": {
           "description": "Product management"
         },
@@ -3147,6 +3150,32 @@
             "comment_email_blacklist": {
               "label": "Comment Email Blacklist",
               "description": "This is generally useful to ignore certain bots. Add user emails which comments should NOT be indexed."
+            }
+          }
+        },
+        "jira_service_management": {
+          "description": "Configure Jira Service Management connector",
+          "subtext": "Index customer requests, portal fields, comments, and SLA status from a Jira Service Management project.",
+          "fields": {
+            "jira_base_url": {
+              "label": "Site URL",
+              "placeholder": "https://your-domain.atlassian.net"
+            },
+            "project_key": {
+              "label": "Project Key",
+              "description": "The project key of the Jira Service Management service desk to index (e.g., 'ITSD')."
+            },
+            "include_internal_comments": {
+              "label": "Include Internal Comments",
+              "description": "Index agent-only internal notes alongside public customer comments. Leave off if non-agents can access this connector."
+            },
+            "include_sla": {
+              "label": "Include SLA Metrics",
+              "description": "Include SLA status, breach state, and goal durations in indexed tickets."
+            },
+            "comment_email_blacklist": {
+              "label": "Comment Email Blacklist",
+              "description": "Exclude comments authored by these email addresses, such as automated notification bots."
             }
           }
         },

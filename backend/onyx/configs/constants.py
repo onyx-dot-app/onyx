@@ -386,6 +386,7 @@ class DocumentSource(str, Enum):
     AZURE_DATALAKE = "azure_datalake"
     SMB = "smb"
     DEALCLOUD = "dealcloud"
+    JIRA_SERVICE_MANAGEMENT = "jira_service_management"
 
     # Special case just for integration tests
     MOCK_CONNECTOR = "mock_connector"
@@ -1109,6 +1110,9 @@ DocumentSourceDescription: dict[DocumentSource, str] = {
     DocumentSource.AZURE_DATALAKE: "Files in Azure Data Lake Storage containers",
     DocumentSource.SMB: "Files on Windows file shares (SMB)",
     DocumentSource.DEALCLOUD: "Deals, companies, contacts, and CRM records",
+    DocumentSource.JIRA_SERVICE_MANAGEMENT: (
+        "Service desk tickets, customer requests, and SLA updates"
+    ),
 }
 
 # Prefix of the file id of a query-history report in the file store.
