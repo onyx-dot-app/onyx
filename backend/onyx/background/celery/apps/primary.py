@@ -282,14 +282,12 @@ class HubPeriodicTask(bootsteps.StartStopStep):
         self.interval = CELERY_PRIMARY_WORKER_LOCK_TIMEOUT / 8  # Interval in seconds
         self.task_tref = None
 
-    def start(self, worker: Any) -> None:  # ty: ignore[invalid-method-override]
+    def register_with_event_loop(self, worker: Any, hub: Any) -> None:
+        """Celery calls this each time the event loop starts. A broker reconnect
+        clears the timer, and start() does not run again after it."""
         if not celery_is_worker_primary(worker):
             return
 
-        # Access the worker's event loop (hub)
-        hub = worker.consumer.controller.hub
-
-        # Schedule the periodic task
         self.task_tref = hub.call_repeatedly(
             self.interval, self.run_periodic_task, worker
         )
