@@ -308,6 +308,12 @@ it deletes the old one.
     cluster (ODS own-data stacks do this). Cluster settings have no prefix;
     all such deployments share them. `cat_shards` and `allocation_explain`
     take the name in the cluster.
+15. `cpu-text-pool` **The model server encodes long CPU batches text by text.**
+    `backend/model_server/encoders.py:_embed_batch` gives each text one torch
+    thread of a shared pool, because a padded batch on all threads is slower.
+    Queries, short texts, GPUs and models without an equality check of the
+    vectors do not use the pool. It starts before other threads use torch: a
+    thread that uses torch for the first time copies the last count that was set.
 
 ## Decisions
 

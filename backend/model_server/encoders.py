@@ -6,10 +6,12 @@ from functools import partial
 from typing import TYPE_CHECKING, Any
 
 from fastapi import APIRouter, HTTPException, Request
+from pydantic import BaseModel, ConfigDict
 
 from model_server.embedding_model_loader import load_embedding_model
 from model_server.utils import simple_log_function_time
 from onyx.utils.logger import setup_logger
+from shared_configs.configs import DEFAULT_DOCUMENT_ENCODER_MODEL
 from shared_configs.embedding_models import get_local_model_spec
 from shared_configs.enums import EmbedTextType
 from shared_configs.model_server_models import Embedding, EmbedRequest, EmbedResponse
@@ -154,6 +156,132 @@ ENCODING_RETRIES = 3
 ENCODING_RETRY_DELAY = 0.1
 
 
+class _CpuTextPool(BaseModel):
+    """Workers that encode the texts of CPU batches, each on one torch thread."""
+
+    model_config = ConfigDict(arbitrary_types_allowed=True, frozen=True)
+
+    executor: ThreadPoolExecutor
+    workers_per_batch: int
+
+
+_CPU_TEXT_POOL: _CpuTextPool | None = None
+
+# Measured: the pool is 1.4x faster for batches of document chunks, equal for
+# long texts of one length, and up to 2.5x slower for short texts.
+_POOL_MIN_TEXTS = 6
+_POOL_MIN_MEAN_CHARS = 1000
+
+# Models with a check that the pool returns the vectors of a padded batch. Not
+# nomic: its large chunks use a longer context, and a request that changes
+# max_seq_length between two texts of a batch would cut off the later ones.
+_POOL_MODELS = frozenset(
+    {
+        DEFAULT_DOCUMENT_ENCODER_MODEL,
+        "voyageai/voyage-4-nano",
+        "intfloat/e5-small-v2",
+        "intfloat/multilingual-e5-small",
+    }
+)
+
+
+def start_cpu_text_pool(num_threads: int, num_cpus: int) -> None:
+    """
+    `num_threads` is the torch thread count: one batch uses at most that many
+    workers. Several batches together use at most `num_cpus`.
+
+    Call this at startup, before other threads use torch. torch keeps the thread
+    count for each thread, but a thread that uses torch for the first time copies
+    the last count that any thread set. So all workers set their count here, and
+    then this function sets `num_threads` again for the threads that start later.
+    """
+    import torch
+
+    global _CPU_TEXT_POOL
+    all_started = threading.Barrier(num_cpus + 1)
+
+    def use_one_torch_thread() -> None:
+        # The first call copies the last count. Without it, a later torch call
+        # would do that and replace the 1.
+        try:
+            torch.get_num_threads()
+            torch.set_num_threads(1)
+        except BaseException:
+            all_started.abort()
+            raise
+        all_started.wait()
+
+    executor = ThreadPoolExecutor(
+        max_workers=num_cpus,
+        thread_name_prefix="embed-text",
+        initializer=use_one_torch_thread,
+    )
+    try:
+        # An executor starts a worker for each task while no worker is idle.
+        for _ in range(num_cpus):
+            executor.submit(int)
+        all_started.wait()
+    except RuntimeError as e:
+        # For example the container's limit of threads. Release the workers that
+        # wait, or the process cannot exit. Batches then run without the pool.
+        all_started.abort()
+        executor.shutdown()
+        logger.warning("Could not start the CPU text pool: %s", e)
+        return
+    finally:
+        torch.set_num_threads(num_threads)
+    _CPU_TEXT_POOL = _CpuTextPool(executor=executor, workers_per_batch=num_threads)
+
+
+def _embed_batch(
+    model_name: str,
+    texts: list[str],
+    model: "SentenceTransformer",
+    normalize_embeddings: bool,
+    text_type: EmbedTextType,
+) -> Any:
+    """
+    On a CPU, one thread for each long text is faster than all threads on one
+    padded batch: there is no padding, and no thread waits for the others after
+    each small operation. Queries and other short texts stay in one batch.
+    """
+    pool = _CPU_TEXT_POOL
+    if (
+        pool is None
+        or text_type != EmbedTextType.PASSAGE
+        or model_name not in _POOL_MODELS
+        or model.device.type != "cpu"
+        or len(texts) < _POOL_MIN_TEXTS
+        or sum(map(len, texts)) < _POOL_MIN_MEAN_CHARS * len(texts)
+    ):
+        return _concurrent_embedding(texts, model, normalize_embeddings)
+
+    embeddings: list[Any] = [None] * len(texts)
+    # The longest text first, so it does not run alone at the end. The workers
+    # share the iterator: each takes the next text when it is free.
+    remaining = iter(sorted(range(len(texts)), key=lambda i: -len(texts[i])))
+
+    def encode_remaining() -> None:
+        for i in remaining:
+            embeddings[i] = _concurrent_embedding(
+                [texts[i]], model, normalize_embeddings
+            )[0]
+
+    futures = [
+        pool.executor.submit(encode_remaining)
+        for _ in range(min(pool.workers_per_batch, len(texts)))
+    ]
+    try:
+        for future in futures:
+            future.result()
+    except BaseException:
+        # The other workers stop after their current text.
+        for _ in remaining:
+            pass
+        raise
+    return embeddings
+
+
 def _concurrent_embedding(
     texts: list[str], model: "SentenceTransformer", normalize_embeddings: bool
 ) -> Any:
@@ -179,6 +307,7 @@ async def embed_text(
     normalize_embeddings: bool,
     prefix: str | None,
     gpu_type: str = "UNKNOWN",
+    text_type: EmbedTextType = EmbedTextType.QUERY,
 ) -> list[Embedding]:
     if not all(texts):
         logger.error("Empty strings provided for embedding")
@@ -213,8 +342,12 @@ async def embed_text(
         # Run CPU-bound embedding in a thread pool
         embeddings_vectors = await asyncio.get_event_loop().run_in_executor(
             None,
-            lambda: _concurrent_embedding(
-                prefixed_texts, local_model, normalize_embeddings
+            lambda: _embed_batch(
+                model_name,
+                prefixed_texts,
+                local_model,
+                normalize_embeddings,
+                text_type,
             ),
         )
         embeddings = [
@@ -286,6 +419,7 @@ async def process_embed_request(
             normalize_embeddings=embed_request.normalize_embeddings,
             prefix=prefix,
             gpu_type=gpu_type,
+            text_type=embed_request.text_type,
         )
         return EmbedResponse(embeddings=embeddings)
     except RateLimitError as e:
