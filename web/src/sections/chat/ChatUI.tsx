@@ -439,7 +439,7 @@ const ChatUI = React.memo(function ChatUI({
           </div>
 
           {multiModelResponses && agentLabels && (
-            <div className={cn("w-full self-center -mbe-4.5", msgWidth)}>
+            <div className={cn("w-full self-center -mbe-5", msgWidth)}>
               <AnswerAgentLabel agent={answeringAgent} />
             </div>
           )}

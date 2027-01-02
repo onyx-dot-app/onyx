@@ -943,8 +943,8 @@
   toolbar, for a failure that showed no text. The error, usage-limit,
   time-limit and expired-approval cards are each an Opal `MessageCard`. A message is a body (what it shows above its toolbar) and a
   toolbar. The body of one message ends 4rem above the body of the next
-  (`lib/chat/layout.ts`): a 0.625rem lead, the toolbar (`MessageFooter`,
-  1.75rem by the height of its buttons), then `MESSAGE_GAP` (1.625rem). The
+  (`lib/chat/layout.ts`): a 0.5rem lead, the toolbar (`MessageFooter`,
+  1.75rem by the height of its buttons), then `MESSAGE_GAP` (1.75rem). The
   toolbar is in the flow, with padding and no margin or translate, and keeps
   its room whether it shows or not; a response that the agents' results
   continue has no toolbar and keeps `MESSAGE_TOOLBAR_SLOT`. The agents'
