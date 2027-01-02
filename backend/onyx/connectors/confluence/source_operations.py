@@ -34,6 +34,8 @@ from requests import HTTPError
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheBackend
 from onyx.configs.app_configs import (
+    CONFLUENCE_CONNECTOR_MAX_RETRIES,
+    CONFLUENCE_CONNECTOR_PROBE_TIMEOUT,
     CONFLUENCE_CONNECTOR_USER_PROFILES_OVERRIDE,
     OAUTH_CONFLUENCE_CLOUD_CLIENT_ID,
     OAUTH_CONFLUENCE_CLOUD_CLIENT_SECRET,
@@ -224,7 +226,7 @@ class _OnyxConfluence:
 
     CREDENTIAL_PREFIX = "connector:confluence:credential"
     CREDENTIAL_TTL = 300  # 5 min
-    PROBE_TIMEOUT = 5  # 5 seconds
+    PROBE_TIMEOUT = CONFLUENCE_CONNECTOR_PROBE_TIMEOUT
 
     def __init__(
         self,
@@ -241,6 +243,8 @@ class _OnyxConfluence:
         # The resolved scoped-token API URL, so clients of one gateway share
         # one tenant_info lookup.
         scoped_api_url: str | None = None,
+        max_retries: int | None = None,
+        retry_read_timeout: bool = True,
     ) -> None:
         # Every SDK client of this instance sends through this session.
         self._session = connector_http_session()
@@ -267,6 +271,15 @@ class _OnyxConfluence:
         )
 
         self._kwargs: Any = None
+        self._max_retries = max(
+            1,
+            (
+                max_retries
+                if max_retries is not None
+                else CONFLUENCE_CONNECTOR_MAX_RETRIES
+            ),
+        )
+        self._retry_read_timeout = retry_read_timeout
 
         self.shared_base_kwargs: dict[str, str | int | bool] = {
             "api_version": "cloud" if is_cloud else "latest",
@@ -673,6 +686,7 @@ class _OnyxConfluence:
         self._confluence = self._initialize_connection_helper(
             credentials, **merged_kwargs
         )
+        self._kwargs = merged_kwargs
 
         # Retrieve first space to validate connection
         spaces_iter = self.retrieve_confluence_spaces(limit=1)
@@ -754,18 +768,18 @@ class _OnyxConfluence:
         """Runs ``call`` on the SDK client with OAuth refresh and retries.
 
         Retries a 403 (Confluence Server rate limit), 429 and 5xx as
-        ``_handle_http_error`` allows, and a connection that Confluence drops.
-        ``retry_forbidden=False`` raises a 403 at once. Raises
+        ``_handle_http_error`` allows, a dropped connection, and (when enabled)
+        a read timeout. ``retry_forbidden=False`` raises a 403 at once. Raises
         ``ConfluenceRetriesExhaustedError`` when every attempt failed with a
         retryable error.
         """
-        MAX_RETRIES = 5
+        max_retries = self._max_retries
 
         TIMEOUT = 600
         timeout_at = time.monotonic() + TIMEOUT
         last_status_code: int | None = None
 
-        for attempt in range(MAX_RETRIES):
+        for attempt in range(max_retries):
             if time.monotonic() > timeout_at:
                 raise TimeoutError(
                     f"Confluence call attempts took longer than {TIMEOUT} seconds."
@@ -787,7 +801,7 @@ class _OnyxConfluence:
                     last_status_code = e.response.status_code
                 if not retry_forbidden and last_status_code == _FORBIDDEN_STATUS:
                     raise
-                delay_until = _handle_http_error(e, attempt, MAX_RETRIES)
+                delay_until = _handle_http_error(e, attempt, max_retries)
                 logger.warning(
                     "HTTPError in confluence call. Retrying in %s seconds...",
                     max(delay_until - time.monotonic(), 0),
@@ -795,8 +809,17 @@ class _OnyxConfluence:
                 while time.monotonic() < delay_until:
                     # in the future, check a signal here to exit
                     time.sleep(1)
+            except requests.ReadTimeout:
+                if not self._retry_read_timeout or attempt == max_retries - 1:
+                    raise
+                delay = 2**attempt
+                logger.warning(
+                    "Confluence request timed out. Retrying in %s seconds...",
+                    delay,
+                )
+                time.sleep(delay)
             except requests.RequestException as e:
-                if not is_dropped_connection(e) or attempt == MAX_RETRIES - 1:
+                if not is_dropped_connection(e) or attempt == max_retries - 1:
                     raise
                 delay = 2**attempt
                 logger.warning(
@@ -807,7 +830,7 @@ class _OnyxConfluence:
             except AttributeError as e:
                 # Some error within the Confluence library, unclear why it fails.
                 # Users reported it to be intermittent, so just retry
-                if attempt == MAX_RETRIES - 1:
+                if attempt == max_retries - 1:
                     raise e
 
                 logger.exception(
@@ -815,7 +838,7 @@ class _OnyxConfluence:
                 )
                 time.sleep(5)
         raise ConfluenceRetriesExhaustedError(
-            f"Confluence call failed after {MAX_RETRIES} attempts "
+            f"Confluence call failed after {max_retries} attempts "
             f"(last status: {last_status_code}).",
             last_status_code=last_status_code,
         )
@@ -1758,6 +1781,7 @@ class ConfluenceSourceOperations(SourceOperations):
             scoped_api_url=(
                 self._scoped_api_url(wiki_base) if binding.scoped_token else None
             ),
+            retry_read_timeout=not fast,
         )
 
     def _client(self, *, fast: bool = False) -> _OnyxConfluence:

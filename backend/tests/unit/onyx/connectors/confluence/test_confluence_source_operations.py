@@ -424,3 +424,120 @@ def test_an_unreachable_site_is_not_retried() -> None:
     with pytest.raises(requests.ConnectionError):
         gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
     assert sdk.session.get.call_count == 1
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_probe_connection_retries_read_timeout_and_uses_configured_timeout() -> None:
+    client = _OnyxConfluence(
+        is_cloud=True,
+        url=_WIKI_BASE,
+        credentials_provider=_provider(),
+        scoped_token=True,
+        scoped_api_url="https://api.atlassian.com/ex/confluence/cloud-id",
+    )
+    sdk = mock.Mock()
+    sdk.url = "https://api.atlassian.com/ex/confluence/cloud-id"
+    sdk.get.side_effect = [
+        requests.ReadTimeout("Read timed out."),
+        _json_response(200, {"results": [{"key": "ENG"}], "_links": {}}),
+    ]
+
+    with mock.patch.object(
+        client, "_initialize_connection_helper", return_value=sdk
+    ) as init_helper:
+        client._probe_connection(**source_operations._PROBE_KWARGS)
+
+    assert sdk.get.call_count == 2
+    assert init_helper.call_args.kwargs["timeout"] == client.PROBE_TIMEOUT
+    assert client.PROBE_TIMEOUT == 15
+    assert client._kwargs is not None
+    assert client._kwargs["timeout"] == client.PROBE_TIMEOUT
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_read_timeout_respects_max_retries_and_raises_when_exhausted() -> None:
+    sdk = _sdk_client()
+    sdk.session.get.side_effect = requests.ReadTimeout("Read timed out.")
+    client = _OnyxConfluence(
+        is_cloud=False,
+        url=_WIKI_BASE,
+        credentials_provider=_provider(),
+        max_retries=3,
+    )
+    client._confluence = sdk
+    client._kwargs = client.shared_base_kwargs
+    gateway = gateway_with_client(client, wiki_base=_WIKI_BASE)
+
+    with pytest.raises(requests.ReadTimeout):
+        gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
+    assert sdk.session.get.call_count == 3
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_connect_timeout_is_not_retried() -> None:
+    sdk = _sdk_client()
+    sdk.session.get.side_effect = requests.ConnectTimeout("Connection timed out.")
+    gateway = gateway_with_client(_transport(sdk), wiki_base=_WIKI_BASE)
+
+    with pytest.raises(requests.ConnectTimeout):
+        gateway.download_attachment(attachment=_ATTACHMENT, parent_content_id="1")
+    assert sdk.session.get.call_count == 1
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_fast_client_does_not_retry_read_timeout() -> None:
+    gateway = ConfluenceSourceOperations(
+        credentials_provider=_provider(),
+        connector_specific_config={"wiki_base": _WIKI_BASE, "is_cloud": False},
+    )
+    fast_client = gateway._build_client(fast=True)
+    sdk = mock.Mock()
+    sdk.url = _WIKI_BASE
+    sdk.get.side_effect = requests.ReadTimeout("Read timed out.")
+    fast_client._confluence = sdk
+    fast_client._kwargs = fast_client.shared_base_kwargs
+
+    with pytest.raises(requests.ReadTimeout):
+        list(fast_client.retrieve_confluence_spaces(limit=1))
+    assert sdk.get.call_count == 1
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_probe_connection_retry_handles_credential_renewal() -> None:
+    client = _OnyxConfluence(
+        is_cloud=True,
+        url=_WIKI_BASE,
+        credentials_provider=_provider(),
+        scoped_token=True,
+        scoped_api_url="https://api.atlassian.com/ex/confluence/cloud-id",
+    )
+    stale_sdk = mock.Mock()
+    stale_sdk.url = "https://api.atlassian.com/ex/confluence/cloud-id"
+    stale_sdk.get.side_effect = requests.ReadTimeout("Read timed out.")
+    fresh_sdk = mock.Mock()
+    fresh_sdk.url = "https://api.atlassian.com/ex/confluence/cloud-id"
+    fresh_sdk.get.return_value = _json_response(
+        200, {"results": [{"key": "ENG"}], "_links": {}}
+    )
+
+    with (
+        mock.patch.object(
+            client,
+            "_renew_credentials",
+            side_effect=[
+                ({"confluence_username": "u", "confluence_access_token": "t1"}, False),
+                ({"confluence_username": "u", "confluence_access_token": "t1"}, False),
+                ({"confluence_username": "u", "confluence_access_token": "t2"}, True),
+            ],
+        ),
+        mock.patch.object(
+            client,
+            "_initialize_connection_helper",
+            side_effect=[stale_sdk, fresh_sdk],
+        ) as init_helper,
+    ):
+        client._probe_connection(**source_operations._PROBE_KWARGS)
+
+    assert init_helper.call_count == 2
+    assert init_helper.call_args_list[1].kwargs["timeout"] == client.PROBE_TIMEOUT
+    fresh_sdk.get.assert_called_once()
