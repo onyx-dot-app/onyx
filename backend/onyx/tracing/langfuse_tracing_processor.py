@@ -357,9 +357,11 @@ class LangfuseTracingProcessor(TracingProcessor):
                     update_kwargs["cost_details"] = {"total": cost}
                 generation_metadata: dict[str, Any] = {}
                 if data.reasoning:
-                    generation_metadata["reasoning"] = data.reasoning
+                    generation_metadata["reasoning"] = self._bound_and_mask(
+                        data.reasoning
+                    )
                 if data.tools:
-                    generation_metadata["tools"] = data.tools
+                    generation_metadata["tools"] = self._bound_and_mask(data.tools)
                 if data.model_config is not None:
                     for key in [
                         "cacheable_prefix_msgs",
