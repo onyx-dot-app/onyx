@@ -8,6 +8,8 @@ and border colors.
 
 ## Padding
 
+The card's 1px border counts as part of `innerPadding`: the inner padding is its value less 1px, so the content is on the spacing grid. With `outerPadding={1}` and `innerPadding={2}`, the icon's glyph is 0.875rem from the card's outer edge.
+
 Both paddings move together. A card inside a modal, popover or toast uses `outerPadding={1}` and `innerPadding={1}`. A card directly on a page uses the defaults, 2 and 2.
 
 ## Props

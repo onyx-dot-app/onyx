@@ -253,7 +253,10 @@ function MessageCard({
         shadow={shadow}
       >
         <div className="opal-message-card-layout">
-          <div style={{ padding: spacingToRem(innerPadding) }}>
+          {/* The card's 1px border is part of this padding, so the content
+              is on the spacing grid: border, outer and inner add up to a
+              whole number of steps. */}
+          <div style={{ padding: `calc(${spacingToRem(innerPadding)} - 1px)` }}>
             <ContentAction
               font="main-ui-action"
               icon={(props) => (
