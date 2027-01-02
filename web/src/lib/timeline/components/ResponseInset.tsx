@@ -1,4 +1,5 @@
 import React from "react";
+import { MESSAGE_INSET } from "@/lib/chat/layout";
 import { TimelineRoot } from "@/lib/timeline/components/primitives/TimelineRoot";
 
 export interface ResponseInsetProps {
@@ -6,14 +7,14 @@ export interface ResponseInsetProps {
 }
 
 /**
- * A punched-in item of a response: answer text, an image, a card, a toolbar.
- * Every punched-in item moves in by the same 0.75rem; a run card, a question
- * card or a bordered notice sits at the response's edge instead.
+ * A punched-in item of a response: answer text, an image, a card. Each one
+ * has the text inset of the content rail (`MESSAGE_INSET`); a run card, a
+ * question card or a bordered notice sits at the response's edge instead.
  */
 export function ResponseInset({ children }: ResponseInsetProps) {
   return (
-    <TimelineRoot>
-      <div className="px-2">{children}</div>
+    <TimelineRoot flush>
+      <div className={MESSAGE_INSET.text}>{children}</div>
     </TimelineRoot>
   );
 }

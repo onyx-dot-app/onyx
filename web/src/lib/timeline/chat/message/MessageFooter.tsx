@@ -7,7 +7,7 @@ import { Text, Hoverable } from "@opal/components";
 import { messageTime } from "@opal/time";
 import { richNodes } from "@opal/utils";
 import { cn } from "@opal/utils";
-import { MESSAGE_ACTION_SIZING, MESSAGE_TOOLBAR_BAND } from "@/lib/chat/layout";
+import { MESSAGE_ACTION_SIZING, MESSAGE_INSET } from "@/lib/chat/layout";
 
 /** A message's time, the same for every message: the clock time, and the
  *  date for a message before today, with the full date in a tooltip. */
@@ -72,11 +72,9 @@ export default function MessageFooter({
   // The time shows on hover only, even where the toolbar stays.
   const time = timeSent && (
     <Hoverable.Item group="message" variant="appear-on-hover">
-      {/* The time's own inset: 0.25rem each side, so that alone in the band
-          its text starts on the rail of the action icons. */}
-      <Section padding={[0, 1]} width="fit" height="fit">
+      <div className={MESSAGE_INSET.textInControl}>
         <MessageTime timeSent={timeSent} />
-      </Section>
+      </div>
     </Hoverable.Item>
   );
   return (
@@ -87,7 +85,7 @@ export default function MessageFooter({
     >
       {/* In the flow, under the body. The column that holds both sets the
           lead between them, as its gap. */}
-      <div className={MESSAGE_TOOLBAR_BAND[align]}>
+      <div className={MESSAGE_INSET.control[align]}>
         <Section
           flexDirection="row"
           justifyContent={align}

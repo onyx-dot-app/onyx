@@ -598,16 +598,15 @@ const AgentMessage = React.memo(function AgentMessage({
     const lines: ResponseItem[] = [];
     // A stopped response says so, after any part of it that streamed.
     if (stopReason === StopReason.USER_CANCELLED) {
+      // Plain text, so it has the inset of the answer text, not a notice's
+      // place at the edge.
       lines.push({
-        kind: "notice",
+        kind: "card",
         key: "stopped",
         node: (
-          // The line starts on the answer text rail.
-          <div className="ps-3">
-            <Text as="p" font="secondary-body" color="text-03">
-              {t("agentMessage.stoppedGeneration.text")}
-            </Text>
-          </div>
+          <Text as="p" font="secondary-body" color="text-03">
+            {t("agentMessage.stoppedGeneration.text")}
+          </Text>
         ),
       });
     }
@@ -619,7 +618,7 @@ const AgentMessage = React.memo(function AgentMessage({
           <MessageCard
             variant="warning"
             outerPadding={1}
-            innerPadding={1}
+            innerPadding={2}
             icon={SvgClock}
             title={t("agentMessage.timedOut.text")}
           />
@@ -634,7 +633,7 @@ const AgentMessage = React.memo(function AgentMessage({
           <MessageCard
             variant="warning"
             outerPadding={1}
-            innerPadding={1}
+            innerPadding={2}
             icon={SvgHourglass}
             title={t("agentMessage.approvalExpired.text")}
           />
