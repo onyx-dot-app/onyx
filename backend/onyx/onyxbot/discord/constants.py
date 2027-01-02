@@ -5,6 +5,8 @@ API_REQUEST_TIMEOUT: int = 3 * 60  # 3 minutes
 # Cache settings
 CACHE_REFRESH_INTERVAL: int = 60  # 1 minute
 
+START_RETRY_INTERVAL: int = 60  # 1 minute
+
 MAX_MESSAGE_LENGTH: int = 2000  # Discord's character limit
 MAX_CONTEXT_MESSAGES: int = 10  # Max messages to include in conversation context
 # Note: Discord.py's add_reaction() requires unicode emoji, not :name: format

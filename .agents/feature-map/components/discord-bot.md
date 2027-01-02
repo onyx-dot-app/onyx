@@ -79,6 +79,10 @@ key carries the tenant id (`parse_discord_registration_key`), which is how
 `backend/onyx/onyxbot/discord/DISCORD_MULTITENANT_README.md` explains the
 design.
 
+**Start.** When Discord, its gateway or the cache is not reachable, `onyxbot/discord/client.py:main` waits
+`START_RETRY_INTERVAL` and tries again. A refused token ends the process, and
+supervisor then stops after a few fast exits.
+
 **The service API key.** `db/discord_bot.py:get_or_create_discord_service_api_key`
 creates an `ApiKey` named `DISCORD_SERVICE_API_KEY_NAME`. The database keeps
 only the hash, so when the cache has no raw key the function regenerates the
@@ -95,8 +99,8 @@ starts a new chat session, so the API sees no history.
 1. `single-bot-process` **Run exactly one bot process.** The Helm template
    (`deployment/helm/charts/onyx/templates/discordbot.yaml`) pins
    `replicas: 1`. A second process starts with an empty cache, so it
-   regenerates each tenant's service key. The first process keeps its cached
-   key and gets 401s until its next restart.
+   regenerates each tenant's service key. The first process gets 401s until its
+   next refresh, where it makes a new key, and then the second one gets 401s.
 2. `no-member-identity` **No Discord member maps to an Onyx user.** Document
    ACLs, groups and budgets all apply to the service key's user. A channel
    agent chooses which agent answers. It does not limit which documents each
@@ -118,6 +122,8 @@ starts a new chat session, so the API sees no history.
    tenants that are not gated
    (`onyxbot/discord/cache.py:DiscordCacheManager.refresh_all`). A gated
    tenant's guilds get no reply. Registration calls `refresh_guild` at once.
+   A tenant that fails to load keeps its entries until its next good load. A
+   guild that another tenant loads in the same refresh goes to that tenant.
    Enabling a guild through the admin API waits for the next refresh. Disabling
    takes effect at once, because
    `onyxbot/discord/handle_message.py:should_respond` reads `enabled` from the
@@ -136,14 +142,14 @@ starts a new chat session, so the API sees no history.
    the service key and its user.**
    `server/manage/discord_bot/api.py:delete_guild_request` calls
    `delete_discord_service_api_key` when no guilds remain.
-9. `cached-key-trusted` **The bot never checks its cached key against the
-   database.** `DiscordCacheManager._load_tenant_data` returns the cached raw
-   key whenever one exists, and creates a key only when the cache has none. A
-   key deleted or replaced outside this process
-   (`server/manage/discord_bot/api.py:delete_service_api_key_endpoint`,
-   `delete_bot_config_endpoint`, a second process, or a cloud guild deletion
-   followed by a new registration before the next refresh) gives 401s until
-   the bot restarts or the tenant has no enabled guild at a refresh.
+9. `cached-key-checked` **Each refresh checks the cached key against the
+   database.** `DiscordCacheManager._load_tenant_data` keeps the cached raw key
+   only while its hash is the stored one, and makes a new key otherwise. So a
+   key that an admin deletes
+   (`server/manage/discord_bot/api.py:delete_service_api_key_endpoint`) comes
+   back with a new value while the tenant has an enabled guild. Without a bot
+   config and without `DISCORD_BOT_TOKEN`, it makes no key and the guilds leave
+   the cache.
 
 ---
 
@@ -187,7 +193,7 @@ starts a new chat session, so the API sees no history.
   channel), and the message mentions the bot or replies to it when the channel
   requires an invocation. A run of 401s after a deploy means two bot processes
   ([[#single-bot-process]]). A run of 401s after an admin deleted the service
-  key needs a bot restart ([[#cached-key-trusted]]).
+  key ends at the next refresh ([[#cached-key-checked]]).
 
 ---
 

@@ -8,7 +8,9 @@ import time
 from unittest.mock import MagicMock, patch
 
 import pytest
+from sqlalchemy.exc import OperationalError
 
+from onyx.auth.api_key import generate_api_key, hash_api_key
 from onyx.onyxbot.discord.cache import DiscordCacheManager, TenantDiscordData
 
 
@@ -298,7 +300,8 @@ class TestAPIKeyProvisioning:
     async def test_api_key_cached_after_creation(self) -> None:
         """Subsequent lookups after creation use cached key."""
         cache = DiscordCacheManager()
-        cache._api_keys["tenant1"] = "cached_key"
+        cached_key = generate_api_key()
+        cache._api_keys["tenant1"] = cached_key
 
         mock_config = MagicMock()
         mock_config.guild_id = 111111
@@ -319,6 +322,10 @@ class TestAPIKeyProvisioning:
                 return_value=[mock_config],
             ),
             patch(
+                "onyx.onyxbot.discord.cache.get_discord_service_api_key",
+                return_value=MagicMock(hashed_api_key=hash_api_key(cached_key)),
+            ),
+            patch(
                 "onyx.onyxbot.discord.cache.get_or_create_discord_service_api_key",
             ) as mock_create,
         ):
@@ -330,7 +337,7 @@ class TestAPIKeyProvisioning:
         # Should NOT call create because key is already cached
         mock_create.assert_not_called()
         # Cached key should be preserved after refresh
-        assert cache.get_api_key("tenant1") == "cached_key"
+        assert cache.get_api_key("tenant1") == cached_key
 
 
 class TestGatedTenantHandling:
@@ -481,3 +488,42 @@ class TestCacheErrorHandling:
 
         assert call_count == 2  # Both tenants attempted
         assert cache.get_tenant(222222) == "tenant2"
+
+    @pytest.mark.asyncio
+    async def test_failed_load_keeps_only_the_entries_of_that_tenant(self) -> None:
+        """A database error does not say that a guild is gone. A good load, a
+        removed tenant and a paused tenant still drop guilds."""
+        cache = DiscordCacheManager()
+        cache._guild_tenants = {
+            1: "failed",
+            2: "failed",
+            3: "loaded",
+            4: "removed",
+            5: "paused",
+        }
+        cache._api_keys = {
+            tenant_id: f"key_{tenant_id}"
+            for tenant_id in ("failed", "loaded", "removed", "paused")
+        }
+
+        def load(tenant_id: str, cached_key: str | None) -> TenantDiscordData:
+            if tenant_id == "failed":
+                raise OperationalError("SELECT", {}, Exception("connection closed"))
+            # Guild 2 moved to this tenant, and guild 3 is now disabled.
+            return TenantDiscordData([2], cached_key)
+
+        with (
+            patch(
+                "onyx.onyxbot.discord.cache.get_all_tenant_ids",
+                return_value=["failed", "loaded", "paused"],
+            ),
+            patch(
+                "onyx.onyxbot.discord.cache.fetch_ee_implementation_or_noop",
+                return_value=lambda: {"paused"},
+            ),
+            patch.object(cache, "_load_tenant_data", side_effect=load),
+        ):
+            await cache.refresh_all()
+
+        assert cache._guild_tenants == {1: "failed", 2: "loaded"}
+        assert cache._api_keys == {"failed": "key_failed", "loaded": "key_loaded"}
