@@ -418,6 +418,7 @@ the admin routes and check that each has a row above, run
 | `backend/onyx/configs/`, `backend/ee/onyx/configs/app_configs.py`, `backend/shared_configs/` | Settings for every area. Read the component that documents the setting. |
 | `backend/onyx/server/runtime/` | `OnyxRuntime` resolves a setting from the database, the cache, env vars and defaults. |
 | `backend/onyx/server/middleware/api_prefix.py` | Removes the API prefix from a request path for the middlewares that match on routes. |
+| `backend/onyx/server/middleware/token_client_gzip.py` | Compresses large JSON answers for programs that sign in with a Bearer token. Browsers never get them (BREACH): keep that check when you change it. |
 | `backend/onyx/server/manage/get_state.py`, `backend/onyx/server/manage/models.py`, `backend/onyx/server/models.py`, `backend/onyx/server/playground.py`, `backend/onyx/server/utils.py`, `backend/onyx/server/utils_vector_db.py` | Health, version and auth-type probes, the playground restrictions, and models and helpers that many routes share. |
 | `deployment/`, `docker-bake.hcl` | Deployment files. Read the component of the service you deploy. |
 | `backend/Dockerfile`, `backend/Dockerfile.model_server`, `web/Dockerfile` | Image builds. `.github/workflows/deployment.yml` sets their build args, such as the version and the git details on the About page. |

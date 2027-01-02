@@ -65,6 +65,21 @@ describe("API proxy route", () => {
       expect(await forwarded.text()).toBe("bundle bytes");
     }
   );
+
+  it("asks the backend for an answer without compression", async () => {
+    const fetchSpy = jest
+      .spyOn(global, "fetch")
+      .mockResolvedValue(new Response("{}", { status: 200 }));
+
+    await route.POST(upload({ "accept-encoding": "gzip, br" }), {
+      params: Promise.resolve({ path: ["me"] }),
+    });
+
+    const [url, init] = fetchSpy.mock.calls[0]!;
+    expect(new Request(url, init).headers.get("accept-encoding")).toBe(
+      "identity"
+    );
+  });
 });
 
 describe("development fixture routing", () => {
