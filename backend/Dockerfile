@@ -164,6 +164,13 @@ COPY --from=builder \
     /usr/local/bin/monty \
     /usr/local/bin/
 
+# uv installs no bytecode. Without this step each new container compiles every module on its first
+# import, and a non-root or read-only container does that on every start. The excluded trees are
+# large and no service imports them at startup; olefile2.py is Python 2 source.
+RUN python -W ignore -m compileall -q -j 0 \
+        -x '/tests?/|/sympy/|/google/cloud/aiplatform|/olefile2\.py$' \
+        /usr/local/lib/python3.13
+
 RUN ln -s /usr/local/bin/supervisord /usr/bin/supervisord
 
 # Pre-downloading models for setups with limited egress
@@ -219,6 +226,9 @@ COPY --chown=onyx:onyx ./scripts/rotate_llm_provider_keys.py /app/scripts/rotate
 COPY --chown=onyx:onyx ./scripts/seed_dev_license.py /app/scripts/seed_dev_license.py
 COPY --chown=onyx:onyx ./scripts/craft_fc_smoke.py /app/scripts/craft_fc_smoke.py
 RUN chmod +x /app/scripts/supervisord_entrypoint.sh
+
+# A separate layer, so that a code change does not invalidate the bytecode of the dependencies.
+RUN python -W ignore -m compileall -q -j 0 /app
 
 # Put logo in assets
 COPY --chown=onyx:onyx ./assets /app/assets
