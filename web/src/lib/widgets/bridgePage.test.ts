@@ -9,6 +9,11 @@ interface PageOnyx {
   applyChartTheme(Chart: unknown): void;
 }
 
+interface ChartPlugin {
+  id: string;
+  beforeUpdate?(chart: unknown): void;
+}
+
 // A page in the page look, with four tabs.
 const PAGE = /<body>([\s\S]*)<\/body>/.exec(
   readFileSync(
@@ -37,7 +42,10 @@ const Chart = {
     },
   },
   instances: {} as Record<string, { canvas: Element | null; resize(): void }>,
-  register() {},
+  plugins: [] as ChartPlugin[],
+  register(plugin: ChartPlugin) {
+    Chart.plugins.push(plugin);
+  },
 };
 
 const tabs = () =>
@@ -142,10 +150,46 @@ test("a page's charts take the page look", () => {
   });
   expect(d.datasets.bar).toMatchObject({ maxBarThickness: 40 });
   expect(d.scales.category.border).toEqual({ display: false });
-  const dot = d.datasets.line.pointBackgroundColor as (context: {
-    dataset: { borderColor: string };
-  }) => string;
-  expect(dot({ dataset: { borderColor: "var(--color-series-2)" } })).toBe(
-    "var(--color-series-2)"
-  );
+});
+
+test("a page's dot takes its line's colour, set on the dataset", () => {
+  (window as unknown as { onyx: PageOnyx }).onyx.applyChartTheme(Chart);
+  const dots = Chart.plugins.find((plugin) => plugin.id === "onyxPointColor")!;
+  const line: Record<string, unknown> = {
+    borderColor: "var(--color-series-2)",
+  };
+  const own = { borderColor: "red", pointBackgroundColor: "white" };
+  const bars: Record<string, unknown> = { type: "bar", borderColor: "red" };
+  const chart = {
+    config: { type: "line", options: {} },
+    data: { datasets: [line, own, bars] },
+  };
+  dots.beforeUpdate!(chart);
+  expect(line.pointBackgroundColor).toBe("var(--color-series-2)");
+  expect(own.pointBackgroundColor).toBe("white");
+  expect(bars.pointBackgroundColor).toBeUndefined();
+  // The dot follows a later line colour, until the page sets a dot colour.
+  line.borderColor = "var(--color-series-5)";
+  dots.beforeUpdate!(chart);
+  expect(line.pointBackgroundColor).toBe("var(--color-series-5)");
+  line.pointBackgroundColor = "black";
+  line.borderColor = "var(--color-series-1)";
+  dots.beforeUpdate!(chart);
+  expect(line.pointBackgroundColor).toBe("black");
+  // A dot colour in the chart's line options wins, also when it comes later.
+  const followed: Record<string, unknown> = { borderColor: "red" };
+  const options: Record<string, unknown> = {};
+  const later = {
+    config: { type: "line", options },
+    data: { datasets: [followed] },
+  };
+  dots.beforeUpdate!(later);
+  expect(followed.pointBackgroundColor).toBe("red");
+  options.datasets = { line: { pointBackgroundColor: "blue" } };
+  dots.beforeUpdate!(later);
+  expect(followed.pointBackgroundColor).toBeUndefined();
+  options.datasets = {};
+  dots.beforeUpdate!(later);
+  expect(followed.pointBackgroundColor).toBe("red");
+  expect(Chart.defaults.datasets.line.pointBackgroundColor).toBeUndefined();
 });

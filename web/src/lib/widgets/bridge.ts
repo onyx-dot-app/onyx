@@ -1269,6 +1269,8 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
   var chartLibraries = [];
   // The colours that the bridge gave each dataset, until the visual sets its own.
   var seriesColors = new WeakMap();
+  // The dot colour that the bridge gave each line, until the page sets its own.
+  var pointColors = new WeakMap();
   var tables = new WeakMap();
   // The view each card shows, so a chart that the visual rebuilds keeps it.
   var cardViews = new WeakMap();
@@ -1463,10 +1465,6 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
       d.scales.category.border = { display: false };
       d.elements.line.borderWidth = 1.5;
       d.elements.point.radius = 3;
-      // A dot takes its line's colour, not the line's translucent fill.
-      d.datasets.line.pointBackgroundColor = function (context) {
-        return context.dataset.borderColor;
-      };
     }
     // A chart fills its container, which then needs a height of its own. In
     // a container whose height follows its content, such as a card, the
@@ -1558,6 +1556,29 @@ export const WIDGET_BRIDGE_SCRIPT = `function (init) {
         });
       }
     });
+    // A hosted page's dot takes its line's colour, not the translucent fill.
+    // A function in the defaults makes Chart.js resolve options for each point,
+    // so the colour goes on the dataset, after the series colours are set.
+    if (init.page) {
+      Chart.register({
+        id: "onyxPointColor",
+        beforeUpdate: function (chart) {
+          var lines = chart.config.options.datasets;
+          lines = lines && lines.line;
+          var chartSetsDots = lines && lines.pointBackgroundColor !== undefined;
+          chart.data.datasets.forEach(function (dataset) {
+            if ((dataset.type || chart.config.type) !== "line") return;
+            if (dataset.pointBackgroundColor !== pointColors.get(dataset)) {
+              pointColors.delete(dataset);
+              return;
+            }
+            var color = chartSetsDots ? undefined : dataset.borderColor;
+            dataset.pointBackgroundColor = color;
+            pointColors.set(dataset, color);
+          });
+        }
+      });
+    }
   }
   window.addEventListener("error", function () {
     post({ secret: secret, type: "error" });
