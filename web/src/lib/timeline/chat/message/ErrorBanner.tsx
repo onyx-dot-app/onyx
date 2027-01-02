@@ -1,15 +1,13 @@
-import {
-  useEffect,
-  useMemo,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from "react";
-import type { IconFunctionComponent } from "@opal/types";
+import { useEffect, useMemo, useState, type ComponentProps } from "react";
 import { SvgChevronDown, SvgChevronRight, SvgRefreshCw } from "@opal/icons";
-import { Button, CopyButton, Divider, Text, Hoverable } from "@opal/components";
+import {
+  Button,
+  CopyButton,
+  MessageCard,
+  Text,
+  Hoverable,
+} from "@opal/components";
 import { Section } from "@opal/layouts";
-import { cn } from "@opal/utils";
 import {
   getErrorIcon,
   getErrorTitle,
@@ -208,106 +206,6 @@ function StackTrace({ stackTrace, copyText }: StackTraceProps) {
   );
 }
 
-const NOTICE_COLORS = {
-  error: {
-    card: "border-status-error-02 bg-status-error-00",
-    icon: "stroke-status-error-05",
-  },
-  warning: {
-    card: "border-status-warning-02 bg-status-warning-00",
-    icon: "stroke-status-warning-05",
-  },
-} as const;
-
-interface NoticeCardProps {
-  variant: keyof typeof NOTICE_COLORS;
-  icon: IconFunctionComponent;
-  title: string;
-  error?: string;
-  /** The model and the tool, when known. */
-  details?: ReactNode;
-  stackTrace?: string;
-  /** The whole error as text, for the stack trace's Copy. */
-  copyText?: string;
-}
-
-/**
- * A card at the end of a response that did not end as an answer: an error, a
- * time limit, an approval that expired. Its icon sits on the step icon rail,
- * which is also the rail of the toolbar's first icon under it, and its text
- * on the step text rail.
- */
-export function NoticeCard({
-  variant,
-  icon: Icon,
-  title,
-  error,
-  details,
-  stackTrace,
-  copyText,
-}: NoticeCardProps) {
-  return (
-    <div
-      className={cn(
-        "rounded-16 border p-[calc(0.25rem-1px)]",
-        NOTICE_COLORS[variant].card
-      )}
-    >
-      <Section
-        flexDirection="row"
-        justifyContent="start"
-        alignItems="start"
-        gap={2.5}
-        padding={2}
-        height="fit"
-      >
-        <Section width={1.25} height={1.25} shrink={false}>
-          <Icon aria-hidden size={16} className={NOTICE_COLORS[variant].icon} />
-        </Section>
-        <Section
-          justifyContent="start"
-          alignItems="stretch"
-          gap={0}
-          height="fit"
-          grow={1}
-        >
-          <Text as="p" font="main-ui-action" color="text-04">
-            {title}
-          </Text>
-          {error && (
-            <Text
-              as="p"
-              font="secondary-body"
-              color="text-03"
-              wordWrap="wrap-anywhere"
-            >
-              {error}
-            </Text>
-          )}
-          {(details || stackTrace) && (
-            <>
-              <Divider paddingParallel={0} paddingPerpendicular={2} />
-              <Section gap={1} alignItems="stretch" height="fit">
-                {details && (
-                  <Section gap={0} alignItems="start" height="fit">
-                    {details}
-                  </Section>
-                )}
-                {stackTrace && (
-                  <StackTrace
-                    stackTrace={stackTrace}
-                    copyText={copyText ?? stackTrace}
-                  />
-                )}
-              </Section>
-            </>
-          )}
-        </Section>
-      </Section>
-    </div>
-  );
-}
-
 /** What the server says about an error: the rate limit's fields, and the
  *  model's provider and the tool, when known. */
 type ErrorDetails = RateLimitDetails & {
@@ -398,14 +296,23 @@ export function ErrorCard({
       <div role="alert" className="sr-only">
         <Text as="p">{description ? `${title}. ${description}` : title}</Text>
       </div>
-      <NoticeCard
+      <MessageCard
         variant="error"
+        outerPadding={1}
+        innerPadding={1}
         icon={getErrorIcon(errorCode)}
         title={title}
-        error={description}
-        details={hasDetails ? detailLines : undefined}
-        stackTrace={rateLimited ? undefined : (stackTrace ?? undefined)}
-        copyText={copyText}
+        description={description}
+        bottomChildren={
+          hasDetails ? (
+            <Section alignItems="stretch" gap={0.25} height="fit">
+              {detailLines}
+              {stackTrace && !rateLimited && (
+                <StackTrace stackTrace={stackTrace} copyText={copyText} />
+              )}
+            </Section>
+          ) : undefined
+        }
       />
     </div>
   );

@@ -63,14 +63,13 @@ import { useRefreshSavedSkills } from "@/lib/skills/hooks";
 import { usePacedTurnGroups } from "@/lib/timeline/chat/hooks/usePacedTurnGroups";
 import {
   ErrorCard,
-  NoticeCard,
   type ErrorCardProps,
 } from "@/lib/timeline/chat/message/ErrorBanner";
 import MessageToolbar from "@/lib/timeline/chat/message/messageComponents/MessageToolbar";
 import SourcesButton from "@/lib/timeline/chat/message/messageComponents/SourcesButton";
 import { LlmManager } from "@/lib/hooks";
 import { Message } from "@/app/app/types";
-import { Button, Text, Hoverable } from "@opal/components";
+import { Button, MessageCard, Text, Hoverable } from "@opal/components";
 import { SvgClock, SvgHourglass, SvgRefreshCw } from "@opal/icons";
 import { AgentTimeline } from "@/lib/timeline/chat/AgentTimeline";
 import { ContextCompactedDivider } from "@/lib/timeline/components/ContextCompactedDivider";
@@ -617,8 +616,10 @@ const AgentMessage = React.memo(function AgentMessage({
         kind: "notice",
         key: "timed-out",
         node: (
-          <NoticeCard
+          <MessageCard
             variant="warning"
+            outerPadding={1}
+            innerPadding={1}
             icon={SvgClock}
             title={t("agentMessage.timedOut.text")}
           />
@@ -630,8 +631,10 @@ const AgentMessage = React.memo(function AgentMessage({
         kind: "notice",
         key: "approval-expired",
         node: (
-          <NoticeCard
+          <MessageCard
             variant="warning"
+            outerPadding={1}
+            innerPadding={1}
             icon={SvgHourglass}
             title={t("agentMessage.approvalExpired.text")}
           />
