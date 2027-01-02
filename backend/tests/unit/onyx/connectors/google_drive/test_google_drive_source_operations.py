@@ -242,7 +242,9 @@ def test_generator_operations_translate_errors_raised_while_iterating() -> None:
             side_effect=_failing_listing,
         ),
     ):
-        listing = gateway.list_drives(user_email=_ADMIN, use_domain_admin_access=True)
+        listing = gateway.list_named_drives(
+            user_email=_ADMIN, use_domain_admin_access=True
+        )
         with pytest.raises(GoogleDriveHttpError) as raised:
             next(listing)
 
@@ -1070,8 +1072,10 @@ def test_drive_and_member_listings_spend_list_units() -> None:
 
     with mock.patch.object(GoogleDriveSourceOperations, "_drive", return_value=drive):
         assert list(
-            gateway.list_drives(user_email="a@co.com", use_domain_admin_access=False)
-        ) == ["d1"]
+            gateway.list_named_drives(
+                user_email="a@co.com", use_domain_admin_access=False
+            )
+        ) == [GoogleSharedDrive(id="d1", name="")]
         assert (
             gateway.get_shared_drive_name(user_email="a@co.com", drive_id="d1") == "D"
         )

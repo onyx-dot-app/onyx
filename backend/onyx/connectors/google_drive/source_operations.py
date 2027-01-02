@@ -1407,30 +1407,11 @@ class GoogleDriveSourceOperations(SourceOperations):
         consumes=OperationConsumes.CREDENTIAL,
     )
     @_translated
-    def list_drives(
-        self, *, user_email: str, use_domain_admin_access: bool
-    ) -> Iterator[str]:
-        """Ids of the shared drives the user can see. With domain admin access,
-        every shared drive of the domain."""
-        for drive in execute_paginated_retrieval(
-            retrieval_function=self._limited_list(
-                lambda drive: drive.drives().list, user_email
-            ),
-            list_key="drives",
-            useDomainAdminAccess=use_domain_admin_access,
-            fields="drives(id),nextPageToken",
-        ):
-            yield drive["id"]
-
-    @source_operation(
-        capabilities={CredentialCapability.INDEXING},
-        consumes=OperationConsumes.CREDENTIAL,
-    )
-    @_translated
     def list_named_drives(
         self, *, user_email: str, use_domain_admin_access: bool
     ) -> Iterator[GoogleSharedDrive]:
-        """The shared drives ``list_drives`` lists, with their names."""
+        """The shared drives the user can see, with their names. With domain
+        admin access, every shared drive of the domain."""
         for drive in execute_paginated_retrieval(
             retrieval_function=self._limited_list(
                 lambda drive: drive.drives().list, user_email

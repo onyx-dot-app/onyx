@@ -24,7 +24,7 @@ from onyx.connectors.google_drive.capability_checks import (
     build_google_drive_group_sync_checks,
     build_google_drive_indexing_checks,
 )
-from onyx.connectors.google_drive.models import GoogleDriveAuth
+from onyx.connectors.google_drive.models import GoogleDriveAuth, GoogleSharedDrive
 from onyx.connectors.google_drive.source_operations import (
     GoogleDriveHttpError,
     GoogleDriveRefreshError,
@@ -53,7 +53,7 @@ def _ops() -> MagicMock:
         kind=GoogleCredentialKind.SERVICE_ACCOUNT, primary_admin_email=_ADMIN
     )
     ops.list_files.side_effect = _listing({"id": "f1"})
-    ops.list_drives.side_effect = _listing("d1")
+    ops.list_named_drives.side_effect = _listing(GoogleSharedDrive(id="d1", name="A"))
     ops.list_user_emails.side_effect = _listing(_ADMIN)
     ops.probe_target.return_value = None
     return ops
@@ -221,7 +221,7 @@ def test_a_token_refresh_timeout_reads_as_a_sign_in_timeout() -> None:
 
 def test_a_request_timeout_after_sign_in_is_incomplete_on_a_form_run() -> None:
     ops = _ops()
-    ops.list_drives.side_effect = TimeoutError()
+    ops.list_named_drives.side_effect = TimeoutError()
 
     result = _run(
         "google_drive_shared_drives",

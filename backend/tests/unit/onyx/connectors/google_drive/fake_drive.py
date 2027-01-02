@@ -271,8 +271,8 @@ class FakeTenant:
         stack.enter_context(
             patch.object(
                 connector,
-                "get_all_drive_ids",
-                return_value=set(self.shared_drives),
+                "_get_all_drive_names",
+                return_value={drive_id: drive_id for drive_id in self.shared_drives},
             )
         )
         # Conversion downloads content; the engine under test ends at retrieval.

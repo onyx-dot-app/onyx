@@ -303,8 +303,9 @@ class DriveListingState(BaseModel):
     # MAX_LISTED_FOLDER_NAMES.
     folder_names: dict[str, tuple[str, str | None]] = {}
     # Shared drive id -> name, and user -> My Drive root id: the roots of a
-    # folder path. Read once for each drive and user. A drive's name is kept
-    # only when a user could read it, never the "Shared Drive <id>" fallback.
+    # folder path. The inventory gives the names of the drives to list. Any
+    # other name or root id is read once. A drive's name is kept only when a
+    # user could read it, never the "Shared Drive <id>" fallback.
     drive_names: dict[str, str] = {}
     my_drive_root_ids: dict[str, str] = {}
     drive_member_emails: dict[str, list[str]] = {}
