@@ -17,10 +17,12 @@ import pytest
 from ee.onyx.external_permissions.confluence import space_access
 from ee.onyx.external_permissions.confluence.constants import ALL_CONF_EMAILS_GROUP_NAME
 from onyx.connectors.confluence import source_operations
+from onyx.connectors.confluence.connector import ConfluenceConnector
 from onyx.connectors.confluence.source_operations import (
     ConfluenceRestSpacePermissionsNotAvailableError,
     ConfluenceSourceOperations,
 )
+from onyx.connectors.models import SlimDocument
 from tests.unit.onyx.connectors.confluence.confluence_gateway_fakes import (
     gateway_with_client,
 )
@@ -291,3 +293,61 @@ def test_rest_path_ignores_non_read_and_non_space_permissions(
 
     assert access.external_user_emails == {"alice@example.com"}
     assert access.external_user_group_ids == {"confluence-users"}
+
+
+def _page(page_id: str, space_key: str) -> dict[str, Any]:
+    return {
+        "id": page_id,
+        "title": page_id,
+        "_links": {"webui": f"/spaces/{space_key}/pages/{page_id}/Page"},
+        "restrictions": {},
+        "space": {"key": space_key, "name": space_key},
+        "ancestors": [],
+        "history": {"createdDate": "2023-01-01T12:00:00.000+0000"},
+    }
+
+
+@pytest.mark.usefixtures("enable_ee")
+def test_perm_sync_reads_only_the_spaces_that_have_pages() -> None:
+    """A site can have thousands of spaces outside the connector's scope. The
+    sync must read the permissions of each space that holds a page one time,
+    and of no other space."""
+    client = _make_client(supports_rest=True)
+    client.retrieve_confluence_spaces.side_effect = lambda **_: iter(
+        [{"key": f"S{i}", "name": f"S{i}"} for i in range(20)]
+    )
+    client.get_all_space_permissions_server_rest.side_effect = lambda space_key: [
+        _read_permission_for_group(f"readers-of-{space_key}", space_key)
+    ]
+    client.get_anonymous_space_permissions_server_rest.side_effect = lambda space_key: (
+        [_anonymous_read_permission()] if space_key == "S7" else []
+    )
+    client.cql_paginate_all_expansions.side_effect = lambda **_: iter(
+        [_page("1", "S3"), _page("2", "S7"), _page("3", "S3"), _page("4", "UNLISTED")]
+    )
+    connector = ConfluenceConnector(
+        wiki_base=client._url, is_cloud=False, include_attachments=False
+    )
+    connector._source_operations = _gateway(client)
+
+    with mock.patch.object(space_access, "CONFLUENCE_ANONYMOUS_ACCESS_IS_PUBLIC", True):
+        access = {
+            item.id.split("/")[-2]: item.external_access
+            for batch in connector.retrieve_all_slim_docs_perm_sync()
+            for item in batch
+            if isinstance(item, SlimDocument)
+        }
+
+    assert access["1"] == access["3"]
+    assert access["1"] is not None
+    assert access["1"].external_user_group_ids == {"readers-of-S3"}
+    assert access["1"].is_public is False
+    assert access["2"] is not None
+    assert access["2"].external_user_group_ids == {"readers-of-S7"}
+    assert access["2"].is_public is True
+    assert access["4"] is None
+    read_spaces = [
+        call.kwargs["space_key"]
+        for call in client.get_all_space_permissions_server_rest.call_args_list
+    ]
+    assert read_spaces == ["S3", "S7"]

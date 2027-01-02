@@ -84,29 +84,29 @@ def get_page_restrictions_with_per_ancestor_fetch(
     )
 
 
-def get_all_space_permissions(
+def build_space_access_reader(
     source_operations: ConfluenceSourceOperations,
     is_cloud: bool,
-) -> dict[str, ExternalAccess]:
+) -> Callable[[str], ExternalAccess | None]:
     """
-    Get access permissions for all spaces in Confluence.
+    Returns a function that gives the access of a space by its key. It reads
+    each space one time, when the space is first asked for.
     This functionality requires Enterprise Edition.
 
-    Returns a mapping of space key to ExternalAccess. Empty dict if EE is not
-    enabled.
+    The function returns None for every space if EE is not enabled.
     """
     if not global_version.is_ee_version():
-        return {}
+        return lambda _space_key: None
 
-    ee_get_all_space_permissions = cast(
+    ee_build_space_access_reader = cast(
         Callable[
             [ConfluenceSourceOperations, bool],
-            dict[str, ExternalAccess],
+            Callable[[str], ExternalAccess | None],
         ],
         fetch_versioned_implementation(
             "onyx.external_permissions.confluence.space_access",
-            "get_all_space_permissions",
+            "build_space_access_reader",
         ),
     )
 
-    return ee_get_all_space_permissions(source_operations, is_cloud)
+    return ee_build_space_access_reader(source_operations, is_cloud)
