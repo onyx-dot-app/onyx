@@ -3,7 +3,7 @@ deleted one at a time; a card is turned on or off as a whole; a cost budget on
 a model needs a price."""
 
 from collections.abc import Callable, Generator
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -20,7 +20,11 @@ from ee.onyx.db.token_limit import (
     set_card_enabled,
     update_token_rate_limit,
 )
-from ee.onyx.server.spending_limits.api import _card, get_group_spending_limits
+from ee.onyx.server.spending_limits.api import (
+    _card,
+    get_group_spending_limits,
+    get_spending_limits,
+)
 from ee.onyx.server.spending_limits.models import (
     MAX_COST_BUDGET_CENTS,
     MIN_COST_BUDGET_CENTS,
@@ -43,7 +47,9 @@ from onyx.db.models import (
     TokenRateLimit__ModelConfiguration,
     User__UserGroup,
     UserGroup,
+    UserUsage,
 )
+from onyx.db.user_usage import get_period_window_start, get_usage_bucket_start
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.llm import cost
@@ -155,6 +161,64 @@ def test_a_card_holds_one_limit_per_model_set_and_period(
     assert edited.id == shared.id
     assert edited.model_ids == (first,)
     assert edited.token_budget == 7
+
+
+def test_the_list_counts_each_pool_limits_own_models_and_period(
+    db_session: Session, group_id: int, unpriced_models: list[int]
+) -> None:
+    """The usage is read once for every pool limit, from the earliest period
+    start, and for every model. Each limit counts only its own part."""
+    first, second = unpriced_models
+    pool = TokenRateLimitScope.USER_GROUP
+    admin = create_test_user(db_session, "spending-limit-list", is_admin=True)
+    db_session.add(User__UserGroup(user_id=admin.id, user_group_id=group_id))
+    today = get_usage_bucket_start(datetime.now(timezone.utc))
+    yesterday = today - timedelta(days=1)
+    db_session.add_all(
+        UserUsage(
+            user_id=admin.id,
+            window_start=window_start,
+            model="spending-limit-list",
+            flow="chat_response",
+            provider="unpriced-test-provider",
+            model_configuration_id=model_id,
+            input_tokens=tokens,
+            output_tokens=0,
+        )
+        for window_start, model_id, tokens in (
+            (today, first, 1),
+            (today, second, 10),
+            (today, None, 100),
+            (yesterday, first, 1000),
+            (yesterday, second, 10000),
+        )
+    )
+    db_session.commit()
+    in_month = yesterday >= get_period_window_start(today, MONTHLY)
+    expected = {
+        create_token_rate_limit(
+            db_session, pool, group_id, _request(period, model_ids, tokens=5)
+        ).id: used
+        for period, model_ids, used in (
+            (DAILY, None, 111),
+            (DAILY, [first], 1),
+            (MONTHLY, [first], 1001 if in_month else 1),
+            (MONTHLY, [first, second], 11011 if in_month else 11),
+        )
+    }
+
+    try:
+        listed = get_spending_limits(admin, db_session)
+        (group,) = (g for g in listed.groups if g.user_group_id == group_id)
+        assert {view.id: view.used_tokens for view in group.pool.limits} == expected
+        assert group.per_member.limits == []
+    finally:
+        db_session.execute(delete(UserUsage).where(UserUsage.user_id == admin.id))
+        db_session.execute(
+            delete(User__UserGroup).where(User__UserGroup.user_group_id == group_id)
+        )
+        db_session.commit()
+        delete_test_user(db_session, admin)
 
 
 def test_a_card_turns_on_and_off_as_a_whole(db_session: Session, group_id: int) -> None:

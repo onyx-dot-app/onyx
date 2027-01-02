@@ -20,6 +20,7 @@ from ee.onyx.db.token_limit import (
 )
 from ee.onyx.server.spending_limits.api import (
     _card,
+    get_spending_limits,
     reset_spending_limit_usage,
 )
 from ee.onyx.server.spending_limits.models import SpendingLimitRequest
@@ -247,6 +248,43 @@ def test_pool_usage_on_the_card_has_the_stored_precision(
     _spend(db_session, manager, 0.3, model_configuration_id=990_001)
     _spend(db_session, manager, 0.6, model_configuration_id=990_002)
     assert _pool_used(db_session, group_id) == 0.9
+
+
+def test_the_list_reads_every_group_card_at_once(
+    db_session: Session, created: _Created, executed_sql: list[str]
+) -> None:
+    admin = _user(db_session, created, is_admin=True)
+
+    def add_group(cost_cents: float) -> int:
+        member = _user(db_session, created)
+        group_id = _group(db_session, created, member)
+        _limit(db_session, created, _POOL, group_id)
+        _limit(db_session, created, _MEMBER, group_id)
+        if cost_cents:
+            _spend(db_session, member, cost_cents)
+        return group_id
+
+    def pools_used() -> dict[int, float | None]:
+        db_session.expire_all()
+        _ = admin.effective_permissions
+        executed_sql.clear()
+        listed = get_spending_limits(admin, db_session)
+        return {
+            group.user_group_id: group.pool.limits[0].used_cost_cents
+            for group in listed.groups
+            if group.user_group_id in created.group_ids
+        }
+
+    first = add_group(30)
+    # The first read fills the price override cache.
+    pools_used()
+    assert pools_used() == {first: 30}
+    one_group = len(executed_sql)
+
+    second, unused = add_group(45), add_group(0)
+
+    assert pools_used() == {first: 30, second: 45, unused: 0}
+    assert len(executed_sql) == one_group
 
 
 def test_the_usage_tab_counts_pool_cost_as_enforcement_does(

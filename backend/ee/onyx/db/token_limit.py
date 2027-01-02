@@ -1,3 +1,4 @@
+from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from datetime import datetime
 
@@ -24,6 +25,7 @@ from onyx.db.models import (
     UserGroup,
 )
 from onyx.db.token_limit import (
+    LimitCard,
     card_bucket_key,
     commit_token_rate_limit,
     lock_limit_card,
@@ -62,6 +64,17 @@ def fetch_card_token_rate_limits(
         )
         .order_by(TokenRateLimit.id)
     ).all()
+
+
+def fetch_token_rate_limits_by_card(
+    db_session: Session,
+) -> dict[LimitCard, list[TokenRateLimit]]:
+    """Every row of every card, enabled or not, keyed by scope and group id.
+    A card with no rows is absent."""
+    cards: dict[LimitCard, list[TokenRateLimit]] = defaultdict(list)
+    for limit in db_session.scalars(select(TokenRateLimit).order_by(TokenRateLimit.id)):
+        cards[(limit.scope, limit.user_group_id)].append(limit)
+    return dict(cards)
 
 
 def fetch_groups_with_token_rate_limits(db_session: Session) -> list[GroupWithLimits]:
