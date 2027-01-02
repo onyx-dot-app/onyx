@@ -1,20 +1,21 @@
 from typing import Any
 
 from onyx.configs.app_configs import REQUEST_TIMEOUT_SECONDS
+from onyx.connectors.exceptions import SourceApiError
 from onyx.connectors.outbound_http import connector_http_session
 from onyx.utils.logger import setup_logger
 
 logger = setup_logger()
 
 
-class BookStackClientRequestFailedError(ConnectionError):
+class BookStackClientRequestFailedError(SourceApiError):
     def __init__(self, status: int, error: str) -> None:
-        self.status_code = status
         self.error = error
         super().__init__(
             "BookStack Client request failed with status {status}: {error}".format(
                 status=status, error=error
-            )
+            ),
+            status_code=status,
         )
 
 

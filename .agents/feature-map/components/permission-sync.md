@@ -194,9 +194,11 @@ dispatches through `_VALIDATOR_BY_CONNECTOR_CLASS`. It runs in pairing
 validation (`connectors/factory.py:_build_and_validate_connector`) and at the
 start of every docfetching attempt of a perm-synced pair
 (`background/indexing/run_docfetching.py:_get_connector_runner`, stage
-`PERMISSION_VALIDATION`). A failed probe there fails the index attempt and,
-unless the error is an `UnexpectedValidationError` or the attempt is a
-backfill, pauses the pair. Named capability checks run only in capability-check
+`PERMISSION_VALIDATION`). A failed probe there fails the index attempt. It also
+pauses the pair, unless `leave_connector_active` is true, the error is an
+`UnexpectedValidationError`, the source was unavailable
+(`connectors/capability_checks/generic_row.py:is_source_unavailable`), or the
+attempt is a backfill. Named capability checks run only in capability-check
 runs.
 
 ## Contracts and traps

@@ -6,9 +6,9 @@ called ``sp_client_id`` or ``teams_client_id``.
 
 Callers keep their own "app is not initialized" and "token acquisition failed"
 guards, and they do not agree on the exception type. Raising
-``ConnectorValidationError`` cancels the index attempt and counts toward the
-threshold that marks a credential invalid, so it is not interchangeable with
-``RuntimeError``.
+``ConnectorValidationError`` during the fetch cancels the index attempt and
+counts toward the threshold that marks the cc-pair invalid, unless it wraps an
+unavailable source. So it is not interchangeable with ``RuntimeError``.
 """
 
 import base64

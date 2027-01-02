@@ -11,6 +11,7 @@ from onyx.connectors.cross_connector_utils.rate_limit_wrapper import rl_requests
 from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialExpiredError,
+    SourceApiError,
     UnexpectedValidationError,
 )
 from onyx.connectors.interfaces import (
@@ -36,12 +37,12 @@ _CODA_BASE_URL = "https://coda.io/apis/v1"
 logger = setup_logger()
 
 
-class CodaClientRequestFailedError(ConnectionError):
+class CodaClientRequestFailedError(SourceApiError):
     def __init__(self, message: str, status_code: int):
         super().__init__(
-            f"Coda API request failed with status {status_code}: {message}"
+            f"Coda API request failed with status {status_code}: {message}",
+            status_code=status_code,
         )
-        self.status_code = status_code
 
 
 class CodaDoc(BaseModel):

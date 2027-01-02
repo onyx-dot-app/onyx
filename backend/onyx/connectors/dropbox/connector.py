@@ -2,7 +2,12 @@ from io import BytesIO
 from typing import Any
 
 from dropbox import Dropbox
-from dropbox.exceptions import ApiError, AuthError
+from dropbox.exceptions import (
+    ApiError,
+    AuthError,
+    InternalServerError,
+    RateLimitError,
+)
 from dropbox.files import FileMetadata, FolderMetadata
 
 from onyx.configs.app_configs import DROPBOX_CONNECTOR_SIZE_THRESHOLD, INDEX_BATCH_SIZE
@@ -11,6 +16,7 @@ from onyx.connectors.exceptions import (
     ConnectorValidationError,
     CredentialInvalidError,
     InsufficientPermissionsError,
+    UnexpectedValidationError,
 )
 from onyx.connectors.interfaces import (
     GenerateDocumentsOutput,
@@ -173,6 +179,10 @@ class DropboxConnector(LoadConnector, PollConnector):
             raise ConnectorValidationError(
                 f"Unexpected Dropbox error during validation: {e.user_message_text or e}"
             )
+        except (InternalServerError, RateLimitError) as e:
+            raise UnexpectedValidationError(
+                f"Dropbox did not answer the validation: {e}"
+            ) from e
         except Exception as e:
             raise Exception(f"Unexpected error during Dropbox settings validation: {e}")
 

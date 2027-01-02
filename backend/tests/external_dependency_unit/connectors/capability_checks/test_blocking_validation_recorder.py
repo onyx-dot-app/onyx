@@ -12,6 +12,7 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock
 
 import pytest
+import requests
 from sqlalchemy.orm import Session
 
 from onyx.background.indexing import run_docfetching
@@ -601,6 +602,64 @@ def test_a_refused_token_sets_a_personal_index_user_pair_invalid(
             include_permissions=False,
             leave_connector_active=False,
         )
+
+    db_session.refresh(cc_pair)
+    assert cc_pair.status == expected_status
+
+
+def _start_run(db_session: Session, attempt: IndexAttempt) -> None:
+    run_docfetching._get_connector_runner(
+        db_session=db_session,
+        attempt=attempt,
+        batch_size=16,
+        start_time=datetime.now(timezone.utc),
+        end_time=datetime.now(timezone.utc),
+        include_permissions=False,
+        leave_connector_active=False,
+    )
+
+
+@pytest.mark.usefixtures("tenant_context")
+@pytest.mark.parametrize("fails_at", ["instantiation", "validation"])
+@pytest.mark.parametrize(
+    ("error", "handled", "expected_status"),
+    [
+        (
+            ConnectorValidationError("DNS resolution failed"),
+            requests.ConnectionError("name resolution"),
+            ConnectorCredentialPairStatus.ACTIVE,
+        ),
+        (
+            CredentialInvalidError("The source refused the token."),
+            requests.ConnectionError("name resolution"),
+            ConnectorCredentialPairStatus.PAUSED,
+        ),
+        (
+            ConnectorValidationError("No spaces found"),
+            None,
+            ConnectorCredentialPairStatus.PAUSED,
+        ),
+    ],
+)
+def test_only_an_unavailable_source_leaves_the_pair_active(
+    db_session: Session,
+    docfetching_validation: tuple[IndexAttempt, MagicMock],
+    fails_at: str,
+    error: Exception,
+    handled: Exception | None,
+    expected_status: ConnectorCredentialPairStatus,
+) -> None:
+    attempt, instantiate_mock = docfetching_validation
+    error.__context__ = handled
+    if fails_at == "instantiation":
+        instantiate_mock.side_effect = error
+    else:
+        instantiate_mock.return_value.validate_connector_settings.side_effect = error
+    cc_pair = attempt.connector_credential_pair
+    assert cc_pair.status == ConnectorCredentialPairStatus.ACTIVE
+
+    with pytest.raises(type(error)):
+        _start_run(db_session, attempt)
 
     db_session.refresh(cc_pair)
     assert cc_pair.status == expected_status

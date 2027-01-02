@@ -133,7 +133,7 @@ class HubSpotApiError(SourceApiError):
         return self.status_code
 
 
-class HubSpotConnectionError(Exception):
+class HubSpotConnectionError(ConnectionError):
     """HubSpot did not answer a call: the connection failed or timed out."""
 
     def __init__(self, operation: str, *, timed_out: bool, detail: str) -> None:
