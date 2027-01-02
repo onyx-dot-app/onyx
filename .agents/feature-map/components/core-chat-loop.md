@@ -339,21 +339,25 @@ termination grace period is much shorter, so it ends running turns first
    session before file loading. Cloud infrastructure drops idle connections
    during long runs.
    The preparation, `tools/tool_constructor.py:construct_tools` and
-   `chat/delegation.py:delegated_child_setup` hold one
-   session while they open more. They wait in
-   `db/engine/sql_engine.py:nested_session_slot` first, or a burst of turns
-   takes the whole pool and each turn waits for another until the timeout. Each
-   engine has its own slots (`db/engine/session_slots.py`), given in the order
-   of the waiters. A waiter takes back a slot that is held for more than 120
-   seconds. A Stop ends the wait of `construct_tools`. A message in a saved chat
-   claims the chat before it waits, so the chat refuses a second message in that
-   time. It, a handed-over turn
-   and an agent host renew their admission while they wait. A resume that lost its
-   admission there writes no end: the response stays suspended for the next
-   dispatch (`chat/run_store.py:RETRYABLE_RESUME_ERRORS`). The control thread of a
-   turn, which resumes a parked called agent, waits only 2 seconds for each slot
-   (`chat/delegation.py:delegate_slot_wait_check`): it renews leases and reads
-   Stop. A later poll tries again.
+   `chat/delegation.py:delegated_child_setup` hold one session while they open
+   more. They wait in `db/engine/sql_engine.py:nested_session_slot` first, or a
+   burst of turns takes the whole pool and each turn waits for another until the
+   timeout. Each engine has its own slots (`db/engine/session_slots.py`), given
+   in the order of the waiters. A waiter takes back a slot that is held for
+   longer than `_LOST_AFTER_S`.
+   - A message in a saved chat claims the chat before it waits, and the send
+     route refuses a message while a turn holds the chat. Without these two, a
+     second message that waits is answered too.
+   - A turn that holds its chat and an agent host renew their admission while
+     they wait. A resume that lost its admission there writes no end: the
+     response stays suspended for the next dispatch
+     (`chat/run_store.py:RETRYABLE_RESUME_ERRORS`).
+   - A Stop ends the wait of a run in `construct_tools`. An agent host does not
+     see a Stop there. A Stop in the wait of the preparation acts when the turn
+     publishes its response.
+   - The control thread of a turn, which resumes a parked called agent, renews
+     leases and reads Stop, so its wait ends after `_CONTROL_THREAD_SLOT_WAIT_S`
+     (`chat/delegation.py:delegate_slot_wait_check`) and a later poll tries again.
 5. `presentation-does-not-drive-execution` **Rendering never drives execution.**
    Runtime state owns model and tool progress. `ResponsePresenter` and
    `chat/renderer.py:MessageRenderer` only read events and saved steps to make

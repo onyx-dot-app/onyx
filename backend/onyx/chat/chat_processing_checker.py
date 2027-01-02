@@ -19,6 +19,7 @@ logger = setup_logger()
 
 PREFIX = "chatprocessing"
 FENCE_PREFIX = f"{PREFIX}_fence"
+CHAT_BUSY = "This chat session is still processing its previous message."
 PREPARATION_LEASE_SECONDS = 120
 ACTIVE_LEASE_SECONDS = 60
 _WAIT_RENEWAL_INTERVAL_SECONDS = 30
@@ -97,7 +98,7 @@ class ChatTurnAdmission:
             ):
                 raise OnyxError(
                     OnyxErrorCode.CONFLICT,
-                    "This chat session is still processing its previous message.",
+                    CHAT_BUSY,
                 )
             self._last_refresh = started
             self.cache.set(_get_fence_key(session_id), 0, ex=self._lease_seconds)
