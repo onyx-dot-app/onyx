@@ -132,6 +132,8 @@ from onyx.db.index_attempt import (
 )
 from onyx.db.index_attempt_metrics import (
     IndexAttemptStage,
+    buffer_stage_events,
+    flush_stage_events,
     safe_record_single_event,
     time_stage,
 )
@@ -1944,6 +1946,7 @@ def _record_docprocessing_failure_persistent(
     # Mark the batch complete with zero counts so check_indexing_completion
     # doesn't wait forever for this batch. Best-effort: if the DB write fails
     # we still return cleanly.
+    flush_stage_events()
     try:
         with get_session_with_current_tenant() as db_session:
             IndexingCoordination.update_batch_completion_and_docs(
@@ -1962,6 +1965,7 @@ def _record_docprocessing_failure_persistent(
         )
 
 
+@buffer_stage_events()
 def _docprocessing_task(
     index_attempt_id: int,
     cc_pair_id: int,
@@ -2005,6 +2009,7 @@ def _docprocessing_task(
             task_logger.warning(
                 f"Chunk indexing usage limit exceeded for tenant {tenant_id}: {e.detail}"
             )
+            flush_stage_events()
             with get_session_with_current_tenant() as db_session:
                 from onyx.db.index_attempt import mark_attempt_failed
 
@@ -2070,6 +2075,7 @@ def _docprocessing_task(
             # the count leaves it to be sent again. A delete error after the
             # count must not count the batch again, so it is only logged; the
             # attempt's cleanup removes the batch.
+            flush_stage_events()
             with get_session_with_current_tenant() as db_session:
                 IndexingCoordination.update_batch_completion_and_docs(
                     db_session=db_session,
@@ -2253,6 +2259,9 @@ def _docprocessing_task(
                 # Log but don't fail indexing if usage tracking fails
                 task_logger.warning(f"Failed to track chunk indexing usage: {e}")
 
+        # The update below can complete the attempt. Its stages come first, here
+        # and on each other path that ends the batch.
+        flush_stage_events()
         with get_session_with_current_tenant() as db_session:
             with time_stage(IndexAttemptStage.COORDINATION_UPDATE, index_attempt_id):
                 IndexingCoordination.update_batch_completion_and_docs(
