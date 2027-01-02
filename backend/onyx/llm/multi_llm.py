@@ -89,6 +89,7 @@ from onyx.llm.model_capabilities import (
     openai_chat_variant_rejects_reasoning,
     openai_model_rejects_reasoning_effort,
     openai_model_supports_reasoning_none,
+    parse_gemini_version,
     qwen_highest_effort_is_xhigh,
     resolve_reasoning_param_style,
 )
@@ -200,6 +201,9 @@ if TYPE_CHECKING:
 # Azure api-versions that route to the modern /openai/v1/* surface. Mirrors
 # LiteLLM's BaseAzureLLM._is_azure_v1_api_version.
 _AZURE_V1_API_VERSIONS = frozenset({"preview", "latest", "v1"})
+
+# Vertex normally sends only a role, terminal event and usage without content.
+_GEMINI_EMPTY_STREAM_METADATA_LIMIT = 8
 
 _VERTEX_ANTHROPIC_MODELS_REJECTING_STREAM_OPTIONS = (
     "claude-opus-4-5",
@@ -359,9 +363,10 @@ def _rejects_strict_tools(error: "BadRequestError") -> bool:
 
 
 class ProviderOperation(BaseModel):
-    """Diagnostics for one provider call, including its retry attempts."""
+    """State for one provider call, including its retry attempts."""
 
     request_params: GenerationRequestParams | None = None
+    retry_empty_response: bool = False
 
 
 def _event_with_request_params(
@@ -2209,7 +2214,7 @@ class LitellmLLM(LLM):
         ``stall_timeout_s`` bounds the gap between deltas, not the whole run. A
         stream takes no total timeout: its consumer sees progress and owns the
         end-to-end deadline, and some runs (deep research reports) take many
-        minutes.
+        minutes. Vertex Gemini chat can retry a stream that ends without content.
         """
         from litellm import CustomStreamWrapper as LiteLLMCustomStreamWrapper
         from litellm import HTTPHandler
@@ -2239,8 +2244,7 @@ class LitellmLLM(LLM):
             LLMRateLimitError,
         )
         max_attempts: int = 1 + LLM_FIRST_CHUNK_MAX_RETRIES
-        yielded_any: bool = False
-        finished: bool = False
+        retry_empty_response = operation is not None and operation.retry_empty_response
 
         # HTTPHandler Threading & Connection Pool Notes:
         # =============================================
@@ -2271,6 +2275,9 @@ class LitellmLLM(LLM):
         #    - Per-request HTTPHandler eliminates cross-thread interference
         for attempt in range(max_attempts):
             check_cancelled()
+            yielded_any = False
+            finish_reason: str | None = None
+            pending_metadata: list[ModelResponseStream] = []
             opened: list[httpx.Response] = []
             client = None
             if self._uses_isolated_client():
@@ -2305,7 +2312,6 @@ class LitellmLLM(LLM):
                 routed_model: str | None = None
                 stream_started = time.monotonic()
                 chunk_count = 0
-                finish_reason: str | None = None
                 logger.debug(
                     "LLM stream for %s started (attempt %d/%d)",
                     self.config.model_name,
@@ -2330,16 +2336,17 @@ class LitellmLLM(LLM):
                     # The stream ends at end of body, not at finish_reason; a
                     # gap between these two log lines is time spent waiting
                     # for the provider to close the stream.
-                    if finish_reason is None and model_response.choice.finish_reason:
-                        finish_reason = model_response.choice.finish_reason
-                        logger.debug(
-                            "LLM stream for %s sent finish_reason=%s after %.1fs "
-                            "and %d chunks",
-                            self.config.model_name,
-                            finish_reason,
-                            time.monotonic() - stream_started,
-                            chunk_count,
-                        )
+                    if chunk_finish_reason := model_response.choice.finish_reason:
+                        if finish_reason is None:
+                            logger.debug(
+                                "LLM stream for %s sent finish_reason=%s after %.1fs "
+                                "and %d chunks",
+                                self.config.model_name,
+                                chunk_finish_reason,
+                                time.monotonic() - stream_started,
+                                chunk_count,
+                            )
+                        finish_reason = chunk_finish_reason
 
                     chunk_routed: str | None = self._routed_model(model_response.model)
                     if chunk_routed and chunk_routed != routed_model:
@@ -2348,8 +2355,24 @@ class LitellmLLM(LLM):
                     if model_response.usage:
                         self._track_llm_cost(model_response.usage, routed_model)
 
+                    if retry_empty_response and not yielded_any:
+                        delta = model_response.choice.delta
+                        # Hold only the small Gemini metadata prefix. Reasoning and
+                        # partial tool calls must reach the consumer immediately.
+                        if len(
+                            pending_metadata
+                        ) < _GEMINI_EMPTY_STREAM_METADATA_LIMIT and not (
+                            delta.content
+                            or delta.tool_calls
+                            or delta.reasoning_content
+                            or delta.thinking_blocks
+                            or delta.thinking_started
+                        ):
+                            pending_metadata.append(model_response)
+                            continue
+                        yield from pending_metadata
+                        pending_metadata.clear()
                     yielded_any = True
-                    finished = finished or bool(model_response.choice.finish_reason)
                     yield model_response
                 logger.debug(
                     "LLM stream for %s ended after %.1fs: %d chunks, finish_reason=%s",
@@ -2358,26 +2381,45 @@ class LitellmLLM(LLM):
                     chunk_count,
                     finish_reason,
                 )
+                if (
+                    retry_empty_response
+                    and not yielded_any
+                    and finish_reason in (None, "stop")
+                    and attempt < max_attempts - 1
+                ):
+                    logger.warning(
+                        "Retrying Gemini stream for %s after an empty response "
+                        "(attempt=%d/%d, finish_reason=%s)",
+                        self.config.model_name,
+                        attempt + 1,
+                        max_attempts,
+                        finish_reason,
+                    )
+                    continue
+                yield from pending_metadata
                 return
             except retryable_exceptions as e:
                 check_cancelled()
                 # The stream ends at end of body, after the provider's terminal
                 # event; a transport error past finish_reason loses no answer.
-                if finished:
+                if finish_reason is not None:
                     logger.warning(
                         "Stream for model %s failed after finish_reason with %s; "
                         "keeping the complete response, which may lack usage",
                         self.config.model_name,
                         type(e).__name__,
                     )
+                    yield from pending_metadata
                     return
                 mapped = _as_onyx_llm_error(e)
                 rate_limit = mapped if isinstance(mapped, LLMRateLimitError) else None
                 if (
                     yielded_any
+                    or pending_metadata
                     or attempt >= max_attempts - 1
                     or (rate_limit is not None and _is_quota_error(rate_limit))
                 ):
+                    yield from pending_metadata
                     raise mapped
                 logger.warning(
                     "Retrying pre-chunk stream for model %s after %s on attempt %d/%d",
@@ -2485,8 +2527,19 @@ class LitellmLLM(LLM):
         self, request: GenerationRequest, context: GenerationContext | None = None
     ) -> Generator[GenerationEvent, None, None]:
         context = context or GenerationContext()
-        operation = ProviderOperation()
         accumulator = MessageAccumulator(request.tools)
+        retry_empty_response = (
+            self.config.model_provider == LlmProviderNames.VERTEX_AI
+            and any(
+                parse_gemini_version(name) is not None
+                for name in resolve_model_identity_names(
+                    self.config.model_name,
+                    self.config.deployment_name,
+                    self.config.base_model,
+                )
+            )
+        )
+        operation = ProviderOperation(retry_empty_response=retry_empty_response)
         messages, cache_stats = prepare_request_messages(request, self.config)
         definitions, tool_choice = self._prepare_tools(request)
         tools = serialize_tools(definitions) or None
@@ -2542,11 +2595,16 @@ class LitellmLLM(LLM):
                         request_params_sent = True
                     yield event
                 signal.check()
-                if not (
-                    accumulator.message.text
-                    or accumulator.message.thinking
-                    or accumulator.message.thinking_blocks
-                    or accumulator.message.tool_calls
+                if (
+                    not accumulator.message.text
+                    and not accumulator.message.tool_calls
+                    and (
+                        retry_empty_response
+                        or not (
+                            accumulator.message.thinking
+                            or accumulator.message.thinking_blocks
+                        )
+                    )
                 ):
                     logger.warning(
                         "Empty generation: provider=%s model=%s stop_reason=%s chunks=%s",
