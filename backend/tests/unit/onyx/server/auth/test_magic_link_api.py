@@ -2,6 +2,7 @@
 email carries, what a click gets back, and the playground's two extra rules."""
 
 import hashlib
+import threading
 from collections.abc import Callable, Iterator
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -101,6 +102,20 @@ def _playground(hooks: dict[str, Any]) -> Callable[..., Any]:
 
 
 class TestRequest:
+    @pytest.mark.usefixtures("mail_is_configured")
+    def test_the_email_is_sent_on_the_threads_for_sign_in_emails(
+        self, client: TestClient, address_passes: dict[str, MagicMock]
+    ) -> None:
+        """A mail server that hangs must not take the threads of password checks."""
+        threads: list[str] = []
+        address_passes["send"].side_effect = lambda *_args: threads.append(
+            threading.current_thread().name
+        )
+        response = client.post("/auth/magic-link/request", json={"email": EMAIL})
+        assert response.status_code == 202
+        assert len(threads) == 1
+        assert threads[0].startswith("auth-email")
+
     @pytest.mark.usefixtures("mail_is_configured")
     def test_a_work_address_gets_a_link_and_nothing_else(
         self, client: TestClient, address_passes: dict[str, MagicMock]

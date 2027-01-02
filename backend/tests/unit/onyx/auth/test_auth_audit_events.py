@@ -7,6 +7,8 @@ pattern). Emission itself is covered in tests/unit/onyx/utils/test_audit.py.
 """
 
 import logging
+import threading
+from collections.abc import Awaitable, Callable
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -235,3 +237,37 @@ async def test_workspace_move_during_login(
 
     assert audit_events(caplog)[0]["tenant_id"] == "tenant_original"
     resolve.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@patch("onyx.auth.users.get_security_settings", MagicMock())
+@patch("onyx.auth.users.verify_email_domain", MagicMock())
+@patch("onyx.auth.users.get_user_count", AsyncMock(return_value=1))
+@patch("onyx.auth.users.EMAIL_CONFIGURED", True)
+@pytest.mark.parametrize(
+    ("hook", "sender"),
+    [
+        (UserManager.on_after_forgot_password, "send_forgot_password_email"),
+        (UserManager.on_after_request_verify, "send_user_verification_email"),
+    ],
+)
+async def test_account_emails_are_sent_on_their_own_threads(
+    hook: Callable[..., Awaitable[None]], sender: str
+) -> None:
+    """A mail server can take 30 seconds to answer. On the event loop, all requests
+    would wait. On asyncio's default threads, the password checks would."""
+    threads: list[threading.Thread] = []
+    user = MagicMock(id="u-1", email="user@example.com")
+    manager = UserManager(MagicMock())
+
+    with (
+        patch("onyx.auth.users._tenant_for_email", return_value="public"),
+        patch(
+            f"onyx.auth.users.{sender}",
+            side_effect=lambda *_a, **_k: threads.append(threading.current_thread()),
+        ),
+    ):
+        await hook(manager, user, token="tok", request=None)
+
+    assert len(threads) == 1
+    assert threads[0].name.startswith("auth-email")

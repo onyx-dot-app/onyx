@@ -12,8 +12,8 @@ On the playground, EE hooks add the free-mail refusal and the join-or-new
 question (``ee/onyx/server/tenants/provisioning.py``).
 """
 
-import asyncio
 import uuid
+from functools import partial
 from typing import Literal
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -21,7 +21,7 @@ from fastapi_users.authentication import Strategy
 from fastapi_users.router.common import ErrorCode
 from pydantic import BaseModel, EmailStr
 
-from onyx.auth.email_utils import send_magic_link_email
+from onyx.auth.email_utils import AUTH_EMAIL_POOL, send_magic_link_email
 from onyx.auth.magic_link import (
     MAGIC_LINK_BROWSER_COOKIE,
     MAGIC_LINK_USE_SSO_CODE,
@@ -43,6 +43,7 @@ from onyx.auth.users import (
     signup_code_from_request,
     verify_email_domain,
 )
+from onyx.auth.utils import run_auth_lookup
 from onyx.configs.app_configs import (
     EMAIL_CONFIGURED,
     MAGIC_LINK_TTL_SECONDS,
@@ -157,7 +158,9 @@ async def request_magic_link(
     token = await store_magic_link(record)
     link = add_url_params(f"{WEB_DOMAIN}{MAGIC_LINK_WEB_PATH}", {"token": token})
     try:
-        await asyncio.to_thread(send_magic_link_email, email, link)
+        await run_auth_lookup(
+            AUTH_EMAIL_POOL, partial(send_magic_link_email, email, link)
+        )
     except Exception as e:
         logger.exception("Failed to send the magic link email")
         # Nothing reached the inbox, so the address may ask again at once.
