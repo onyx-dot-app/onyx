@@ -109,6 +109,7 @@ The chart sets `POSTGRES_HOST`, `REDIS_HOST`, `OPENSEARCH_HOST`, and `S3_ENDPOIN
   <Accordion title="NGINX">
     - With `nginx.enabled: false`, your ingress must remove the `/api` prefix before requests reach the API Service. The bundled NGINX does this.
     - `ingress.enabled: true` creates Ingress objects that use ingress-nginx annotations and cert-manager.
+    - The bundled NGINX compresses a fixed list of large API responses that hold no credentials. To do the same in your own NGINX, keep your own route to the API Service. Add only the `gzip` lines from `templates/nginx-conf.yaml` in the chart, for the same list of paths. Do not turn on gzip for all of `/api`, because some responses hold credentials. With ingress-nginx, do not use `use-gzip` for this, because it applies to all routes of the controller. The chart does not set compression for `ingress.enabled: true`, so this needs your own configuration.
     - The bundled NGINX also routes SAML and MCP paths. Read `templates/nginx-conf.yaml` in the chart before you replace it.
   </Accordion>
 </AccordionGroup>

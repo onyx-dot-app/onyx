@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.18.2
+version: 0.18.3
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,11 +20,9 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: security
-      description: The bundled ingress-nginx subchart moves from 4.13.3 to
-        4.13.9 (controller v1.13.9, the last 1.13 patch release). The
-        controller pods restart once. If you mirror images, mirror
-        controller v1.13.9 and kube-webhook-certgen v1.6.9 before you upgrade.
+    - kind: changed
+      description: The bundled NGINX compresses the large JSON responses of
+        the API that hold no credentials. The controller pods restart once.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it
