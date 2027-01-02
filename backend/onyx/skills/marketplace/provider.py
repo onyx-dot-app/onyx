@@ -34,7 +34,9 @@ class GitHubMarketplaceAdapter:
         )
 
     def resolve_revision(self) -> str:
-        return resolve_github_revision(self._source(), self.authorization).revision
+        return resolve_github_revision(
+            self._source(), self.authorization, login_first=True
+        ).revision
 
     def fetch(self, revision: str) -> bytes:
         return download_github_archive(

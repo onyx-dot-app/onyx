@@ -129,10 +129,21 @@ class TestDownloadGithubArchive:
             status_code=302,
             headers={"Location": "https://codeload.github.com/signed/archive"},
         )
+        # A renamed repository redirects to its API URL by id first.
+        renamed_response = _mock_response(
+            [],
+            status_code=301,
+            headers={"Location": "https://api.github.com/repositories/1/tarball/HEAD"},
+        )
         archive_response = _mock_response([b"archive"])
         with patch(
             "onyx.utils.github.ssrf_safe_get",
-            side_effect=[public_response, redirect_response, archive_response],
+            side_effect=[
+                public_response,
+                renamed_response,
+                redirect_response,
+                archive_response,
+            ],
         ) as mock_get:
             download_github_archive(
                 _SOURCE,
@@ -141,12 +152,13 @@ class TestDownloadGithubArchive:
                 max_size_bytes=500 * 1024 * 1024,
             )
 
-        public_request, authenticated_request, archive_request = (
+        public_request, *authenticated_requests, archive_request = (
             call.kwargs for call in mock_get.call_args_list
         )
         assert public_request["headers"] is None
-        assert authenticated_request["headers"]["Authorization"] == "Bearer ghp_secret"
-        assert authenticated_request["follow_redirects"] is False
+        for request in authenticated_requests:
+            assert request["headers"]["Authorization"] == "Bearer ghp_secret"
+            assert request["follow_redirects"] is False
         assert archive_request["headers"] is None
 
     def test_omits_authorization_header_when_no_token(self) -> None:

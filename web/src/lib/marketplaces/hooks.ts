@@ -128,7 +128,9 @@ export function useMarketplace(marketplaceId: string | null) {
     errorHandlingFetcher,
     {
       refreshInterval: (latest) =>
-        latest !== undefined && marketplaceSyncState(latest) === "syncing"
+        latest !== undefined &&
+        (marketplaceSyncState(latest) === "syncing" ||
+          latest.sync_on_push === "waiting")
           ? POLL_MS
           : 0,
       onErrorRetry: skipRetryOnAuthError,

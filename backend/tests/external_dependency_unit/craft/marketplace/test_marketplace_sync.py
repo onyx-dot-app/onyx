@@ -21,6 +21,7 @@ from onyx.db.marketplace import MARKETPLACE_CHANGED_DURING_SYNC, CurrentSyncedPl
 from onyx.db.models import PluginSkill, PluginVersion, User, UserIntegrationPreference
 from onyx.db.plugin import lock_plugin
 from onyx.db.skill import delete_skill, list_chat_skills, skill_user_states
+from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.connection_models import ConnectionSecret
 from onyx.skills.ingest import delete_bundle_blob
@@ -178,7 +179,24 @@ def test_sync_adds_a_version_when_equal_files_hold_other_skills(
     assert sync.sync_marketplace(marketplace.id, full=True).versioned == []
 
 
+@pytest.mark.parametrize(
+    ("file", "content"),
+    [
+        ("skills/alpha/SKILL.md", b"no frontmatter"),
+        # Text that PostgreSQL cannot store blocks only its own entry.
+        (
+            "skills/alpha/SKILL.md",
+            b'---\nname: alpha\ndescription: "a\\ud800"\n---\nText.\n',
+        ),
+        (
+            ".claude-plugin/plugin.json",
+            b'{"name": "alpha", "description": "a\\ud800"}',
+        ),
+    ],
+)
 def test_blocked_entry_keeps_its_plugin(
+    file: str,
+    content: bytes,
     db_session: Session,
     users: tuple[User, User, User],
     fake_github: FakeGitHub,
@@ -195,7 +213,7 @@ def test_blocked_entry_keeps_its_plugin(
     version_id = plugin.current_version_id
 
     files = plugin_files("alpha")
-    files["plugins/alpha/skills/alpha/SKILL.md"] = b"no frontmatter"
+    files[f"plugins/alpha/{file}"] = content
     fake_github.push(OWNER, REPO, files)
     result = sync.sync_marketplace(marketplace.id, full=True)
     assert result.status == MarketplaceSyncStatus.APPLIED
@@ -210,6 +228,7 @@ def test_blocked_entry_keeps_its_plugin(
             "reason": result_reason(reload(db_session, marketplace).last_sync_result),
             "reason_code": None,
             "unused_parts": [],
+            "retry": False,
         }
     ]
 
@@ -318,7 +337,7 @@ def test_paths_that_are_not_utf8_block_only_their_plugins(
 def result_reason(results: list[dict[str, Any]] | None) -> str:
     assert results
     reason = results[0]["reason"]
-    assert isinstance(reason, str) and "SKILL.md" in reason
+    assert isinstance(reason, str) and reason
     return reason
 
 
@@ -992,7 +1011,7 @@ def test_a_batch_downloads_with_no_earlier_archive_in_memory(
 
     def counting_fetch(
         adapter: GitHubMarketplaceAdapter, source: GitHubRepoSource
-    ) -> RepositoryArchive | str:
+    ) -> RepositoryArchive | OnyxError:
         if source.repo == "two":
             gc.collect()
             live_at_second_fetch.append(

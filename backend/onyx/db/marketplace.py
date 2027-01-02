@@ -185,8 +185,8 @@ def list_github_marketplaces(
 def list_marketplaces_due_for_sync(
     synced_before: datetime, db_session: Session
 ) -> list[UUID]:
-    """The GitHub marketplaces that never synced or last synced before
-    ``synced_before``."""
+    """The GitHub marketplaces that never synced, last synced before
+    ``synced_before``, or have a push that no sync has read."""
     return list(
         db_session.scalars(
             select(Marketplace.id)
@@ -195,10 +195,33 @@ def list_marketplaces_due_for_sync(
                 or_(
                     Marketplace.last_synced_at.is_(None),
                     Marketplace.last_synced_at < synced_before,
+                    Marketplace.webhook_pushed_at.is_not(None),
                 ),
             )
             .order_by(Marketplace.id)
         ).all()
+    )
+
+
+def get_marketplace_pushed_at(
+    marketplace_id: UUID, db_session: Session
+) -> datetime | None:
+    return db_session.scalar(
+        select(Marketplace.webhook_pushed_at).where(Marketplace.id == marketplace_id)
+    )
+
+
+def clear_marketplace_push__no_commit(
+    marketplace_id: UUID, pushed_at: datetime, db_session: Session
+) -> None:
+    """Does nothing when a newer push came after ``pushed_at``."""
+    db_session.execute(
+        update(Marketplace)
+        .where(
+            Marketplace.id == marketplace_id,
+            Marketplace.webhook_pushed_at == pushed_at,
+        )
+        .values(webhook_pushed_at=None)
     )
 
 
@@ -412,3 +435,25 @@ def replace_marketplace_login__no_commit(
     marketplace.last_error = None
     db_session.flush()
     return marketplace
+
+
+def set_marketplace_webhook__no_commit(
+    marketplace_id: UUID,
+    webhook_id: int,
+    secret: str,
+    user_id: UUID,
+    db_session: Session,
+    *,
+    replaces: int | None = None,
+) -> bool:
+    """False when the marketplace is gone or its webhook is not ``replaces``."""
+    marketplace = lock_github_marketplace(marketplace_id, db_session)
+    if marketplace is None or marketplace.webhook_id != replaces:
+        return False
+    marketplace.webhook_id = webhook_id
+    marketplace.webhook_secret = secret  # ty: ignore[invalid-assignment]
+    marketplace.webhook_user_id = user_id
+    marketplace.webhook_created_at = datetime.now(timezone.utc)
+    marketplace.webhook_reached_at = None
+    db_session.flush()
+    return True

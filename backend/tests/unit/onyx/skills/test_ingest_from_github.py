@@ -1,5 +1,7 @@
+import gzip
 import io
 import tarfile
+import zlib
 
 import pytest
 
@@ -167,3 +169,13 @@ def test_repository_archive_refuses_unsafe_paths(path: str) -> None:
 def test_repository_archive_needs_one_wrapper_folder() -> None:
     with pytest.raises(OnyxError, match="unexpected repository download"):
         read_repository_archive(tar_archive({"a": b"a", "b": b"b"}, wrapper=""))
+
+
+def test_an_archive_with_corrupt_data_is_an_unreadable_download() -> None:
+    raw = gzip.decompress(tar_archive({"a.bin": b"a" * 100_000}))
+    compressor = zlib.compressobj(wbits=31)
+    data = compressor.compress(raw[:50_000]) + compressor.flush(zlib.Z_FULL_FLUSH)
+    # A deflate block of the reserved type 3.
+    data += b"\x07" * 64
+    with pytest.raises(OnyxError, match="unreadable repository download"):
+        read_repository_archive(data)

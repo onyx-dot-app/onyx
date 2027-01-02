@@ -7,13 +7,13 @@ from typing import Final
 from urllib.parse import quote, unquote, urlparse
 
 import requests
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, JsonValue
 
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.utils.logger import setup_logger
 from onyx.utils.retry_after import parse_retry_after_seconds
-from onyx.utils.url import SSRFException, ssrf_safe_get
+from onyx.utils.url import SSRFException, ssrf_safe_get, ssrf_safe_request
 
 logger = setup_logger()
 
@@ -298,11 +298,17 @@ def _github_failure(
 
 
 def _github_api_get(
-    url: str, authorization_header: str | None
+    url: str, authorization_header: str | None, *, login_first: bool = False
 ) -> requests.Response | None:
     """A successful API answer, anonymous first and then with the login when
-    one exists and the anonymous answer failed. None when GitHub has no such
-    resource (404, or 422 for a ref that names no commit)."""
+    one exists and the anonymous answer failed. ``login_first`` asks with the
+    login before that. None when GitHub has no such resource (404, or 422 for
+    a ref that names no commit)."""
+    if login_first and authorization_header:
+        response = _github_get(url, authorization=authorization_header)
+        if response.status_code == 200:
+            return response
+        response.close()
     response = _github_get(url)
     used_authorization = False
     if response.status_code in _GITHUB_LOGIN_FALLBACK_STATUSES and authorization_header:
@@ -351,8 +357,11 @@ def resolve_github_revision(
     *,
     revision: str | None = None,
     subpath: str | None = None,
+    login_first: bool = False,
 ) -> GitHubRevision:
-    """Resolve a repository source to an immutable commit and optional subpath."""
+    """Resolve a repository source to an immutable commit and optional subpath.
+    GitHub caches an anonymous answer for up to a minute, so ``login_first``
+    is for a caller that needs a commit pushed just now."""
     normalized_subpath = subpath.rstrip("/") if subpath else None
     if normalized_subpath and (
         "\\" in normalized_subpath
@@ -388,6 +397,7 @@ def resolve_github_revision(
             response = _github_api_get(
                 f"{repository_url}/commits/{quote(candidate_ref, safe='')}",
                 authorization_header,
+                login_first=login_first,
             )
             if response is None:
                 continue
@@ -442,19 +452,27 @@ def download_github_archive(
         )
         if response.status_code != 200 and authorization_header is not None:
             response.close()
-            with _github_get(
+            archive_url = (
                 f"{GITHUB_API_BASE_URL}/repos/{encoded_owner}/{encoded_repo}"
-                f"/tarball/{encoded_revision}",
-                authorization=authorization_header,
-                follow_redirects=False,
-            ) as redirect_response:
-                if redirect_response.status_code not in {301, 302, 307, 308}:
-                    raise _github_failure(
-                        redirect_response.status_code,
-                        redirect_response.headers,
-                        used_authorization=True,
-                    )
-                archive_url = redirect_response.headers.get("Location", "")
+                f"/tarball/{encoded_revision}"
+            )
+            # A renamed repository first redirects to its new API URL, which
+            # needs the login too.
+            for _ in range(2):
+                with _github_get(
+                    archive_url,
+                    authorization=authorization_header,
+                    follow_redirects=False,
+                ) as redirect_response:
+                    if redirect_response.status_code not in {301, 302, 307, 308}:
+                        raise _github_failure(
+                            redirect_response.status_code,
+                            redirect_response.headers,
+                            used_authorization=True,
+                        )
+                    archive_url = redirect_response.headers.get("Location", "")
+                if not archive_url.startswith(f"{GITHUB_API_BASE_URL}/"):
+                    break
             if not archive_url:
                 raise OnyxError(
                     OnyxErrorCode.BAD_GATEWAY,
@@ -491,3 +509,99 @@ def download_github_archive(
             return b"".join(archive_chunks)
 
     return _with_github_retries(attempt)
+
+
+def _hook_request(
+    method: str,
+    source: GitHubSource,
+    authorization_header: str,
+    path: str = "",
+    body: JsonValue = None,
+) -> requests.Response | None:
+    """One repository hooks API call, or None when GitHub cannot be reached."""
+    repository = f"{quote(source.owner, safe='')}/{quote(source.repo, safe='')}"
+
+    def send(url: str) -> requests.Response:
+        return ssrf_safe_request(
+            url,
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": authorization_header,
+            },
+            timeout=_GITHUB_FETCH_TIMEOUT_SECONDS,
+            method=method,
+            json=body,
+        )
+
+    try:
+        response = send(f"{GITHUB_API_BASE_URL}/repos/{repository}/hooks{path}")
+        # A renamed repository redirects to its API URL by id.
+        renamed_url = response.headers.get("Location", "")
+        if response.status_code == 307 and renamed_url.startswith(
+            f"{GITHUB_API_BASE_URL}/"
+        ):
+            response = send(renamed_url)
+        return response
+    except (SSRFException, requests.RequestException) as exc:
+        logger.warning("GitHub hook %s on %s failed: %s", method, repository, exc)
+        return None
+
+
+def save_github_push_hook(
+    source: GitHubSource,
+    authorization_header: str,
+    *,
+    url: str,
+    secret: str,
+    hook_id: int | None,
+) -> int | None:
+    """The id of the webhook that sends each push to ``url``: ``hook_id``
+    updated, or a new one when GitHub has no such hook. None when GitHub
+    refuses, for example to a login that is not a repository admin."""
+    config = {"url": url, "content_type": "json", "secret": secret}
+    if hook_id is not None:
+        response = _hook_request(
+            "PATCH",
+            source,
+            authorization_header,
+            f"/{hook_id}",
+            {"active": True, "config": config},
+        )
+        if response is None or response.status_code != 404:
+            updated = response is not None and response.status_code == 200
+            return hook_id if updated else None
+    body: JsonValue = {"name": "web", "events": ["push"], "config": config}
+    response = _hook_request("POST", source, authorization_header, body=body)
+    if response is None or response.status_code != 201:
+        logger.info("GitHub refused a push webhook on %s/%s", source.owner, source.repo)
+        return None
+    try:
+        new_id = response.json()["id"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    return new_id if isinstance(new_id, int) else None
+
+
+def ping_github_hook(
+    source: GitHubSource, authorization_header: str, hook_id: int
+) -> None:
+    _hook_request("POST", source, authorization_header, f"/{hook_id}/pings")
+
+
+class GitHubHookCleanup(BaseModel):
+    """A hook to delete after a commit. The authorizations are read before the
+    delete, which can remove a login's GitHub connection."""
+
+    source: GitHubSource
+    hook_id: int
+    authorizations: list[str]
+
+    def delete(self) -> None:
+        """Best effort: a hook left behind gets 404 answers from Onyx. GitHub
+        refuses a login that is not a repository admin, so each one is tried."""
+        for authorization in self.authorizations:
+            response = _hook_request(
+                "DELETE", self.source, authorization, f"/{self.hook_id}"
+            )
+            if response is not None and response.status_code == 204:
+                return

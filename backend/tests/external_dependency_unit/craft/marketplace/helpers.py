@@ -14,6 +14,7 @@ from onyx.db.models import FileRecord, Marketplace, Plugin, User
 from onyx.skills.marketplace.models import GitHubMarketplaceConfig
 from tests.external_dependency_unit.craft.fake_github import (
     GOOD_TOKEN,
+    MEMBER_TOKEN,
 )
 from tests.unit.onyx.skills.marketplace_fixtures import CLAUDE, skill_md
 
@@ -49,8 +50,12 @@ def catalog_with(
 class Connections:
     def __init__(self) -> None:
         self.connected: set[UUID] = set()
+        # Connected, but not a repository admin.
+        self.members: set[UUID] = set()
 
     def authorization_for(self, user_id: UUID, _db_session: Session) -> str | None:
+        if user_id in self.members:
+            return MEMBER_TOKEN
         return GOOD_TOKEN if user_id in self.connected else None
 
 

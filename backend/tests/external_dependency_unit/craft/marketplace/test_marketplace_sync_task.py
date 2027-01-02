@@ -1,4 +1,6 @@
 from collections.abc import Iterator
+from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from unittest.mock import MagicMock, patch
 
@@ -12,6 +14,7 @@ from onyx.background.celery.versioned_apps.client import app as celery_app
 from onyx.cache.factory import get_cache_backend
 from onyx.cache.interface import CacheLock
 from onyx.configs.constants import OnyxCeleryTask
+from onyx.db.marketplace import list_marketplaces_due_for_sync
 from onyx.db.models import Marketplace, PluginVersion, User
 from onyx.db.plugin import lock_plugin
 from onyx.db.skill import delete_skill
@@ -104,6 +107,141 @@ def test_sync_now_during_a_sync_does_nothing(
     ).syncing
 
 
+@pytest.mark.parametrize(
+    ("push_at", "more", "fails", "fulls"),
+    [
+        # During a run: the run queues a full sync when it ends.
+        ("sync", False, False, [True]),
+        # Just after the run reads the pending push: the push queues its own sync.
+        ("read", False, False, [True]),
+        # While the run holds the lock, the push's own task would quit, so the
+        # run queues a full sync too.
+        ("delete", False, False, [True, True]),
+        # During a run that continues: the continuation is full.
+        ("sync", True, False, [True]),
+        # During a run that raises: no rerun now; the timed check retries it.
+        ("sync", False, True, []),
+    ],
+)
+def test_a_push_near_the_end_of_a_sync_gets_a_full_sync(
+    db_session: Session,
+    users: tuple[User, User, User],
+    marketplace_ids: list[Any],
+    send_task: MagicMock,
+    push_at: str,
+    more: bool,
+    fails: bool,
+    fulls: list[bool],
+) -> None:
+    owner = users[0]
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    cache = get_cache_backend()
+    real_pushed_at, real_delete = sync._pushed_at, cache.delete
+    reads = 0
+
+    def push(at: str) -> None:
+        if at == push_at:
+            row = reload(db_session, marketplace)
+            row.webhook_pushed_at = datetime.now(timezone.utc)
+            db_session.commit()
+            sync.request_marketplace_sync(marketplace.id, BackgroundTasks())
+
+    def pushed_at(marketplace_id: Any) -> datetime | None:
+        nonlocal reads
+        reads += 1
+        value = real_pushed_at(marketplace_id)
+        if reads == 2:
+            push("read")
+        return value
+
+    def delete(key: str) -> None:
+        real_delete(key)
+        if key == f"marketplace_syncing:{marketplace.id}":
+            push("delete")
+
+    def run(*_args: Any, **_kwargs: Any) -> MarketplaceSyncResult:
+        push("sync")
+        if fails:
+            raise RuntimeError("sync broke")
+        return MarketplaceSyncResult(
+            status=MarketplaceSyncStatus.APPLIED, more_to_store=more
+        )
+
+    with (
+        patch.object(sync, "sync_marketplace", run),
+        patch.object(sync, "_pushed_at", pushed_at),
+        patch.object(cache, "delete", delete),
+        patch.object(sync, "get_cache_backend", return_value=cache),
+        pytest.raises(RuntimeError) if fails else nullcontext(),
+    ):
+        sync.run_marketplace_sync(marketplace.id, full=not more)
+
+    assert [call.kwargs["kwargs"]["full"] for call in send_task.call_args_list] == fulls
+    assert sync.marketplace_syncing(marketplace.id) is not fails
+    # No finished sync read this push, so it still waits on the row.
+    assert reload(db_session, marketplace).webhook_pushed_at is not None
+
+
+def test_a_push_waits_until_a_sync_applies_it(
+    db_session: Session,
+    users: tuple[User, User, User],
+    fake_github: FakeGitHub,
+    connections: Connections,  # noqa: ARG001
+    marketplace_ids: list[Any],
+) -> None:
+    owner = users[0]
+    fake_github.push(OWNER, REPO, plugin_files("alpha"))
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    sync.run_marketplace_sync(marketplace.id, full=True)
+    long_ago = datetime.now(timezone.utc) - timedelta(days=1)
+
+    def due() -> bool:
+        db_session.expire_all()
+        return marketplace.id in list_marketplaces_due_for_sync(long_ago, db_session)
+
+    assert not due()
+    reload(db_session, marketplace).webhook_pushed_at = datetime.now(timezone.utc)
+    db_session.commit()
+    fake_github.push(OWNER, REPO, plugin_files("alpha", "beta"))
+    fake_github.scripted["/commits/"] = [(401, {})]
+    sync.run_marketplace_sync(marketplace.id, full=True)
+    assert reload(db_session, marketplace).last_error is not None
+    assert due()
+
+    sync.run_marketplace_sync(marketplace.id, full=True)
+    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha", "beta"}
+    assert not due()
+
+    # GitHub limits one remote repository: the rest applies, the push stays.
+    remote = {"source": "github", "repo": "acme/remote"}
+    files = plugin_files("alpha")
+    files[CLAUDE] = catalog_with(
+        [
+            {"name": "alpha", "source": "./plugins/alpha"},
+            {"name": "gamma", "source": remote},
+        ]
+    )
+    fake_github.push(OWNER, REPO, files)
+    fake_github.push("acme", "remote", {"skills/gamma/SKILL.md": skill_md("gamma")})
+    reload(db_session, marketplace).webhook_pushed_at = datetime.now(timezone.utc)
+    db_session.commit()
+    fake_github.scripted["acme/remote"] = [(429, {})] * 2
+    sync.run_marketplace_sync(marketplace.id, full=True)
+    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha"}
+    assert due()
+    # A continuation keeps the limited entry unread, so it settles nothing.
+    sync.run_marketplace_sync(marketplace.id, full=False)
+    assert due()
+    fake_github.scripted.clear()
+    sync.run_marketplace_sync(marketplace.id, full=True)
+    assert set(synced_plugins(db_session, marketplace.id)) == {"alpha", "gamma"}
+    assert not due()
+
+
 def test_syncing_flag_lives_as_long_as_the_lock_lease(
     db_session: Session,
     users: tuple[User, User, User],
@@ -151,6 +289,25 @@ def test_sync_now_sends_one_task_until_it_runs(
         (OnyxCeleryTask.SYNC_MARKETPLACE,)
     ]
     assert send_task.call_args.kwargs["kwargs"]["marketplace_id"] == str(marketplace.id)
+
+
+def test_a_queued_sync_that_no_worker_takes_stops_blocking_soon(
+    db_session: Session,
+    users: tuple[User, User, User],
+    marketplace_ids: list[Any],
+    send_task: MagicMock,
+) -> None:
+    owner = users[0]
+    marketplace = make_marketplace(
+        db_session, marketplace_ids, login=owner, owner=owner
+    )
+    api.sync_marketplace_now(
+        http_request(), marketplace.id, BackgroundTasks(), owner, db_session
+    )
+    assert send_task.call_count == 1
+    queued_ttl = get_cache_backend().ttl(f"marketplace_sync_queued:{marketplace.id}")
+    assert 0 < queued_ttl <= 5 * 60
+    assert send_task.call_args.kwargs["expires"] == sync.SYNC_TASK_EXPIRES_SECONDS
 
 
 def test_sync_now_after_a_failed_send_sends_again(
@@ -455,10 +612,14 @@ def test_a_chain_of_limited_syncs_ends_as_one_sync_without_limits(
         return real_sync(marketplace_id, lock, full=full)
 
     monkeypatch.setattr(sync, "sync_marketplace", recording_sync)
+    reload(db_session, limited).webhook_pushed_at = datetime.now(timezone.utc)
+    db_session.commit()
 
     sync.run_marketplace_sync(limited.id, full=True)
 
     assert len(runs) > 1
+    # The last run of the chain settles the push.
+    assert reload(db_session, limited).webhook_pushed_at is None
     assert runs == [True] + [False] * (len(runs) - 1)
     assert _synced_state(db_session, limited.id) == _synced_state(
         db_session, unlimited.id

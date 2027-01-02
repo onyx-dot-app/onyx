@@ -178,7 +178,7 @@ Public repositories require no sign-in, though GitHub enforces strict unauthenti
 
 ### Manage marketplaces and sync schedule
 
-Open **Customize → Plugins** and click **Add → Manage marketplaces** (or **View marketplaces** if you have read-only access). Click any row to view its **Overview** (source, GitHub login, last commit) and **Entries** tabs.
+Open **Customize → Plugins** and click **Add → Manage marketplaces** (or **View marketplaces** if you have read-only access). Click any row to view its **Overview** (source, GitHub login, last commit, **Sync on Push**) and **Entries** tabs.
 
 Each row's **...** menu provides:
 
@@ -189,8 +189,9 @@ Each row's **...** menu provides:
 | **Replace login** | Switches the marketplace to your GitHub connection (or unauthenticated for public repos) after a confirmation dialog that names the current login user. |
 | **Delete** | Deletes the marketplace and all of its plugins after listing every affected plugin. |
 
-Onyx syncs a marketplace when you add it, when you click **Sync now**, and after you replace the login.
+Onyx syncs a marketplace when you add it, when you click **Sync now**, after you replace the login, and when someone pushes to the repository.
 
+- **Sync on push**: when you add a marketplace or replace its login, Onyx adds a webhook to the GitHub repository. Only a GitHub user with admin access to the repository can add it. If GitHub refuses, or cannot reach your Onyx deployment (for example on a private network), **Sync on Push** shows the reason, and the other syncs continue.
 - **Scheduled resyncs**: by default, Onyx resyncs a marketplace when its last sync is older than 24 hours. Self-hosted operators can change the interval with the `MARKETPLACE_RESYNC_INTERVAL_HOURS` environment variable.
 - **Large marketplaces**: if a time or storage limit stops a sync, Onyx schedules another sync for the remaining entries.
 - **Content-locked plugins**: plugins synced from a marketplace cannot be edited, version-uploaded, restored, published, or deleted individually in Onyx. Update the source repository in GitHub and sync the marketplace instead. Removing an entry from `marketplace.json` deletes that plugin and its settings on the next sync.

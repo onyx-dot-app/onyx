@@ -2,6 +2,7 @@ import hashlib
 import io
 import json
 import threading
+from typing import Any
 from urllib.parse import unquote, urlparse
 
 import pytest
@@ -13,6 +14,8 @@ from tests.unit.onyx.skills.marketplace_fixtures import tar_archive
 API = "https://api.github.fake"
 ARCHIVE = "https://codeload.github.fake"
 GOOD_TOKEN = "Bearer fake-good-token"
+# Reads every repository and is an admin of none.
+MEMBER_TOKEN = "Bearer fake-member-token"
 
 
 def _sha(*parts: bytes) -> str:
@@ -55,6 +58,18 @@ class FakeGitHub:
         self.in_flight = 0
         self.max_in_flight = 0
         self._lock = threading.Lock()
+        # Repository webhooks by id. ``hook_create_status`` other than 201
+        # refuses a new one, as GitHub does for a login that is not an admin.
+        self.hooks: dict[int, dict[str, Any]] = {}
+        self.hook_create_status = 201
+        self.hook_update_status = 200
+        self.hook_count = 0
+        # Hook calls to a renamed repository redirect to its new name.
+        self.renamed: dict[tuple[str, str], tuple[str, str]] = {}
+        self.pinged: list[int] = []
+        # Anonymous commit answers by ref, as GitHub's cache gives them for up
+        # to a minute after a push.
+        self.stale_heads: dict[str, str] = {}
 
     def push(
         self,
@@ -141,7 +156,7 @@ class FakeGitHub:
                     },
                 )
             authorization = (headers or {}).get("Authorization")
-            if authorization is not None and authorization != GOOD_TOKEN:
+            if authorization not in (None, GOOD_TOKEN, MEMBER_TOKEN):
                 return self._response(401)
             parsed = urlparse(url)
             parts = [part for part in parsed.path.split("/") if part]
@@ -175,6 +190,8 @@ class FakeGitHub:
             if kind == "commits":
                 ref = unquote("/".join(parts[4:]))
                 sha = repository.resolve(ref)
+                if authorization is None:
+                    sha = self.stale_heads.get(ref, sha)
                 if sha is None:
                     return self._response(422)
                 return self._response(200, json.dumps({"sha": sha}).encode())
@@ -191,10 +208,47 @@ class FakeGitHub:
             with self._lock:
                 self.in_flight -= 1
 
+    def request(
+        self, url: str, headers: dict[str, str], method: str, **kwargs: Any
+    ) -> requests.Response:
+        """The repository hooks API: POST /repos/{o}/{r}/hooks, and PATCH,
+        DELETE and POST .../pings of /repos/{o}/{r}/hooks/{id}."""
+        if headers.get("Authorization") == MEMBER_TOKEN:
+            return self._response(404)
+        if headers.get("Authorization") != GOOD_TOKEN:
+            return self._response(401)
+        _, owner, repo, _, *hook = urlparse(url).path.strip("/").split("/")
+        with self._lock:
+            if (owner, repo) in self.renamed:
+                new_owner, new_repo = self.renamed[owner, repo]
+                location = url.replace(f"/{owner}/{repo}/", f"/{new_owner}/{new_repo}/")
+                return self._response(307, headers={"Location": location})
+            if self.hook_update_status != 200 and method == "PATCH":
+                return self._response(self.hook_update_status)
+            if method == "DELETE" and hook:
+                found = self.hooks.pop(int(hook[0]), None) is not None
+                return self._response(204 if found else 404)
+            if hook:
+                saved = self.hooks.get(int(hook[0]))
+                if saved is None:
+                    return self._response(404)
+                if hook[1:] == ["pings"]:
+                    self.pinged.append(int(hook[0]))
+                    return self._response(204)
+                saved.update(kwargs["json"])
+                return self._response(200)
+            if self.hook_create_status != 201:
+                return self._response(self.hook_create_status)
+            self.hook_count += 1
+            hook_id = self.hook_count
+            self.hooks[hook_id] = {"repository": f"{owner}/{repo}", **kwargs["json"]}
+            return self._response(201, json.dumps({"id": hook_id}).encode())
+
 
 def install_fake_github(monkeypatch: pytest.MonkeyPatch) -> FakeGitHub:
     fake = FakeGitHub()
     monkeypatch.setattr(github, "ssrf_safe_get", fake.get)
+    monkeypatch.setattr(github, "ssrf_safe_request", fake.request)
     monkeypatch.setattr(github, "GITHUB_API_BASE_URL", API)
     monkeypatch.setattr(github, "GITHUB_ARCHIVE_BASE_URL", ARCHIVE)
     return fake

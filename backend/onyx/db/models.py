@@ -6661,6 +6661,31 @@ class Marketplace(Base):
     last_sync_result: Mapped[list[dict[str, Any]] | None] = mapped_column(
         PGJSONB(), nullable=True
     )
+    # The GitHub push webhook that starts a sync. Null: no sync on push.
+    webhook_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    webhook_secret: Mapped[SensitiveValue[str] | None] = mapped_column(
+        EncryptedString(), nullable=True
+    )
+    # The login that last saved the webhook. A later login may not be a
+    # repository admin, and then only this one can delete the webhook.
+    webhook_user_id: Mapped[UUID | None] = mapped_column(
+        PGUUID(as_uuid=True),
+        ForeignKey(
+            "user.id", ondelete="SET NULL", name="fk_plugin_marketplace_webhook_user"
+        ),
+        nullable=True,
+    )
+    webhook_created_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # The first signed delivery. Null: GitHub has not reached Onyx yet.
+    webhook_reached_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # The newest push that no finished sync has read. The timed check retries it.
+    webhook_pushed_at: Mapped[datetime.datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     __table_args__ = (
         CheckConstraint(

@@ -29,6 +29,7 @@ def entry_result(
             status=MarketplaceEntryStatus.BLOCKED,
             reason=entry.reason,
             reason_code=entry.reason_code,
+            retry=entry.retry,
         )
     return MarketplaceEntryResult(
         key=entry.entry_key,

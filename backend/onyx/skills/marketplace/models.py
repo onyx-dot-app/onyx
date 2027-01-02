@@ -115,6 +115,8 @@ class BlockedPlugin(BaseModel):
     path: str | None
     reason: str
     reason_code: MarketplaceReasonCode | None = None
+    # GitHub could not answer now, so a later sync can read the entry.
+    retry: bool = False
 
 
 class UnsupportedPlugin(BaseModel):
@@ -183,6 +185,8 @@ class MarketplaceEntryResult(BaseModel):
     reason: str | None = None
     reason_code: MarketplaceReasonCode | None = None
     unused_parts: list[PluginUnusedPart] = []
+    # Stored, so a run that keeps this result unread still knows it.
+    retry: bool = False
 
     @classmethod
     def from_stored(cls, item: dict[str, object]) -> Self:
@@ -227,6 +231,8 @@ class MarketplaceSyncResult(BaseModel):
     cleanup_file_ids: list[str] = []
     # The sync deferred entries after it built or fetched at least one.
     more_to_store: bool = False
+    # GitHub could not answer now for at least one entry.
+    retry: bool = False
 
 
 class ReadBudget(BaseModel):
