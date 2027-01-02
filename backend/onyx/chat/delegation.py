@@ -4,6 +4,7 @@ search filter and files, and with the user's document access. Each start and
 restore checks the agent again. The agent's files go into the chat's sandbox
 in attachments/agents/<agent ID>/ for the rest of the turn."""
 
+import time
 from collections.abc import Callable, Sequence
 from functools import partial
 
@@ -27,7 +28,10 @@ from onyx.chat.models import (
 from onyx.chat.prompt_utils import calculate_reserved_tokens, combine_chat_instructions
 from onyx.configs.chat_configs import CODE_MODE_ENABLED
 from onyx.configs.constants import DEFAULT_PERSONA_ID
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    nested_session_slot,
+)
 from onyx.db.models import Persona, User
 from onyx.db.persona import (
     get_delegated_personas_for_user,
@@ -38,6 +42,7 @@ from onyx.db.tools import capture_persona_tool_configuration
 from onyx.db.user_file import capture_user_file_metadata
 from onyx.db.user_preferences import fetch_user_preferences
 from onyx.file_store.models import SessionFile, SessionFileSource
+from onyx.llm.cancellation import current_cancellation
 from onyx.llm.factory import get_llm_for_persona, get_llm_token_counter
 from onyx.prompts.chat_prompts import (
     DELEGATED_AGENT_FILES_LINE,
@@ -69,6 +74,9 @@ class DelegatedAgentUnavailableError(ValueError):
     """Its message is written for the user and the model."""
 
 
+# The control thread renews leases that end after about a minute, and it reads
+# Stop. A resume can wait two times.
+_CONTROL_THREAD_SLOT_WAIT_S = 2.0
 _CALLED_AGENT_UNAVAILABLE = (
     "This agent is not available. It was deleted, Onyx can no longer call it, "
     "or you can no longer use it."
@@ -184,6 +192,23 @@ def check_delegated_access(
         raise DelegatedAgentUnavailableError(_CALLED_AGENT_UNAVAILABLE)
 
 
+def delegate_slot_wait_check() -> Callable[[], None]:
+    """A check for one wait for a session slot, which a Stop of the calling run
+    ends. The control thread of a turn, which resumes parked agents, has no run.
+    It also renews the leases of the turn, so its wait ends soon, with an error
+    that a later control poll retries."""
+    signal = current_cancellation()
+    if signal is not None:
+        return signal.check
+    deadline = time.monotonic() + _CONTROL_THREAD_SLOT_WAIT_S
+
+    def check() -> None:
+        if time.monotonic() >= deadline:
+            raise TimeoutError("No database slot was free for the called agent")
+
+    return check
+
+
 def delegated_child_setup(
     setup: ChatTurnSetup, user: User, address: str | None
 ) -> DelegatedSetup:
@@ -192,7 +217,10 @@ def delegated_child_setup(
     persona_id = called_persona_id(address)
     if persona_id is None:
         raise DelegatedAgentUnavailableError(_CALLED_AGENT_UNAVAILABLE)
-    with get_session_with_current_tenant() as db_session:
+    with (
+        nested_session_slot(delegate_slot_wait_check()),
+        get_session_with_current_tenant() as db_session,
+    ):
         check_delegated_access(db_session, user, address)
         persona = get_persona_for_chat_turn(db_session, persona_id)
         llm = get_llm_for_persona(

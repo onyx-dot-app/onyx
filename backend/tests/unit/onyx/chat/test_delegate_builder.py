@@ -11,6 +11,11 @@ from onyx.agents.models import AgentState
 from onyx.chat import agent, delegation, execution
 from onyx.chat.models import AvailableFiles, ChatTurnSetup, DelegatedChild
 from onyx.context.search.models import BaseFilters
+from onyx.llm.cancellation import (
+    AgentCancelled,
+    CancellationSignal,
+    cancellation_scope,
+)
 from onyx.llm.interfaces import LLM
 from onyx.server.query_and_chat.models import SendMessageRequest
 from onyx.tools.models import CapabilityEntry, ChatApprovalMode, ToolOptions
@@ -43,6 +48,29 @@ def test_a_delegated_child_loads_connections_by_its_agents_links(
     assert child.connections is connections.return_value
 
 
+def test_a_stop_ends_the_wait_to_build_the_childs_tools(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The build has a cancellation signal of its own, which nothing cancels."""
+    monkeypatch.setattr(
+        execution,
+        "delegated_child_setup",
+        lambda *_args: (MagicMock(), MagicMock(), MagicMock(), []),
+    )
+    build_tools = MagicMock(return_value=([], None, None))
+    monkeypatch.setattr(execution, "construct_chat_tools", build_tools)
+    monkeypatch.setattr(execution, "load_settings", MagicMock())
+    monkeypatch.setattr(execution, "_chat_connections", MagicMock())
+    signal = CancellationSignal()
+
+    with cancellation_scope(signal):
+        execution._delegate_builder(MagicMock(), MagicMock(), 7, [])("agent:5")
+    signal.cancel("user")
+
+    with pytest.raises(AgentCancelled):
+        build_tools.call_args.kwargs["wait_check"]()
+
+
 def test_a_started_delegated_child_gets_its_connections(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -65,6 +93,7 @@ def test_a_started_delegated_child_gets_its_connections(
     assert build.call_args.kwargs["connections"] is connections
 
 
+@pytest.mark.usefixtures("no_session_slots")
 def test_a_called_agent_takes_no_filters_or_tool_picks_of_the_root_message(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

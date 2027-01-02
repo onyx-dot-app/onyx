@@ -90,7 +90,7 @@ from onyx.chat.prompt_utils import (
     get_default_base_system_prompt,
 )
 from onyx.chat.run_store import (
-    RETRYABLE_START_ERRORS,
+    RETRYABLE_RESUME_ERRORS,
     fail_suspended_response,
     interrupt_ownerless_responses,
     resume_failure,
@@ -130,7 +130,10 @@ from onyx.db.chat_inputs import (
     read_chat_inbox,
 )
 from onyx.db.document_set import require_document_set_access
-from onyx.db.engine.sql_engine import get_session_with_current_tenant
+from onyx.db.engine.sql_engine import (
+    get_session_with_current_tenant,
+    nested_session_slot,
+)
 from onyx.db.enums import (
     DefaultBrowser,
     HookPoint,
@@ -276,6 +279,17 @@ def _load_session(
     )
 
     return chat_session
+
+
+def _claim_saved_chat(
+    admission: ChatTurnAdmission, chat_session_id: UUID, user: User
+) -> None:
+    with get_session_with_current_tenant() as db_session:
+        # Only the owner of a chat can claim it.
+        get_chat_session_by_id(
+            chat_session_id=chat_session_id, user_id=user.id, db_session=db_session
+        )
+    admission.claim(chat_session_id)
 
 
 def _select_models(
@@ -490,7 +504,16 @@ def prepare_chat_turn(
             admission.refresh()
 
     try:
-        with get_session_with_current_tenant() as db_session:
+        # A saved chat is claimed before the wait for a slot: a second message
+        # in that wait is refused, and a Stop reaches the turn.
+        claimed = handed_admission is not None
+        if new_msg_req.chat_session_id and not claimed and not request_rebuild:
+            _claim_saved_chat(admission, new_msg_req.chat_session_id, user)
+            claimed = True
+        with (
+            nested_session_slot(admission.refresh_while_waiting if claimed else None),
+            get_session_with_current_tenant() as db_session,
+        ):
             chat_session = _load_session(new_msg_req, user, db_session)
             # The key behind a service account decides its agents, and
             # whether its chats may read what earlier chats left.
@@ -533,7 +556,7 @@ def prepare_chat_turn(
             ):
                 approval_mode = ApprovalMode.NO_APPROVER
             # Reserve the session before model setup or changes to its message tree.
-            if handed_admission is not None:
+            if claimed:
                 admission.check_owner(chat_session.id)
             elif not request_rebuild:
                 admission.claim(chat_session.id)
@@ -1821,7 +1844,7 @@ def dispatch_pending_chat_messages(
     continue hands its `admission` over, so the chat never shows idle in
     between.
 
-    A resume whose start fails for a moment (`RETRYABLE_START_ERRORS`) asks
+    A resume whose start fails for a moment (`RETRYABLE_RESUME_ERRORS`) asks
     for `retry_resume`: the dispatch then runs after the next of
     `RESUME_RETRY_DELAYS_S`, and `resume_retries` counts the retries in a row.
     After the last one, the response waits for a later dispatch, such as a
@@ -1954,7 +1977,7 @@ def dispatch_pending_chat_messages(
                         # spent: a later dispatch tries again. Otherwise it
                         # cannot continue, for example because its model or
                         # agent is gone.
-                        if isinstance(error, RETRYABLE_START_ERRORS):
+                        if isinstance(error, RETRYABLE_RESUME_ERRORS):
                             dispatch(retry_resume=True)
                         elif not (
                             isinstance(error, OnyxError)
@@ -1995,7 +2018,7 @@ def dispatch_pending_chat_messages(
                             handed_admission=admission,
                         )
                     except Exception as error:
-                        if isinstance(error, RETRYABLE_START_ERRORS) or (
+                        if isinstance(error, RETRYABLE_RESUME_ERRORS) or (
                             isinstance(error, OnyxError)
                             and error.error_code is OnyxErrorCode.CONFLICT
                         ):

@@ -21,8 +21,9 @@ from sqlalchemy.orm import Session
 
 from onyx.agents.models import RunStatus
 from onyx.cache.factory import get_cache_backend
+from onyx.cache.interface import CacheLockLostError
 from onyx.chat import process_message
-from onyx.chat.chat_processing_checker import is_chat_session_processing
+from onyx.chat.chat_processing_checker import PREFIX, is_chat_session_processing
 from onyx.chat.execution import chat_turn_work
 from onyx.chat.process_message import (
     handle_multi_model_stream,
@@ -375,6 +376,63 @@ def test_a_continuation_that_fails_to_start_for_a_moment_retries_alone(
     _wait_until(completed, "the response completes")
     assert failures == []
     assert idle_reads == []
+    assert turns.sent == ["team"]
+
+
+@pytest.mark.parametrize("place", ["preparation", "tool construction"])
+def test_a_continuation_that_loses_the_chat_in_its_wait_stays_suspended(
+    turns: ApprovalTurns, monkeypatch: pytest.MonkeyPatch, place: str
+) -> None:
+    """A continuation waits for a DB slot, and its lease of the chat ends. It
+    does not own the chat any more, so it writes no end to the approved
+    response. A later dispatch continues the response."""
+    script = Script(turns.tool)
+    stops = turns.start(monkeypatch, script)
+    assert [stop.stop_reason for stop in stops] == [AWAITING_USER]
+    [request] = turns.requests()
+    losses = [place]
+    left: list[RunStatus | None] = []
+    slot = process_message.nested_session_slot
+    dispatch = process_message.dispatch_pending_chat_messages
+
+    def lost_in_the_slot_wait(*args: Any) -> Any:
+        if losses:
+            losses.pop()
+            raise CacheLockLostError("Chat session admission was lost")
+        return slot(*args)
+
+    def lost_before_the_tools(*, wait_check: Any, **_kwargs: object) -> list[Any]:
+        if losses:
+            losses.pop()
+            # The control thread sees that another turn can own the chat.
+            get_cache_backend().delete(f"{PREFIX}_owner_{turns.chat_session_id}")
+            _wait_until(lambda: wait_check() or False, "the turn sees the loss")
+        return [turns.tool]
+
+    def recorded_dispatch(*args: Any, **kwargs: Any) -> None:
+        if kwargs.get("retry_resume"):
+            left.append(turns.response_status(request.chat_message_id))
+        dispatch(*args, **kwargs)
+
+    if place == "preparation":
+        monkeypatch.setattr(
+            process_message, "nested_session_slot", lost_in_the_slot_wait
+        )
+    else:
+        monkeypatch.setattr(
+            "onyx.chat.execution.construct_tools", lost_before_the_tools
+        )
+    monkeypatch.setattr(
+        process_message, "dispatch_pending_chat_messages", recorded_dispatch
+    )
+
+    turns.decide(request)
+    _wait_until(
+        lambda: turns.response_status(request.chat_message_id) == RunStatus.COMPLETE,
+        "a later dispatch completes the response",
+    )
+    assert losses == []
+    assert left == [RunStatus.SUSPENDED]
     assert turns.sent == ["team"]
 
 

@@ -41,6 +41,7 @@ from onyx.chat.agent_stream import read_agent_stream_pointer
 from onyx.chat.argument_headers import override_header_values
 from onyx.chat.chat_processing_checker import (
     ADMISSION_CACHE_TIMEOUT_S,
+    CHAT_BUSY,
     current_turn_owner,
     get_processing_stream,
     is_chat_session_processing,
@@ -1286,6 +1287,7 @@ def handle_send_chat_message(
     # Only the session's owner learns that it waits; the turn reports any
     # other caller's access error.
     if chat_message_req.chat_session_id is not None:
+        owns_chat = False
         with get_session_with_current_tenant() as db_session:
             try:
                 chat_session = get_chat_session_by_id(
@@ -1306,6 +1308,16 @@ def handle_send_chat_message(
                     chat_message_req.mentions,
                     fetch_api_key_chat_scope(db_session, user),
                 )
+                owns_chat = True
+        # The turn itself claims the chat later. In a burst that can be after
+        # the running turn ends, and both messages would get an answer. A turn
+        # releases its chat before its stream ends, so the next message of a
+        # client that read the whole answer is not refused.
+        if owns_chat and is_chat_session_processing(
+            chat_message_req.chat_session_id,
+            get_cache_backend(operation_timeout_s=ADMISSION_CACHE_TIMEOUT_S),
+        ):
+            raise OnyxError(OnyxErrorCode.CONFLICT, CHAT_BUSY)
 
     chat_message_req.tool_options = resolve_action_names(chat_message_req.tool_options)
 

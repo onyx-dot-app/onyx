@@ -16,10 +16,12 @@
   web, code, images, custom tools) for several steps, and then streams an answer
   with citations. On the last allowed step (`MAX_LLM_CYCLES`, default 100) the model must answer without tools.
 - **One message at a time.** While a turn runs, the session is busy. The client
-  waits until the session is idle before it sends again. The backend refuses a
-  second streaming send on the same session with a `StreamingError` packet whose
-  `error_code` is `CONFLICT`, not with an HTTP status. A `stream=false` send
-  fails with "Message ID is required" ([[#session-admission]]).
+  waits until the session is idle before it sends again. The send route refuses
+  a second send on the same session with HTTP 409 and the `error_code`
+  `CONFLICT`. Two sends at the same moment can both pass that check. The turn
+  then refuses one of them: a streaming send gets a `StreamingError` packet with
+  the same `error_code`, and a `stream=false` send fails with "Message ID is
+  required" ([[#session-admission]]).
   The separate pending-message API accepts text during a turn. `send` targets
   the current response's next model step; without a target it goes to the
   selected response. A `send` that arrives while a turn prepares has no
@@ -345,6 +347,26 @@ termination grace period is much shorter, so it ends running turns first
    stream.** Tools open short sessions when they need one. Setup closes its
    session before file loading. Cloud infrastructure drops idle connections
    during long runs.
+   The preparation, `tools/tool_constructor.py:construct_tools` and
+   `chat/delegation.py:delegated_child_setup` hold one session while they open
+   more. They wait in `db/engine/sql_engine.py:nested_session_slot` first, or a
+   burst of turns takes the whole pool and each turn waits for another until the
+   timeout. Each engine has its own slots (`db/engine/session_slots.py`), given
+   in the order of the waiters. A waiter takes back a slot that is held for
+   longer than `_LOST_AFTER_S`.
+   - A message in a saved chat claims the chat before it waits, and the send
+     route refuses a message while a turn holds the chat. Without these two, a
+     second message that waits is answered too.
+   - A turn that holds its chat and an agent host renew their admission while
+     they wait. A resume that lost its admission there writes no end: the
+     response stays suspended for the next dispatch
+     (`chat/run_store.py:RETRYABLE_RESUME_ERRORS`).
+   - A Stop ends the wait of a run in `construct_tools`. An agent host does not
+     see a Stop there. A Stop in the wait of the preparation acts when the turn
+     publishes its response.
+   - The control thread of a turn, which resumes a parked called agent, renews
+     leases and reads Stop, so its wait ends after `_CONTROL_THREAD_SLOT_WAIT_S`
+     (`chat/delegation.py:delegate_slot_wait_check`) and a later poll tries again.
 5. `presentation-does-not-drive-execution` **Rendering never drives execution.**
    Runtime state owns model and tool progress. `ResponsePresenter` and
    `chat/renderer.py:MessageRenderer` only read events and saved steps to make
