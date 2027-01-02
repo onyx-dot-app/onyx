@@ -10,7 +10,7 @@ import {
   MODEL_ICON_MAP,
   PROVIDERS,
 } from "@/lib/languageModels/constants";
-import CustomModal from "@/sections/modals/languageModels/CustomModal";
+import { CustomModal } from "@/sections/modals/languageModels/lazyModals";
 import type {
   LLMProviderFormProps,
   LLMProviderPurpose,
