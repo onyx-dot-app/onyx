@@ -525,6 +525,7 @@ certifi==2026.10.19 \
     #   requests
     #   sentry-sdk
     #   trafilatura
+    #   unstructured-client
 cffi==2.0.0 \
     --hash=sha256:00bdf7acc5f795150faa6957054fbbca2439db2f775ce831222b66f192f03beb \
     --hash=sha256:07b271772c100085dd28b74fa0cd81c8fb1a3ba18b21e03d7c27f3436a10606b \
@@ -725,7 +726,6 @@ cryptography==50.0.0 \
     #   sendgrid
     #   service-identity
     #   smbprotocol
-    #   unstructured-client
 css-inline==0.28.0 \
     --hash=sha256:023fc30059dca46483bf3a5dd5606ec197cb451ef468083f9bf9e857c7e2bbf8 \
     --hash=sha256:0ca88baae1f8a772505cb921675fa7e13ff36cd01cfe3275664101265aa9e6dc \
@@ -2522,7 +2522,9 @@ pypdfium2==5.9.0 \
     --hash=sha256:e93f0cf440169a3e445e6fbd06c803877e7418f3e13254287875cb67f208bb5a \
     --hash=sha256:f4991ae39bcea757552579bba4aebfaedb71c96dd35c2292f957b8ac9132f1ff \
     --hash=sha256:ffe49edde2ac86f28ca7e58f565255a442f38a7508fff31b79a55f508f25a31e
-    # via pdfplumber
+    # via
+    #   pdfplumber
+    #   unstructured-client
 pyperclip==1.9.0 \
     --hash=sha256:b7de0142ddc81bfc5c7507eea19da920b92252b548b96186caf94a5e2527d310
     # via
@@ -3240,9 +3242,9 @@ uncalled-for==0.6.4 \
     --hash=sha256:41967c9b51d67f50e98331fe137fe4d7d6143498c0da666c4b76e1f1a90fdcd4 \
     --hash=sha256:c8ec1b04e44711f8ff3470ef145e99b9284226390310f88be5523c265e0540fd
     # via fastmcp-slim
-unstructured-client==0.42.6 \
-    --hash=sha256:c93b1d9d1b9f63a8e961729d00224b3659ef9ef3e14996ea4e53ddc95df671a9 \
-    --hash=sha256:ea54f2c4ca3e7a1330f9e77cbc96f88f829518beeec5e1b797b5352f4d76a73a
+unstructured-client==0.47.0 \
+    --hash=sha256:10f2293fc6ad8d196bc72f46ef9b91a1acdc46d0318f5e302859cd5692cbdec3 \
+    --hash=sha256:d48d5222d7a99ab8a5cc24d9be494451fc46cb47311116da2c1a7db6ae911973
 uritemplate==4.2.0 \
     --hash=sha256:480c2ed180878955863323eea31b0ede668795de182617fef9c6ca09e6ec9d0e \
     --hash=sha256:962201ba1c4edcab02e60f9a0d3821e82dfc5d2d6662a21abd533879bdb8a686
