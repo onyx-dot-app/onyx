@@ -16,6 +16,7 @@ export class AdminChromePage {
   private readonly sidebar: Locator;
   private readonly openSidebarButton: Locator;
   private readonly closeSidebarButton: Locator;
+  private readonly sidebarPageLinks: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -25,6 +26,9 @@ export class AdminChromePage {
       .locator("[data-main-container]")
       .getByLabel("Open Sidebar");
     this.closeSidebarButton = this.sidebar.getByLabel("Close Sidebar");
+    this.sidebarPageLinks = page.locator(
+      '.opal-sidebar-root__column a[href^="/admin/"]'
+    );
   }
 
   async goto(path: string): Promise<void> {
@@ -38,6 +42,22 @@ export class AdminChromePage {
 
   async closeSidebar(): Promise<void> {
     await this.closeSidebarButton.click();
+  }
+
+  /** The admin pages that the sidebar links, read once it links each page of
+   * `required`. The links show after the user and the settings load. */
+  async sidebarPages(required: string[]): Promise<string[]> {
+    const read = async () => [
+      ...new Set(
+        await this.sidebarPageLinks.evaluateAll((links) =>
+          links.map((link) => link.getAttribute("href")!)
+        )
+      ),
+    ];
+    await expect
+      .poll(read, { message: "The sidebar links the required pages" })
+      .toEqual(expect.arrayContaining(required));
+    return read();
   }
 
   async expectOpenSidebarButtonVisible(): Promise<void> {

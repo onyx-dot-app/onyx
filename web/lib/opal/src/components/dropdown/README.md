@@ -206,14 +206,14 @@ const items: DropdownMenuItem[] = [
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `DropdownView.key?`    | Identifies the view on the stack; its depth when left out                                                                 |
 | `DropdownView.items`   | The view's rows and groups                                                                                                |
-| `DropdownView.search?` | A search field pinned above the view's rows. It filters this view only, and keeps its text while the view is on the stack |
+| `DropdownView.search?` | A search field pinned above the view's rows. It filters this view only, and keeps its text while the view is on the stack. `search.back` (an accessible name) puts a Back button in the place of the search icon, in line with the rows' icons, so the view needs no Back row |
 | `DropdownView.width?`  | The list's width while this view is on top; else the list's own                                                           |
 | `DropdownView.maxHeight?` | Max height of this view's scroll region; else the list's own                                                           |
 | `DropdownViews.push`   | Replace the rows with a view: a key from `views`, or an object (refreshed from `views` when its `key` is there)           |
 | `DropdownViews.pop`    | Back one view; nothing at the root                                                                                        |
 | `DropdownViews.close`  | Close the list                                                                                                            |
 
-Build views that hold state (a toggle, search results) in render and pass them through `views`, so the stack always shows the latest rows; a pushed object is a snapshot otherwise. Views are menu rows: push them from a menu. A view pushed from a picker renders under the picker's listbox roles. Nothing is laid out for a view: a way back is a row that calls `pop`. The root-only props (`query`, `create`, `otherOptionsTitle`, `exactText`) wait underneath a view. Escape leaves a view; at the root it closes. Closing the list empties the stack. Each search field reports `""` through its `onChange` as its rows leave.
+Build views that hold state (a toggle, search results) in render and pass them through `views`, so the stack always shows the latest rows; a pushed object is a snapshot otherwise. Views are menu rows: push them from a menu. A view pushed from a picker renders under the picker's listbox roles. Nothing is laid out for a view: a way back is a row that calls `pop`, or the Back button of its search field (`search.back`). The root-only props (`query`, `create`, `otherOptionsTitle`, `exactText`) wait underneath a view. Escape leaves a view; at the root it closes. Closing the list empties the stack. Each search field reports `""` through its `onChange` as its rows leave.
 
 ## Keyboard
 

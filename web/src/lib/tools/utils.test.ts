@@ -1,7 +1,4 @@
-import {
-  extractMethodSpecsFromDefinition,
-  getAdminConfigureInfo,
-} from "@/lib/tools/utils";
+import { getAdminConfigureInfo } from "@/lib/tools/utils";
 import type { ToolSnapshot } from "@/lib/tools/types";
 
 const tool: ToolSnapshot = {
@@ -42,29 +39,4 @@ test("retains built-in tool configuration destinations", () => {
 
 test("does not mistake MCP tools for OpenAPI plugins", () => {
   expect(getAdminConfigureInfo({ ...tool, mcp_server_id: 7 }, {})).toBeNull();
-});
-
-test("extracts only supported operations with text names and summaries", () => {
-  const operation = { operationId: "listItems", summary: "List items" };
-  expect(
-    extractMethodSpecsFromDefinition({
-      paths: {
-        "/items": {
-          get: operation,
-          parameters: [{ name: "filter" }],
-          post: { operationId: 42, summary: "Invalid operation" },
-          delete: { operationId: "deleteItems", description: {} },
-        },
-      },
-    })
-  ).toEqual([
-    {
-      name: "listItems",
-      summary: "List items",
-      path: "/items",
-      method: "GET",
-      spec: operation,
-      custom_headers: [],
-    },
-  ]);
 });

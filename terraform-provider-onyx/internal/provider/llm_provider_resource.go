@@ -65,7 +65,6 @@ type llmProviderResourceModel struct {
 type modelConfigurationModel struct {
 	Name               types.String `tfsdk:"name"`
 	DisplayName        types.String `tfsdk:"display_name"`
-	CustomDisplayName  types.String `tfsdk:"custom_display_name"`
 	MaxInputTokens     types.Int64  `tfsdk:"max_input_tokens"`
 	IsEnabled          types.Bool   `tfsdk:"is_enabled"`
 	IsVisible          types.Bool   `tfsdk:"is_visible"`
@@ -85,7 +84,6 @@ var modelConfigurationAttrTypes = map[string]attr.Type{
 	"supports_image_input": types.BoolType,
 	"supports_reasoning":   types.BoolType,
 	"display_name":         types.StringType,
-	"custom_display_name":  types.StringType,
 
 	"reasoning_effort_max":     types.StringType,
 	"reasoning_effort_default": types.StringType,
@@ -259,11 +257,6 @@ func (r *llmProviderResource) Schema(_ context.Context, _ resource.SchemaRequest
 							MarkdownDescription: "The name the model shows. Unset, Onyx keeps the saved name, " +
 								"or gives a new model its suggested name.",
 						},
-						"custom_display_name": schema.StringAttribute{
-							Optional:            true,
-							DeprecationMessage:  "Use display_name instead.",
-							MarkdownDescription: "Deprecated: use `display_name`. Sets the same name.",
-						},
 						"reasoning_effort_max": schema.StringAttribute{
 							Optional: true,
 							MarkdownDescription: "Highest reasoning effort users can select for this model: " +
@@ -341,13 +334,6 @@ func (r *llmProviderResource) buildUpsertRequest(ctx context.Context, plan llmPr
 	var modelConfigs []modelConfigurationModel
 	diags.Append(plan.ModelConfigurations.ElementsAs(ctx, &modelConfigs, false)...)
 	for _, mc := range modelConfigs {
-		if conflictingDisplayNames(mc) {
-			diags.AddError(
-				"Conflicting model names",
-				fmt.Sprintf("Model %q sets display_name and custom_display_name to different values. Set only display_name.", mc.Name.ValueString()),
-			)
-			continue
-		}
 		if conflictingEnabled(mc) {
 			diags.AddError(
 				"Conflicting model settings",
@@ -535,24 +521,13 @@ func (r *llmProviderResource) ModifyPlan(ctx context.Context, req resource.Modif
 	resp.Diagnostics.Append(resp.Plan.SetAttribute(ctx, path.Root("model_configurations"), set)...)
 }
 
-// configuredDisplayName is the name a model configuration sets: display_name,
-// else the deprecated custom_display_name, else nil to keep Onyx's.
+// configuredDisplayName is the name a model configuration sets, or nil to
+// keep Onyx's.
 func configuredDisplayName(mc modelConfigurationModel) *string {
 	if !mc.DisplayName.IsNull() && !mc.DisplayName.IsUnknown() {
 		return mc.DisplayName.ValueStringPointer()
 	}
-	if !mc.CustomDisplayName.IsNull() && !mc.CustomDisplayName.IsUnknown() {
-		return mc.CustomDisplayName.ValueStringPointer()
-	}
 	return nil
-}
-
-// conflictingDisplayNames reports a model configuration that sets both name
-// attributes to different values. Only one is sent, so the other would drift.
-func conflictingDisplayNames(mc modelConfigurationModel) bool {
-	known := func(v types.String) bool { return !v.IsNull() && !v.IsUnknown() }
-	return known(mc.DisplayName) && known(mc.CustomDisplayName) &&
-		mc.DisplayName.ValueString() != mc.CustomDisplayName.ValueString()
 }
 
 // storedDisplayName is how Onyx stores a configured name: nil for a blank one
@@ -607,9 +582,6 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 			if !mc.DisplayName.IsNull() {
 				mc.DisplayName = refreshedName(mc.DisplayName, remoteMC.Name, remoteMC.DisplayName)
 			}
-			if !mc.CustomDisplayName.IsNull() {
-				mc.CustomDisplayName = refreshedName(mc.CustomDisplayName, remoteMC.Name, remoteMC.DisplayName)
-			}
 			if !mc.ReasoningEffortMax.IsNull() {
 				mc.ReasoningEffortMax = types.StringPointerValue(remoteMC.ReasoningEffortMax)
 			}
@@ -635,7 +607,6 @@ func (r *llmProviderResource) reconcileModelConfigurations(ctx context.Context, 
 			SupportsImageInput: types.BoolValue(mc.SupportsImageInput),
 			SupportsReasoning:  types.BoolValue(mc.SupportsReasoning),
 			DisplayName:        types.StringPointerValue(mc.DisplayName),
-			CustomDisplayName:  types.StringNull(),
 
 			ReasoningEffortMax:     types.StringPointerValue(mc.ReasoningEffortMax),
 			ReasoningEffortDefault: types.StringPointerValue(mc.ReasoningEffortDefault),

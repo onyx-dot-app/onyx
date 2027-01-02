@@ -166,6 +166,9 @@ the deployment CA.
 ## Delivery to nodes
 
 The build converts the runtime by digest without `--ca` and stages an untagged root drive image.
+The source reference keeps the runtime tag with the digest (`craft-runtime:<tag>@sha256:…`).
+The host agent names each template `<tag>-<hash>` from that tag, and `SANDBOX_FC_TEMPLATE`
+selects templates by the tag. A digest without a tag gives `img-<hash>`, which no deployment selects.
 The release audit pulls the image by digest, runs the installer, checks the installed drive
 against the manifest and scans the files on that drive.
 Manual runs of `.github/workflows/sandbox-rootfs.yml` resolve the source tag to a digest
@@ -174,6 +177,7 @@ Before tagging `onyxdotapp/craft-fc-artifacts:rootfs-<version>`, the publisher p
 the audited digest and runs the installer.
 It checks the installed drive against the manifest and verifies that a second install skips the copy.
 The host agent then boots that digest in Firecracker and checks guest permissions and CA trust.
+It also checks that `SANDBOX_FC_TEMPLATE` set to the release tag (or the manual source tag) selects the template.
 The release workflow supplies the tag. Manual runs on main take `source_image` and `version`.
 Pull requests and pushes to main that change the root drive run `check-image.sh`
 with a small test drive. The runtime suite checks conversion and boot in Firecracker.

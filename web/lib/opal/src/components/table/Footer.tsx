@@ -206,6 +206,7 @@ function SelectionLeft({
         <div className="flex flex-row items-center w-fit shrink-0 h-fit">
           {onView && (
             <SelectButton
+              variant="select-heavy"
               icon={SvgEye}
               state={isViewingSelected ? "selected" : "empty"}
               onClick={onView}

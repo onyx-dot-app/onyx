@@ -186,38 +186,6 @@ func TestExecOutput(t *testing.T) {
 	})
 }
 
-func TestGetContainerIP(t *testing.T) {
-	tests := []struct {
-		name    string
-		body    string
-		want    string
-		wantErr string
-	}{
-		{name: "first network wins", body: "echo '172.18.0.2 10.0.0.3 '", want: "172.18.0.2"},
-		{name: "no networks", body: "echo ' '", wantErr: "container db has no IP address"},
-		{name: "inspect fails", body: "exit 1", wantErr: "failed to get container IP: exit status 1"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			calls := fakeDocker(t, tt.body)
-			got, err := GetContainerIP("db")
-			if tt.wantErr != "" {
-				if err == nil || err.Error() != tt.wantErr {
-					t.Fatalf("expected error %q, got %q, %v", tt.wantErr, got, err)
-				}
-				return
-			}
-			if err != nil || got != tt.want {
-				t.Fatalf("expected %q, got %q, %v", tt.want, got, err)
-			}
-			want := "inspect -f {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}} db"
-			if got := readCalls(t, calls); !slices.Equal(got, []string{want}) {
-				t.Fatalf("expected calls %q, got %q", want, got)
-			}
-		})
-	}
-}
-
 func TestGetHostPort(t *testing.T) {
 	tests := []struct {
 		name    string

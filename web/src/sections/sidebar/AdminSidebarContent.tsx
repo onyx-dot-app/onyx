@@ -87,6 +87,7 @@ export default function AdminSidebarContent() {
   const sectionLabels = useMemo<Record<AdminNavSectionId, string>>(
     () => ({
       agentsAndPlugins: t("adminNav.sections.agentsAndPlugins.label"),
+      appsAndArtifacts: t("adminNav.sections.appsAndArtifacts.label"),
       documentsAndKnowledge: t("adminNav.sections.documentsAndKnowledge.label"),
       channels: t("adminNav.sections.channels.label"),
       permissions: t("adminNav.sections.permissions.label"),
@@ -185,13 +186,7 @@ export default function AdminSidebarContent() {
             tooltip={
               flags.isPlayground
                 ? playgroundT("restricted.tooltip")
-                : plans[
-                    disabled.every(
-                      (item) => item.requiredTier === Tier.ENTERPRISE
-                    )
-                      ? Tier.ENTERPRISE
-                      : Tier.BUSINESS
-                  ].tooltip
+                : plans[Tier.ENTERPRISE].tooltip
             }
           >
             {disabledGroups.map((group, groupIndex) => (

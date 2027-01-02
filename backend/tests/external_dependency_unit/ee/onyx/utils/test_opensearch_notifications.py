@@ -114,7 +114,7 @@ def cluster(
 
     monkeypatch.setattr(opensearch_notifications, "MULTI_TENANT", False)
     monkeypatch.setattr(opensearch_notifications, "DISABLE_VECTOR_DB", False)
-    monkeypatch.setattr(opensearch_notifications, "get_tier", lambda: Tier.BUSINESS)
+    monkeypatch.setattr(opensearch_notifications, "get_tier", lambda: Tier.ENTERPRISE)
     monkeypatch.setattr(opensearch_notifications, "onyx_index_refs", lambda _: [])
     monkeypatch.setattr(opensearch_notifications, "collect_cluster_status", read)
     cache = get_shared_cache_backend()
@@ -236,7 +236,7 @@ def test_warnings_and_community_tier_do_not_notify(
     _check()
     assert _notifications(db_session, admin.id) == []
 
-    # The page needs the Business tier, so a Community deployment is not told.
+    # The page needs the Enterprise tier, so a Community deployment is not told.
     monkeypatch.setattr(opensearch_notifications, "get_tier", lambda: Tier.COMMUNITY)
     cluster.extend([_status(RED)])
     _check()

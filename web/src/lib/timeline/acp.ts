@@ -1,8 +1,8 @@
 /**
  * Agent Client Protocol (ACP) types the timeline reads.
  *
- * A subset of the ACP schema, matching the `agent-client-protocol` package
- * the backend uses (v0.7.1, `backend/onyx/server/query_and_chat/acp_stream.py`).
+ * A subset of the ACP schema (v0.7.1 of the `agent-client-protocol` package),
+ * matching what `backend/onyx/server/query_and_chat/acp_stream.py` sends.
  * Field names are the JSON wire names. Add types here as a producer starts
  * sending them; do not rename fields.
  */

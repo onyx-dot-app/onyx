@@ -52,4 +52,23 @@ describe("BadgeButton", () => {
       expect(titleColorOf(button)).toBe(pressed ? "" : "var(--text-04)");
     }
   );
+
+  it("omits the resting status background when variant is ghost", () => {
+    render(
+      <BadgeButton
+        title="12"
+        color="warning"
+        titleColor="text-04"
+        size={5}
+        variant="ghost"
+        tooltip="View Errors"
+        onClick={jest.fn()}
+      />
+    );
+
+    const button = screen.getByRole("button", { name: "View Errors" });
+    const root = button.querySelector(".opal-badge");
+    expect(root).toHaveAttribute("data-size", "5");
+    expect(root).not.toHaveClass("bg-status-warning-01");
+  });
 });

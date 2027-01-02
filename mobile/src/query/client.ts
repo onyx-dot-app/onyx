@@ -39,6 +39,8 @@ export const persister = createSyncStoragePersister({
 const NON_PERSISTED_KEY_PREFIXES: readonly (readonly unknown[])[] = [
   [QUERY_KEYS.me(null)[0]],
   [QUERY_KEYS.agents(null)[0]],
+  // Each user's add and disable choices.
+  [QUERY_KEYS.agentStates(null)[0]],
   [QUERY_KEYS.workspaceSettings(null)[0]],
   [QUERY_KEYS.userProjects(null)[0]],
   [QUERY_KEYS.userProject(null, null)[0]],

@@ -30,15 +30,17 @@ def generate_usage_report_task(
     report_id: str | None = None,
 ) -> None:
     """User-initiated usage report generation task"""
-    from ee.onyx.server.reporting.usage_export_generation import create_new_usage_report
+    from ee.onyx.server.reporting.usage_export_generation import (
+        UsageReportJobEndedError,
+        create_new_usage_report,
+    )
 
     task_id = self.request.id
     with get_session_with_current_tenant() as db_session:
-        # A manual request saves a job row under its task id first. A scheduled
-        # run, or a task sent before job rows existed, has none.
-        tracked = (
-            task_id is not None and get_task_with_id(db_session, task_id) is not None
-        )
+        # A manual request saves a job row first and uses the report id as its
+        # task id. A scheduled run has no report id and no job row. A manual
+        # request with no job row was cancelled before it started.
+        tracked = task_id is not None and report_id == task_id
         if tracked and not claim_task_with_id(db_session, task_id):
             return
         try:
@@ -55,6 +57,12 @@ def generate_usage_report_task(
                 report_id=report_id,
                 task_id=task_id if tracked else None,
             )
+        except UsageReportJobEndedError:
+            db_session.rollback()
+            if tracked and get_task_with_id(db_session, task_id) is None:
+                logger.info("Usage report %s was cancelled", report_id)
+                return
+            raise
         except Exception:
             if tracked:
                 fail_task_with_id(db_session, task_id, TaskStatus.STARTED)

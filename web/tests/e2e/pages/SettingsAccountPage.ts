@@ -44,8 +44,8 @@ export class SettingsAccountPage {
     this.editPhotoButton = page.getByRole("button", {
       name: "Change profile photo",
     });
-    this.photoMenu = page.getByRole("menu", { name: "Profile photo options" });
-    this.cropDialog = page.getByRole("dialog", { name: "Crop photo" });
+    this.photoMenu = page.getByRole("menu", { name: "Image options" });
+    this.cropDialog = page.getByRole("dialog", { name: "Crop image" });
     this.fullNameInput = page.getByRole("textbox", { name: /^Full Name/ });
     this.preferredNameInput = page.getByRole("textbox", { name: /^Nickname/ });
     this.workRoleSelect = page.getByRole("combobox", {
@@ -86,14 +86,22 @@ export class SettingsAccountPage {
     releaseProfile();
   }
 
-  /** Any image in the upload button. It has none: it shows the initials. */
+  /** The photo control: the image, with its button on top. */
+  get photoPicker(): Locator {
+    return this.page.locator(".opal-input-image").filter({
+      has: this.page.getByRole("button", { name: /profile photo/ }),
+    });
+  }
+
+  /** Any image in the photo control. Without a photo it has none: it shows
+   * the initials. */
   get uploadPhotoButtonImage(): Locator {
-    return this.uploadPhotoButton.locator("img");
+    return this.photoPicker.locator("img");
   }
 
   /** The photo the avatar shows, once there is one. */
   get avatarPhoto(): Locator {
-    return this.editPhotoButton.locator("img[src*='/profile-image']");
+    return this.photoPicker.locator("img[src*='/profile-image']");
   }
 
   /** Pick a file; the crop dialog opens for it. */
@@ -154,15 +162,15 @@ export class SettingsAccountPage {
     return uploads;
   }
 
-  /** The pencil overlay of the avatar button that is on show. */
+  /** The holder of the photo button, which shows and hides the button. */
   get photoEditOverlay(): Locator {
-    return this.page
-      .getByRole("button", { name: /profile photo/ })
-      .locator(".opal-avatar-button-overlay");
+    return this.page.locator(".opal-input-image-action").filter({
+      has: this.page.getByRole("button", { name: /profile photo/ }),
+    });
   }
 
   /**
-   * Hover the avatar: the pencil overlay, hidden before, shows. Then open the
+   * Hover the avatar: the photo button, hidden before, shows. Then open the
    * photo menu.
    */
   async openPhotoMenu(): Promise<void> {
@@ -174,20 +182,20 @@ export class SettingsAccountPage {
     await expect(this.photoMenu).toBeVisible();
   }
 
-  /** Choose "Replace photo" and pick `file`; the crop dialog opens for it. */
+  /** Choose "Replace image" and pick `file`; the crop dialog opens for it. */
   async replacePhoto(file: PhotoFile): Promise<void> {
     await this.openPhotoMenu();
     const chooser = this.page.waitForEvent("filechooser");
     await this.photoMenu
-      .getByRole("menuitem", { name: "Replace photo" })
+      .getByRole("menuitem", { name: "Replace image" })
       .click();
     await (await chooser).setFiles(file);
     await expect(this.cropDialog).toBeVisible();
   }
 
   /**
-   * Tab back from the full name field to the avatar button: the pencil
-   * overlay, hidden before, shows.
+   * Tab back from the full name field to the photo button: the button,
+   * hidden before, shows.
    */
   async focusPhotoButtonWithKeyboard(): Promise<void> {
     await this.page.mouse.move(0, 0);

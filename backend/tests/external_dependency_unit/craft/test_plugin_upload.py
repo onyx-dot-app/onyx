@@ -44,7 +44,6 @@ from onyx.db.skill import (
     list_runtime_skills_for_user,
     publish_skill__no_commit,
 )
-from onyx.db.users import delete_user_from_db__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -117,22 +116,6 @@ def _plugin_zip(
 
 def _http(url: str = MCP_URL) -> dict[str, str]:
     return {"type": "http", "url": url}
-
-
-@pytest.fixture(scope="module")
-def created_user_ids() -> Iterator[list[UUID]]:
-    """Users go after the last test, once the skill table restore removed the
-    plugins of their "My uploads"."""
-    ids: list[UUID] = []
-    yield ids
-    with get_session_with_tenant(
-        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-    ) as session:
-        for user_id in ids:
-            user = session.get(User, user_id)
-            if user is not None:
-                delete_user_from_db__no_commit(user, session)
-        session.commit()
 
 
 @pytest.fixture

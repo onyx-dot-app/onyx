@@ -19,8 +19,8 @@ from tests.external_dependency_unit.craft_helm.rendering import (
     CHART_DIR,
     helm_template_command,
     render_chart,
-    skip_or_fail,
 )
+from tests.utils.skip_or_fail import skip_or_fail
 
 _REG_VALUE = "reg-test-0123456789abcdef0123456789"
 _REGISTRATION = [

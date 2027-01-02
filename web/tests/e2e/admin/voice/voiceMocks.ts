@@ -129,41 +129,6 @@ export async function captureProviderSaves(page: Page): Promise<{
   return { tests, saves };
 }
 
-/** Records the decision provider test and save requests, and answers them
- *  with success. */
-export async function captureDecisionProviderSaves(page: Page): Promise<{
-  tests: RequestBody[];
-  saves: RequestBody[];
-}> {
-  const tests: RequestBody[] = [];
-  const saves: RequestBody[] = [];
-  await page.route("**/api/admin/llm/decision-provider/test", async (route) => {
-    tests.push(route.request().postDataJSON() as RequestBody);
-    await route.fulfill({ status: 200, json: null });
-  });
-  await page.route(/\/api\/admin\/llm\/decision-provider$/, async (route) => {
-    if (route.request().method() !== "PUT") {
-      await route.fallback();
-      return;
-    }
-    const body = route.request().postDataJSON() as RequestBody;
-    saves.push(body);
-    await route.fulfill({
-      status: 200,
-      json: providerView({
-        id: typeof body.id === "number" ? body.id : 998,
-        name: typeof body.name === "string" ? body.name : null,
-        provider: String(body.provider),
-        purpose: "decision",
-        api_key: null,
-        api_base: null,
-        model_configurations: [],
-      }),
-    });
-  });
-  return { tests, saves };
-}
-
 /** The save's model rows, by name. */
 export function savedModels(save: RequestBody | undefined): RequestBody[] {
   const models = save?.model_configurations;

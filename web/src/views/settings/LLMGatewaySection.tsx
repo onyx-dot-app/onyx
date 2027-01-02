@@ -24,7 +24,6 @@ import { Tier } from "@/lib/tiers/types";
 import { LLM_GATEWAY_MIN_TIER, tierAtLeast } from "@/lib/tiers/utils";
 import { useLanguageModels } from "@/lib/languageModels/hooks";
 import { hasVisibleLLMModel } from "@/lib/languageModels/utils";
-import { useCloudSubscription } from "@/hooks/useCloudSubscription";
 import { hasPermission } from "@/lib/permissions/utils";
 import { Permission } from "@/lib/types";
 import { SWR_KEYS } from "@/lib/swr-keys";
@@ -78,7 +77,6 @@ function LLMGatewayDetails() {
     permissions,
     Permission.CREATE_USER_API_KEYS
   );
-  const canCreateTokens = useCloudSubscription();
   const tokenCreation = usePATCreation({
     defaultName: t("gateway.title"),
     defaultAccessMode: "limited",
@@ -86,7 +84,7 @@ function LLMGatewayDetails() {
   });
   const { data: allScopeOptions = [], error: scopeOptionsError } = useSWR<
     PatScopeOption[]
-  >(canCreateTokens ? SWR_KEYS.userPatScopes : null, errorHandlingFetcher, {
+  >(SWR_KEYS.userPatScopes, errorHandlingFetcher, {
     fallbackData: [],
   });
   const scopeOptions = useMemo(
@@ -97,7 +95,6 @@ function LLMGatewayDetails() {
     [allScopeOptions, currentTier]
   );
   const canCreateGatewayToken =
-    canCreateTokens &&
     canCreatePAT &&
     scopeOptions.some((option) => option.scope === "use:llm_gateway");
 

@@ -19,8 +19,8 @@ from onyx.server.features.sandbox.container.pod_runtime import (
 )
 from tests.external_dependency_unit.craft_helm.rendering import (
     render_chart,
-    skip_or_fail,
 )
+from tests.utils.skip_or_fail import skip_or_fail
 
 _TEMPLATE = "harness-sandbox-pod"
 _POLICY = "onyx-harness-sandbox-daemon"

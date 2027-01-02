@@ -43,6 +43,7 @@ function task(status: ScheduledTaskDetail["status"]): ScheduledTaskDetail {
     id: "task",
     name: "Digest",
     prompt: "Summarize",
+    mentions: [],
     rrule: "DTSTART:20260105T090000\nRRULE:FREQ=DAILY;UNTIL=20260105T090000",
     timezone: "UTC",
     cron_expression: null,
@@ -91,6 +92,65 @@ it("asks the open form before Duplicate leaves its unsaved changes", async () =>
 
   expect(guard).toHaveBeenCalledTimes(1);
   expect(window.location.search).toBe("");
+});
+
+const GONE_PAGE = { artifact_id: "page", name: null, available: false };
+
+async function openMenuOf(task: ScheduledTaskDetail) {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  render(<ScheduledTaskMenu task={{ ...task, unviewed_run_count: 0 }} />);
+  await user.click(screen.getByRole("button", { name: "Actions for Digest" }));
+  await screen.findByRole("menuitem", { name: /Run once/ });
+  return user;
+}
+
+it("offers no Run once and no Resume while the page of a task is gone", async () => {
+  const user = await openMenuOf({ ...task("PAUSED"), page: GONE_PAGE });
+
+  const runOnce = screen.getByRole("menuitem", { name: /Run once/ });
+  const resume = screen.getByRole("menuitem", { name: /Resume/ });
+  expect(runOnce).toHaveAttribute("aria-disabled", "true");
+  expect(resume).toHaveAttribute("aria-disabled", "true");
+  await user.click(runOnce);
+  await user.click(resume);
+  expect(runScheduledTaskNow).not.toHaveBeenCalled();
+  expect(updateScheduledTask).not.toHaveBeenCalled();
+  // The owner can still edit the task, to choose another page.
+  expect(screen.getByRole("menuitem", { name: /Edit/ })).not.toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
+});
+
+it("still pauses an active task whose page is gone", async () => {
+  jest
+    .mocked(updateScheduledTask)
+    .mockResolvedValue({ ...task("PAUSED"), page: GONE_PAGE });
+  const user = await openMenuOf({ ...task("ACTIVE"), page: GONE_PAGE });
+
+  expect(screen.getByRole("menuitem", { name: /Run once/ })).toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
+  await user.click(screen.getByRole("menuitem", { name: /Pause/ }));
+  await waitFor(() =>
+    expect(updateScheduledTask).toHaveBeenCalledWith("task", {
+      status: "PAUSED",
+    })
+  );
+});
+
+it("offers Run once and Resume for a paused task whose page is there", async () => {
+  await openMenuOf({
+    ...task("PAUSED"),
+    page: { artifact_id: "page", name: "Report", available: true },
+  });
+
+  for (const name of [/Run once/, /Resume/])
+    expect(screen.getByRole("menuitem", { name })).not.toHaveAttribute(
+      "aria-disabled",
+      "true"
+    );
 });
 
 it("offers Pause for an active task", async () => {

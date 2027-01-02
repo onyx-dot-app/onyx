@@ -34,6 +34,7 @@ from onyx.chat.models import (
 from onyx.chat.research_models import ResearchMessageMetadata
 from onyx.chat.response import response_snapshot
 from onyx.db.models import SAVED_TOOL_RESULT_TYPES
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import Message, ToolResult, ToolResultFields
 from onyx.tools.file_snapshot import SavedLoadedFile
 from onyx.tools.models import ToolOptions
@@ -260,6 +261,7 @@ def serialize_checkpoint(
     temperature: float | None = None,
     tool_options: ToolOptions | None = None,
     browser_target: BrowserTarget | None = None,
+    tool_family: ToolFamily | None = None,
 ) -> ResponseCheckpoint:
     """Build resume data for storage alongside the response and verify it can reconstruct the run."""
     snapshot = checkpoint.run_state
@@ -297,6 +299,7 @@ def serialize_checkpoint(
         temperature=temperature,
         tool_options=tool_options,
         browser_target=browser_target,
+        tool_family=tool_family,
     )
     restored = _restore_checkpoint_state(
         data, response, checkpoint.agent_state, serializer

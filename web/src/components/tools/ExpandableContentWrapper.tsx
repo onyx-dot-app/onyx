@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useTranslations } from "next-intl";
 import { SvgDownloadCloud, SvgFold, SvgMaximize2, SvgX } from "@opal/icons";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
+import { Card, CardHeader, CardContent } from "@/components/ui/card";
 import { Button, Text } from "@opal/components";
 import { FileDescriptor } from "@/app/app/types";
 import { cn } from "@opal/utils";

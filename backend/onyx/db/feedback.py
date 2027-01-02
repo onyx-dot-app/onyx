@@ -6,13 +6,18 @@ from sqlalchemy.orm import Session, aliased
 
 from onyx.auth.permissions import has_global_permission
 from onyx.configs.constants import MessageType, SearchFeedbackType
-from onyx.db.chat import get_chat_message, lock_live_chat_session
+from onyx.db.chat import (
+    get_chat_message,
+    lock_live_chat_session,
+    ownership_root_id,
+)
 from onyx.db.connector_credential_pair import (
     CCPairAccessLevel,
     select_cc_pair_ids_for_user,
 )
 from onyx.db.enums import Permission
 from onyx.db.models import (
+    ChatMessage,
     ChatMessageFeedback,
     ConnectorCredentialPair,
     DocumentByConnectorCredentialPair,
@@ -198,6 +203,18 @@ def delete_document_feedback_for_documents__no_commit(
     db_session.execute(stmt)
 
 
+def _owning_chat_id(db_session: Session, chat_message: ChatMessage) -> UUID:
+    """The chat whose life decides the answer's: its own, or for a subagent's
+    answer, such as a named agent's, the root chat that started it."""
+    root_id = ownership_root_id(db_session, chat_message.id)
+    root = (
+        db_session.get(ChatMessage, root_id)
+        if root_id is not None and root_id != chat_message.id
+        else None
+    )
+    return root.chat_session_id if root is not None else chat_message.chat_session_id
+
+
 def create_chat_message_feedback(
     is_positive: bool | None,
     feedback_text: str | None,
@@ -217,7 +234,10 @@ def create_chat_message_feedback(
         raise ValueError("No feedback provided")
 
     chat_message = get_chat_message(
-        chat_message_id=chat_message_id, user_id=user_id, db_session=db_session
+        chat_message_id=chat_message_id,
+        user_id=user_id,
+        db_session=db_session,
+        mention_answers=True,
     )
 
     if chat_message.message_type != MessageType.ASSISTANT:
@@ -225,7 +245,7 @@ def create_chat_message_feedback(
 
     # A Slack answer still accepts votes after its Onyx chat is hidden.
     if origin != MessageOrigin.SLACKBOT:
-        lock_live_chat_session(db_session, chat_message.chat_session_id)
+        lock_live_chat_session(db_session, _owning_chat_id(db_session, chat_message))
     message_feedback = ChatMessageFeedback(
         chat_message_id=chat_message_id,
         is_positive=is_positive,
@@ -248,13 +268,16 @@ def remove_chat_message_feedback(
 ) -> None:
     """Remove all feedback for a chat message."""
     chat_message = get_chat_message(
-        chat_message_id=chat_message_id, user_id=user_id, db_session=db_session
+        chat_message_id=chat_message_id,
+        user_id=user_id,
+        db_session=db_session,
+        mention_answers=True,
     )
 
     if chat_message.message_type != MessageType.ASSISTANT:
         raise ValueError("Can only remove feedback from LLM Outputs")
 
-    lock_live_chat_session(db_session, chat_message.chat_session_id)
+    lock_live_chat_session(db_session, _owning_chat_id(db_session, chat_message))
     # Delete all feedback for this message
     db_session.query(ChatMessageFeedback).filter(
         ChatMessageFeedback.chat_message_id == chat_message_id

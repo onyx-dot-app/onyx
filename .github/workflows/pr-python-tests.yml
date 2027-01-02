@@ -49,7 +49,7 @@ jobs:
               - '.github/workflows/pr-python-tests.yml'
               - '.github/actions/setup-python-and-install-dependencies/**'
 
-  backend-check:
+  unit-tests:
     needs: changes
     if: needs.changes.outputs.python == 'true'
     # See https://runs-on.com/runners/linux/
@@ -73,6 +73,7 @@ jobs:
     - name: Setup Python and Install Dependencies
       uses: ./.github/actions/setup-python-and-install-dependencies
       with:
+        cache: branch
         requirements: |
           backend/requirements/default.txt
           backend/requirements/dev.txt
@@ -83,13 +84,44 @@ jobs:
       shell: script -q -e -c "bash --noprofile --norc -eo pipefail {0}"
       run: py.test -o junit_family=xunit2 -v -n auto backend/tests/unit
 
-  # Keeps the pull request in the merge queue while RunsOn reruns backend-check
-  # after an EC2 Spot interruption. The gate fails when backend-check fails for
+  backend-check:
+    # Branch protection requires this check name. It always runs, and it passes
+    # without tests only when `changes` reports no relevant paths.
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    needs: [changes, unit-tests]
+    if: ${{ always() }}
+    permissions: {}
+    steps:
+      - name: Check job status
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          RUN_TESTS: ${{ needs.changes.outputs.python }}
+          TESTS_RESULT: ${{ needs.unit-tests.result }}
+        run: |
+          # Fail closed if `changes` didn't succeed. Otherwise an empty RUN_TESTS
+          # would be indistinguishable from "no relevant paths changed".
+          if [ "${CHANGES_RESULT}" != "success" ]; then
+            echo "changes job did not succeed (result: ${CHANGES_RESULT})"
+            exit 1
+          fi
+          if [ "${RUN_TESTS}" = "false" ]; then
+            echo "No relevant paths changed — required check passes."
+            exit 0
+          fi
+          if [ "${TESTS_RESULT}" != "success" ]; then
+            echo "unit-tests result: ${TESTS_RESULT}"
+            exit 1
+          fi
+          echo "unit-tests passed."
+
+  # Keeps the pull request in the merge queue while RunsOn reruns unit-tests
+  # after an EC2 Spot interruption. The gate fails when unit-tests fails for
   # any other reason. Require "backend-check-gate / pass" in the main ruleset,
   # not "backend-check".
   backend-check-gate:
     if: ${{ always() && needs.changes.outputs.python == 'true' }}
-    needs: [changes, backend-check]
+    needs: [changes, unit-tests]
     permissions:
       actions: read
       checks: read

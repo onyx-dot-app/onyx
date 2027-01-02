@@ -36,7 +36,6 @@ export function makeConnectorsPage(
 ): IndexingConnectorsResponse {
   const statusCounts: IndexingConnectorsResponse["status_counts"] = {
     indexing: 0,
-    syncing: 0,
     failed: 0,
     deleting: 0,
     scheduled: 0,

@@ -22,3 +22,9 @@ class ZendeskConnectorConfig(ConnectorConfig):
     # an organization that shares tickets) the tickets without internal notes.
     # Finding those reads every such ticket's comments on each sync.
     grant_end_users: Annotated[bool, FieldPolicy(FieldClass.BEHAVIOR)] = False
+    # With permission sync, grant access only to users whose email is in one of
+    # these domains. Empty grants every user. An account can hold many more end
+    # users (for example customers) than people who sign in to Onyx.
+    permission_email_domains: Annotated[
+        list[str] | None, FieldPolicy(FieldClass.BEHAVIOR)
+    ] = None

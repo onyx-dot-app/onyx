@@ -166,55 +166,6 @@ class TestDocPermissionSyncAttempt:
         assert attempt.total_docs_synced == 5
         assert attempt.docs_with_permission_errors == 1
 
-    def test_status_enum_methods(self, db_session: Session) -> None:
-        """Test the status enum helper methods."""
-        cc_pair = create_test_connector_credential_pair(db_session)
-        attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
-
-        attempt = get_doc_permission_sync_attempt(db_session, attempt_id)
-        assert attempt is not None
-        assert not attempt.status.is_terminal()
-        assert not attempt.status.is_successful()
-
-        mark_doc_permission_sync_attempt_in_progress(attempt_id, db_session)
-        attempt = get_doc_permission_sync_attempt(db_session, attempt_id)
-        assert attempt is not None
-        assert not attempt.status.is_terminal()
-        assert not attempt.status.is_successful()
-
-        complete_doc_permission_sync_attempt(
-            db_session=db_session,
-            attempt_id=attempt_id,
-            total_docs_synced=100,
-            docs_with_permission_errors=0,
-        )
-        attempt = get_doc_permission_sync_attempt(db_session, attempt_id)
-        assert attempt is not None
-        assert attempt.status.is_terminal()
-        assert attempt.status.is_successful()
-
-        failed_attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
-        mark_doc_permission_sync_attempt_failed(
-            failed_attempt_id, db_session, error_message="Test failure"
-        )
-        failed_attempt = get_doc_permission_sync_attempt(db_session, failed_attempt_id)
-        assert failed_attempt is not None
-        assert failed_attempt.status.is_terminal()
-        assert not failed_attempt.status.is_successful()
-
-        error_attempt_id = create_doc_permission_sync_attempt(cc_pair.id, db_session)
-        mark_doc_permission_sync_attempt_in_progress(error_attempt_id, db_session)
-        complete_doc_permission_sync_attempt(
-            db_session=db_session,
-            attempt_id=error_attempt_id,
-            total_docs_synced=100,
-            docs_with_permission_errors=10,
-        )
-        error_attempt = get_doc_permission_sync_attempt(db_session, error_attempt_id)
-        assert error_attempt is not None
-        assert error_attempt.status.is_terminal()
-        assert error_attempt.status.is_successful()
-
     def test_complete_doc_permission_sync_attempt_success(
         self, db_session: Session
     ) -> None:

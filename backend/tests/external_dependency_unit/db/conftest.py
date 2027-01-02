@@ -9,13 +9,13 @@ Requires a running Postgres instance. Run with::
 """
 
 from collections.abc import Callable, Generator
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import pytest
 from sqlalchemy.orm import Session
 
 from ee.onyx.db.scim import ScimDAL
-from onyx.db.models import ScimToken, ScimUserMapping, User, UserGroup
+from onyx.db.models import ScimUserMapping, User
 from tests.external_dependency_unit.conftest import create_test_user
 from tests.external_dependency_unit.db.shard_test_utils import temporary_database
 
@@ -54,62 +54,6 @@ def scim_user_factory(
     for user, mapping in created:
         db_session.delete(mapping)
         db_session.delete(user)
-    db_session.commit()
-
-
-@pytest.fixture
-def scim_token_factory(
-    db_session: Session,
-) -> Generator[Callable[..., ScimToken], None, None]:
-    """Factory that creates ScimToken rows and cleans them up after the test."""
-    created_ids: list[int] = []
-
-    def _create(
-        name: str = "test-token",
-        hashed_token: str | None = None,
-        token_display: str = "onyx_scim_****test",
-        created_by_id: UUID | None = None,
-    ) -> ScimToken:
-        token = ScimToken(
-            name=name,
-            hashed_token=hashed_token or uuid4().hex,
-            token_display=token_display,
-            created_by_id=created_by_id or uuid4(),
-        )
-        db_session.add(token)
-        db_session.flush()
-        created_ids.append(token.id)
-        return token
-
-    yield _create
-
-    for token_id in created_ids:
-        obj = db_session.get(ScimToken, token_id)
-        if obj:
-            db_session.delete(obj)
-    db_session.commit()
-
-
-@pytest.fixture
-def user_group_factory(
-    db_session: Session,
-) -> Generator[Callable[..., UserGroup], None, None]:
-    """Factory that creates UserGroup rows for testing group mappings."""
-    created_ids: list[int] = []
-
-    def _create(name: str | None = None) -> UserGroup:
-        group = UserGroup(name=name or f"test-group-{uuid4().hex[:8]}")
-        db_session.add(group)
-        db_session.flush()
-        created_ids.append(group.id)
-        return group
-
-    yield _create
-
-    for group_id in created_ids:
-        obj = db_session.get(UserGroup, group_id)
-        if obj:
-            db_session.delete(obj)
     db_session.commit()
 
 

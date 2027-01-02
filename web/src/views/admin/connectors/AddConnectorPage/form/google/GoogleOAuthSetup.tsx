@@ -10,6 +10,7 @@ import { Button, InputSingleUpload, Text } from "@opal/components";
 import { Section, toast } from "@opal/layouts";
 import { markdown } from "@opal/utils";
 import { parseOauthAppCredentialJson } from "@/lib/credentials/utils";
+import { handOffSignIn } from "@/lib/oauth/launch";
 import { usePermissionAuthority } from "@/lib/permissions/hooks";
 import { Permission } from "@/lib/types";
 import { ValidSources } from "@/lib/connectors/types/source";
@@ -89,7 +90,8 @@ export function GoogleOAuthSetup({ source }: GoogleOAuthSetupProps) {
           isGmail ? "gmail" : "google-drive",
           returnTo
         );
-        navigation.load(authUrl);
+        if (handOffSignIn(authUrl)) setIsAuthenticating(false);
+        else navigation.load(authUrl);
       } else {
         toast.error(errorMsg);
         setIsAuthenticating(false);

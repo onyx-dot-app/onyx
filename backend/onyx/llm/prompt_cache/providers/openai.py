@@ -2,8 +2,8 @@
 
 OpenAI caches prompt prefixes implicitly. Requests on OpenAI or Azure APIs to models
 that LiteLLM's `supports_openai_prompt_cache_breakpoint` accepts instead carry
-explicit prompt_cache_breakpoints on every user message of the cacheable prefix
-and on every tool result (`explicit_cache_breakpoints`, applied in
+explicit prompt_cache_breakpoints on the system message and every user message
+of the cacheable prefix and on every tool result (`explicit_cache_breakpoints`, applied in
 `multi_llm.py`).
 """
 
@@ -16,7 +16,11 @@ from pydantic import JsonValue
 from onyx.llm.constants import LlmProviderNames
 from onyx.llm.interfaces import LLMConfig
 from onyx.llm.model_capabilities import model_identity_names
-from onyx.llm.model_request import ChatCompletionMessage, UserMessage
+from onyx.llm.model_request import (
+    ChatCompletionMessage,
+    SystemMessage,
+    UserMessage,
+)
 from onyx.llm.prompt_cache.providers.base import PromptCacheProvider
 from onyx.llm.prompt_cache.utils import prepare_messages_with_cacheable_transform
 
@@ -91,7 +95,7 @@ def explicit_cache_breakpoints(
     messages: Sequence[dict[str, JsonValue]],
 ) -> tuple[list[dict[str, JsonValue]], dict[str, JsonValue] | None]:
     """The messages with explicit breakpoints on every tool result and on the
-    user messages that carry `CACHE_BREAKPOINT_FLAG`, and the request's
+    system and user messages that carry `CACHE_BREAKPOINT_FLAG`, and the request's
     prompt_cache_options; None when nothing is marked, so that request keeps
     implicit caching. The flags are removed.
 
@@ -103,8 +107,10 @@ def explicit_cache_breakpoints(
     step. Tool output takes the marker on an ``input_text`` part; user content
     must stay chat-completions ``text``, which the patched Responses bridge
     converts with its marker
-    (`_patch_responses_bridge_keeps_breakpoints`). The leading system message shares the
-    first marked prefix. Assistant output does not accept a marker.
+    (`_patch_responses_bridge_keeps_breakpoints`). The marker on the leading
+    system message lets a new chat read the tools and instructions that another
+    chat cached; alone it does not turn explicit caching on. Assistant output
+    does not accept a marker.
     """
     result = without_cache_breakpoint_flags(messages)
     marked = False
@@ -134,14 +140,17 @@ def explicit_cache_breakpoints(
     first = result[0]
     prompt = first.get("content")
     if first.get("role") == "system" and isinstance(prompt, str) and prompt:
-        result[0] = {**first, "content": [{"type": "text", "text": prompt}]}
+        part: dict[str, JsonValue] = {"type": "text", "text": prompt}
+        if messages[0].get(CACHE_BREAKPOINT_FLAG) is True:
+            part = _marked_text(part)
+        result[0] = {**first, "content": [part]}
     return result, dict(EXPLICIT_CACHE_MODE)
 
 
-def _mark_user_messages(
+def _mark_input_messages(
     messages: Sequence[ChatCompletionMessage],
 ) -> Sequence[ChatCompletionMessage]:
-    """Mark every user message of the cacheable prefix.
+    """Mark every system and user message of the cacheable prefix.
 
     A request reads an entry only at a marker it carries itself. Marking only
     the last user message would drop the marker from earlier user messages on
@@ -149,7 +158,7 @@ def _mark_user_messages(
     Tool results carry their own breakpoints."""
     return [
         message.model_copy(update={"cache_breakpoint": True})
-        if isinstance(message, UserMessage)
+        if isinstance(message, (SystemMessage, UserMessage))
         else message
         for message in messages
     ]
@@ -158,7 +167,7 @@ def _mark_user_messages(
 class OpenAIPromptCacheProvider(PromptCacheProvider):
     """OpenAI adapter for implicit prompt caching.
 
-    It flags the user messages of the cacheable prefix;
+    It flags the system and user messages of the cacheable prefix;
     `explicit_cache_breakpoints` turns the flags into breakpoints where the
     endpoint accepts them.
     """
@@ -187,8 +196,8 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
     ) -> list[ChatCompletionMessage]:
         """Prepare messages for OpenAI caching.
 
-        Combine the messages and flag every user message of the cacheable
-        prefix. The flag is not serialized, so implicit caching sees the same
+        Combine the messages and flag every system and user message of the
+        cacheable prefix. The flag is not serialized, so implicit caching sees the same
         messages.
 
         Args:
@@ -203,5 +212,5 @@ class OpenAIPromptCacheProvider(PromptCacheProvider):
             cacheable_prefix=cacheable_prefix,
             suffix=suffix,
             continuation=continuation,
-            transform_cacheable=_mark_user_messages,
+            transform_cacheable=_mark_input_messages,
         )

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import type { WithoutStyles } from "@opal/types";
-import { Hoverable } from "@opal/core";
+import { Hoverable } from "@opal/components";
 import { Button } from "@opal/components/buttons/button/components";
 import { copyText } from "@opal/utils";
 import SvgCheck from "@opal/icons/check";

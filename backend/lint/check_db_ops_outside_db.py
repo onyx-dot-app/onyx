@@ -86,6 +86,11 @@ _SESSION_FACTORY_MODULE = re.compile(r"^(ee\.)?onyx\.db\.engine(\.|$)")
 # Other imports from the engine package do not return a session.
 _SESSION_FACTORY_NAME = re.compile(r"session|engine", re.IGNORECASE)
 _SESSION_NAME = "db_session"
+# An operation needs a name from one of these, so a file without them needs no parse.
+_SOURCE_NAMES = re.compile(
+    r"sqlalchemy|db_session|onyx\.db\.engine|\borm\b"
+    r"|\basyncio\s*\.\s*(?:Async)?(?:Session|Connection|Engine)\b"
+)
 
 
 def _terminal_name(node: ast.expr | None) -> str | None:
@@ -204,6 +209,13 @@ def _session_names(tree: ast.AST, imports: _Imports) -> set[str]:
     File-wide rather than per scope: one name rarely holds a session in one
     function and another kind of object in the next."""
     names = {_SESSION_NAME}
+    bindings = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(
+            node, ast.arg | ast.AnnAssign | ast.Assign | ast.With | ast.AsyncWith
+        )
+    ]
 
     def gives_session(value: ast.expr | None) -> bool:
         if isinstance(value, ast.Await):
@@ -232,7 +244,7 @@ def _session_names(tree: ast.AST, imports: _Imports) -> set[str]:
     changed = True
     while changed:
         changed = False
-        for node in ast.walk(tree):
+        for node in bindings:
             if isinstance(node, ast.arg):
                 if imports.is_session_type(node.annotation) and node.arg not in names:
                     names.add(node.arg)
@@ -280,9 +292,11 @@ def _comments(source: str) -> dict[int, str]:
 
 def find_db_operations(source: str) -> tuple[list[int], list[int]]:
     """One-based lines of database operations, and of allow markers with no reason."""
+    if not _SOURCE_NAMES.search(source):
+        return [], []
     tree = ast.parse(source)
     lines = source.splitlines()
-    comments = _comments(source)
+    comments = _comments(source) if ALLOW_MARKER in source else {}
     imports = _Imports(tree)
     sessions = _session_names(tree, imports)
     found: set[int] = set()

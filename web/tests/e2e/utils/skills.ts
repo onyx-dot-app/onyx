@@ -68,17 +68,6 @@ export async function editSkillInstructions(
   return res.json();
 }
 
-export async function shareSkillWithEditor(
-  request: APIRequestContext,
-  skillId: string,
-  userId: string
-): Promise<void> {
-  const res = await request.patch(`/api/plugins/${skillId}/share`, {
-    data: { user_shares: [{ user_id: userId, permission: "EDITOR" }] },
-  });
-  expect(res.ok(), await res.text()).toBeTruthy();
-}
-
 export type PublishingPolicy = "OPEN" | "REQUIRES_REVIEW" | "OFF";
 
 /** Set the admin Publishing setting. `adminRequest` must be an admin session. */
@@ -90,12 +79,4 @@ export async function setPublishing(
     data: { plugin_publishing: policy },
   });
   expect(res.ok(), await res.text()).toBeTruthy();
-}
-
-export async function currentUserId(
-  request: APIRequestContext
-): Promise<string> {
-  const res = await request.get("/api/me");
-  expect(res.ok(), await res.text()).toBeTruthy();
-  return (await res.json()).id;
 }

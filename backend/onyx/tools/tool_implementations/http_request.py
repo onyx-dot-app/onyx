@@ -1,6 +1,7 @@
 """The one HTTP sender for the API app tools (REST, GraphQL and preset
 tools) and for the GraphQL introspection call of the integration service."""
 
+import time
 from email.message import Message
 from enum import Enum
 from typing import Any
@@ -126,6 +127,7 @@ def failed_tool_result(
     is_unreachable: bool = False,
     is_auth_error: bool = False,
     integration_kind: IntegrationKind | None = None,
+    response_too_large: bool = False,
 ) -> ToolResult:
     """The error result of an integration tool call."""
     return ToolResult(
@@ -137,6 +139,7 @@ def failed_tool_result(
             integration_kind=integration_kind,
             response_type="text",
             tool_result=None,
+            response_too_large=response_too_large,
             error=CustomToolErrorInfo(
                 status_code=status_code,
                 message=message,
@@ -157,10 +160,24 @@ def send_tool_request(
     json_body: JsonValue | None = None,
     timeout: float | tuple[float, float] = TOOL_REQUEST_TIMEOUT,
     trust_env: bool = True,
+    deadline: float | None = None,
 ) -> ToolResponse:
     """Send one request with the SSRF checks of ``ssrf``. A redirect is
     refused, so a credential header never goes to a second host. The read
-    timeout also bounds the whole body read. Raises ``ToolRequestError``."""
+    timeout also bounds the whole body read. With ``deadline``, a
+    ``time.monotonic()`` value, no wait of the request is longer than the
+    time that is left to it, and the body read ends at it. Raises
+    ``ToolRequestError``."""
+    connect_timeout, read_timeout = (
+        timeout if isinstance(timeout, tuple) else (timeout, timeout)
+    )
+    if deadline is not None:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise ToolRequestError(ToolRequestFailure.TIMEOUT)
+        connect_timeout = min(connect_timeout, left)
+        read_timeout = min(read_timeout, left)
+        timeout = (connect_timeout, read_timeout)
     body: dict[str, Any] = {} if json_body is None else {"json": json_body}
     try:
         response = ssrf_safe_request(
@@ -187,7 +204,9 @@ def send_tool_request(
         bounded = read_bounded_body(
             response,
             max_bytes=max_response_bytes,
-            deadline_seconds=timeout[1] if isinstance(timeout, tuple) else timeout,
+            deadline_seconds=read_timeout
+            if deadline is None
+            else max(0.0, min(read_timeout, deadline - time.monotonic())),
             truncate=True,
         )
         return ToolResponse(

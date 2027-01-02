@@ -22,6 +22,10 @@ export interface ErrorResponseBody {
   graphql_error?: boolean;
   /** Onyx's network rules stopped the spec fetch; the detail says which. */
   blocked?: boolean;
+  /** Why a run of a hosted page's data request gave no result. */
+  reason?: string;
+  /** Why a hosted page's data request is stopped, with the reason `stopped`. */
+  cause?: string;
 }
 
 export class FetchError extends Error {

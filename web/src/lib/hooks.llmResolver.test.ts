@@ -77,12 +77,12 @@ describe("LLM resolver helpers", () => {
         provider: "anthropic",
         model_configurations: [
           {
-            name: "claude-3-5-sonnet",
+            name: "claude-sonnet-4-6",
             is_enabled: true,
             max_input_tokens: null,
             supports_image_input: true,
             supports_reasoning: false,
-            display_name: "claude-3-5-sonnet",
+            display_name: "claude-sonnet-4-6",
           },
         ],
       }),
@@ -108,7 +108,7 @@ describe("LLM resolver helpers", () => {
         provider: "anthropic",
         model_configurations: [
           {
-            name: "claude-sonnet-4-5",
+            name: "claude-sonnet-4-6",
             is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
@@ -123,7 +123,7 @@ describe("LLM resolver helpers", () => {
         provider: "anthropic",
         model_configurations: [
           {
-            name: "claude-sonnet-4-5",
+            name: "claude-sonnet-4-6",
             is_enabled: true,
             max_input_tokens: null,
             supports_image_input: false,
@@ -138,7 +138,7 @@ describe("LLM resolver helpers", () => {
       structureValue(
         "PersonalAnthropicToken",
         "anthropic",
-        "claude-sonnet-4-5"
+        "claude-sonnet-4-6"
       ),
       providers
     );
@@ -146,7 +146,7 @@ describe("LLM resolver helpers", () => {
     expect(descriptor).toEqual({
       name: "PersonalAnthropicToken",
       provider: "anthropic",
-      modelName: "claude-sonnet-4-5",
+      modelName: "claude-sonnet-4-6",
     });
   });
 

@@ -17,7 +17,7 @@ type ContentActionProps = ContentProps & {
   /**
    * Padding applied around the `Content` area, as a spacing step (`N / 4` rem).
    *
-   * Narrowed to the four paddings `Interactive.Container` applies at its size
+   * Narrowed to the four paddings `Container` applies at its size
    * presets. Matching them is the point of this prop — it is what lines a label
    * up with an adjacent button of the same size — so an arbitrary step would
    * only ever break that alignment.
@@ -70,7 +70,7 @@ type ContentActionProps = ContentProps & {
  * action children (e.g. buttons, badges).
  *
  * The `Content` area receives padding controlled by `padding`, whose four steps
- * are the paddings `Interactive.Container` applies at its size presets — so a row
+ * are the paddings `Container` applies at its size presets — so a row
  * lines up with an adjacent button. The `rightChildren` wrapper stretches to the
  * full height of the row.
  *

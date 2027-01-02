@@ -29,6 +29,8 @@ interface TextBaseProps extends WithoutStyles<
    * instead of wrapping.
    *
    * - `"whitespace-nowrap"` — do not wrap at all; the text stays on one line.
+   * - `"whitespace-pre-wrap"` — keep the text's newlines and runs of spaces,
+   *   and wrap at whitespace, for text that a user wrote with line breaks.
    * - `"wrap-normal"` — the CSS default: break at whitespace only, and let a
    *   long run overflow. Spell it out to override an inherited value, since
    *   `overflow-wrap` inherits and omitting this prop cannot undo an
@@ -41,6 +43,7 @@ interface TextBaseProps extends WithoutStyles<
    */
   wordWrap?:
     | "whitespace-nowrap"
+    | "whitespace-pre-wrap"
     | "wrap-normal"
     | "wrap-break-word"
     | "wrap-anywhere"

@@ -3,12 +3,10 @@
 from datetime import datetime
 from unittest.mock import MagicMock, patch
 
-import pytest
 from slack_sdk.errors import SlackApiError
 
 from onyx.context.search.federated.models import SlackMessage
 from onyx.context.search.federated.slack_search import (
-    SlackRateLimitError,
     ThreadContextResult,
     _fetch_thread_context,
     fetch_thread_contexts_with_rate_limit_handling,
@@ -36,15 +34,6 @@ def _create_mock_message(
         highlighted_texts=set(),
         slack_score=1000.0,
     )
-
-
-class TestSlackRateLimitError:
-    """Test SlackRateLimitError exception."""
-
-    def test_exception_is_raised(self) -> None:
-        """Test that SlackRateLimitError can be raised and caught."""
-        with pytest.raises(SlackRateLimitError):
-            raise SlackRateLimitError("Rate limited")
 
 
 class TestThreadContextResult:

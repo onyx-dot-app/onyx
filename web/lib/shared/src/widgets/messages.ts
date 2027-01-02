@@ -14,8 +14,43 @@ const MAX_RAW_PROMPT_CHARACTERS = 4 * WIDGET_PROMPT_MAX_CHARACTERS;
 // them, the text a user reads is the text that is sent.
 const INVISIBLE = /[\p{Cf}\p{Default_Ignorable_Code_Point}]|(?![\t\n])\p{Cc}/gu;
 
+/** A name of a hosted page's saved value, as the server checks it. It is one
+ * path segment of the value's route, and never "." or "..". */
+export const PAGE_DATA_NAME = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$/;
+
+/** The most characters the JSON of one saved value can have. The server
+ * counts bytes, which are never fewer. */
+export const PAGE_DATA_VALUE_MAX_CHARACTERS = 5 * 1024 * 1024;
+
+/** A name of a hosted page's data request, as the server checks it. */
+export const PAGE_REQUEST_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+
+/** A hosted page's call of one of its data requests, by name. The answer
+ * carries its `id`, which the page counts with those of its saved data. */
+export interface PageRequestCall {
+  type: "runRequest";
+  id: number;
+  name: string;
+}
+
+/** A hosted page's request for its saved data. The answer carries its `id`. */
+export type PageDataRequest =
+  | { type: "listData"; id: number }
+  | { type: "getData"; id: number; name: string }
+  /** `revision`: the revision that the page read, null for a new name. */
+  | {
+      type: "setData";
+      id: number;
+      name: string;
+      json: string;
+      revision: number | null;
+    }
+  | { type: "deleteData"; id: number; name: string; revision: number };
+
 /** A message from a visual's frame to the chat page. */
 export type WidgetMessage =
+  | PageDataRequest
+  | PageRequestCall
   | { type: "ready" }
   /** `drawn`: the content has a height, so the visual shows something. */
   | { type: "size"; height: number; drawn: boolean }
@@ -49,6 +84,10 @@ export function parseWidgetPayload(
     url?: unknown;
     height?: unknown;
     keyboard?: unknown;
+    id?: unknown;
+    name?: unknown;
+    json?: unknown;
+    revision?: unknown;
   };
   if (fields.secret !== secret) return null;
   const keys = Object.keys(fields);
@@ -118,7 +157,58 @@ export function parseWidgetPayload(
         return null;
       return { type: "link", url: parsed.href, ...keyboard };
     }
+    case "listData": {
+      const { id } = fields;
+      return hasKeys("type", "id") && isCount(id)
+        ? { type: "listData", id }
+        : null;
+    }
+    case "getData": {
+      const { id, name } = fields;
+      return hasKeys("type", "id", "name") && isCount(id) && isDataName(name)
+        ? { type: "getData", id, name }
+        : null;
+    }
+    case "setData": {
+      const { id, name, json, revision } = fields;
+      if (
+        !hasKeys("type", "id", "name", "json", "revision") ||
+        !isCount(id) ||
+        !isDataName(name) ||
+        typeof json !== "string" ||
+        json.length > PAGE_DATA_VALUE_MAX_CHARACTERS ||
+        !(revision === null || isCount(revision))
+      )
+        return null;
+      return { type: "setData", id, name, json, revision };
+    }
+    case "deleteData": {
+      const { id, name, revision } = fields;
+      return hasKeys("type", "id", "name", "revision") &&
+        isCount(id) &&
+        isDataName(name) &&
+        isCount(revision)
+        ? { type: "deleteData", id, name, revision }
+        : null;
+    }
+    case "runRequest": {
+      const { id, name } = fields;
+      return hasKeys("type", "id", "name") &&
+        isCount(id) &&
+        typeof name === "string" &&
+        PAGE_REQUEST_NAME.test(name)
+        ? { type: "runRequest", id, name }
+        : null;
+    }
     default:
       return null;
   }
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+function isDataName(value: unknown): value is string {
+  return typeof value === "string" && PAGE_DATA_NAME.test(value);
 }

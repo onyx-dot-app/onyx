@@ -36,7 +36,7 @@ def _make_span(trace_id: str, span_id: str) -> MagicMock:
     span.trace_id = trace_id
     span.span_id = span_id
     span.parent_id = None
-    span.span_data = GenerationSpanData(model="gpt-4")
+    span.span_data = GenerationSpanData(model="gpt-6.2-sol")
     return span
 
 
@@ -121,7 +121,7 @@ def test_child_spans_repeat_the_trace_attributes() -> None:
 def test_calculate_cost_prices_cache_creation_at_write_rate() -> None:
     processor = LangfuseTracingProcessor(client=MagicMock())
     data = GenerationSpanData(
-        model="claude-sonnet-4-5",
+        model="claude-sonnet-4-6",
         model_config={"model_provider": "anthropic"},
         usage={
             "input_tokens": 3000,

@@ -121,7 +121,14 @@ export function KnowledgeTable<T>({
                   ariaLabelPrefix ? `${ariaLabelPrefix}-${id}` : undefined
                 }
               >
-                <TableLayouts.CheckboxCell>
+                <TableLayouts.CheckboxCell
+                  onClick={(event) => {
+                    // The checkbox reports its own change. Its clicks would
+                    // make the row toggle the item again.
+                    if (event.target !== event.currentTarget)
+                      event.stopPropagation();
+                  }}
+                >
                   <InputCheckbox
                     checked={isSelected}
                     onCheckedChange={() => onToggleItem(id)}

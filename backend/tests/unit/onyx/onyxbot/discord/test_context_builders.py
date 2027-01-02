@@ -3,6 +3,7 @@
 Tests the thread and reply context building logic with mocked Discord API.
 """
 
+from collections.abc import AsyncIterator, Sequence
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
@@ -17,522 +18,354 @@ from onyx.onyxbot.discord.handle_message import (
     _format_messages_as_context,
     format_message_content,
 )
-from tests.unit.onyx.onyxbot.discord.conftest import AsyncIteratorMock, mock_message
+from tests.unit.onyx.onyxbot.discord.conftest import mock_message
+
+# Discord gives a thread the ID of its starter message, so the starter sorts first.
+THREAD_ID = 1000
+
+
+def _context(*lines: str) -> str:
+    return (
+        "You are a Discord bot named OnyxBot.\n"
+        'Always assume that [user] is the same as the "Current message" author.'
+        "Conversation history:\n"
+        "---\n" + "\n".join(lines) + "\n---"
+    )
+
+
+def _reference(message_id: int | None) -> MagicMock:
+    reference = MagicMock(spec=discord.MessageReference)
+    reference.message_id = message_id
+    return reference
+
+
+def _fetch_from(messages: Sequence[MagicMock]) -> AsyncMock:
+    by_id = {message.id: message for message in messages}
+
+    async def fetch_message(message_id: int) -> MagicMock:
+        if message_id not in by_id:
+            raise discord.NotFound(MagicMock(), "Not found")
+        return by_id[message_id]
+
+    return AsyncMock(side_effect=fetch_message)
+
+
+def _thread(
+    history: Sequence[MagicMock],
+    parent_messages: Sequence[MagicMock] = (),
+    parent_type: type = discord.TextChannel,
+) -> MagicMock:
+    """A thread whose history obeys `limit` and `oldest_first`, as Discord does."""
+    thread = MagicMock(spec=discord.Thread)
+    thread.id = THREAD_ID
+    thread.name = "Test Thread"
+    thread.parent = MagicMock(spec=parent_type)
+    thread.parent.fetch_message = _fetch_from(parent_messages)
+
+    async def read_history(
+        *, limit: int | None = 100, oldest_first: bool = False
+    ) -> AsyncIterator[MagicMock]:
+        ordered = sorted(history, key=lambda m: m.id, reverse=not oldest_first)
+        for message in ordered[:limit]:
+            yield message
+
+    thread.history = read_history
+    return thread
+
+
+def _message_in(
+    channel: MagicMock, message_id: int = 9999, reply_to: int | None = None
+) -> MagicMock:
+    return mock_message(
+        content="Current message",
+        message_id=message_id,
+        reference=_reference(reply_to) if reply_to is not None else None,
+        channel=channel,
+    )
+
+
+def _text_channel(messages: Sequence[MagicMock] = ()) -> MagicMock:
+    channel = MagicMock(spec=discord.TextChannel)
+    channel.name = "general"
+    channel.fetch_message = _fetch_from(messages)
+    return channel
 
 
 class TestThreadContextBuilder:
     """Tests for _build_thread_context function."""
 
     @pytest.mark.asyncio
-    async def test_build_thread_context_basic(
-        self, mock_thread_with_messages: MagicMock, mock_bot_user: MagicMock
-    ) -> None:
-        """Thread with messages returns context in order."""
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = mock_thread_with_messages
-
-        result = await _build_thread_context(msg, mock_bot_user)
-
-        assert result is not None
-        assert "Conversation history" in result
-        assert "User msg" in result or "Bot response" in result
-
-    @pytest.mark.asyncio
-    async def test_build_thread_context_max_limit(
+    async def test_messages_are_chronological_and_exclude_the_current_one(
         self, mock_bot_user: MagicMock
     ) -> None:
-        """Thread with 20 messages returns only MAX_CONTEXT_MESSAGES."""
-        messages = [
-            mock_message(content=f"Message {i}", message_id=i) for i in range(20)
-        ]
+        current = mock_message(content="Current message", message_id=1004)
+        thread = _thread(
+            [
+                mock_message(content="User msg 1", message_id=1001),
+                mock_message(
+                    content="Bot response", message_id=1002, author_id=mock_bot_user.id
+                ),
+                mock_message(content="User msg 2", message_id=1003),
+                current,
+            ]
+        )
+        current.channel = thread
 
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.TextChannel)
-
-        def history(**kwargs: Any) -> AsyncIteratorMock:
-            limit = kwargs.get("limit", MAX_CONTEXT_MESSAGES)
-            return AsyncIteratorMock(messages[:limit])
-
-        thread.history = history
-        thread.parent.fetch_message = AsyncMock(
-            side_effect=discord.NotFound(MagicMock(), "")
+        assert await _build_thread_context(current, mock_bot_user) == _context(
+            "@User: User msg 1", "OnyxBot: Bot response", "@User: User msg 2"
         )
 
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
-
-        result = await _build_thread_context(msg, mock_bot_user)
-
-        assert result is not None
-        # Should only have MAX_CONTEXT_MESSAGES worth of content
-
     @pytest.mark.asyncio
-    async def test_build_thread_context_includes_starter(
+    async def test_keeps_only_the_most_recent_messages(
         self, mock_bot_user: MagicMock
     ) -> None:
-        """Thread with starter message includes it at beginning."""
-        starter = mock_message(
-            content="This is the thread starter",
-            message_id=666666,
+        total = MAX_CONTEXT_MESSAGES * 2
+        thread = _thread(
+            [
+                mock_message(content=f"Message {i}", message_id=1001 + i)
+                for i in range(total)
+            ]
         )
 
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.TextChannel)
-        thread.parent.fetch_message = AsyncMock(return_value=starter)
+        result = await _build_thread_context(_message_in(thread), mock_bot_user)
 
-        messages = [
-            mock_message(content="Reply 1", message_id=1),
-            mock_message(content="Reply 2", message_id=2),
-        ]
-
-        def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
-            return AsyncIteratorMock(messages)
-
-        thread.history = history
-
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
-
-        result = await _build_thread_context(msg, mock_bot_user)
-
-        assert result is not None
-        assert "thread starter" in result
-
-    @pytest.mark.asyncio
-    async def test_build_thread_context_filters_system_messages(
-        self, mock_bot_user: MagicMock
-    ) -> None:
-        """Thread with system messages only includes content messages."""
-        messages = [
-            mock_message(
-                content="Normal message", message_type=discord.MessageType.default
-            ),
-            mock_message(content="", message_type=discord.MessageType.pins_add),
-            mock_message(
-                content="Another normal", message_type=discord.MessageType.reply
-            ),
-        ]
-
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.TextChannel)
-        thread.parent.fetch_message = AsyncMock(
-            side_effect=discord.NotFound(MagicMock(), "")
+        assert result == _context(
+            *(f"@User: Message {i}" for i in range(total - MAX_CONTEXT_MESSAGES, total))
         )
 
-        def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
-            return AsyncIteratorMock(messages)
-
-        thread.history = history
-
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
-
-        result = await _build_thread_context(msg, mock_bot_user)
-
-        assert result is not None
-
     @pytest.mark.asyncio
-    async def test_build_thread_context_includes_bot_messages(
+    async def test_includes_the_starter_and_its_reply_chain(
         self, mock_bot_user: MagicMock
     ) -> None:
-        """Bot messages in thread are included for context."""
-        messages = [
-            mock_message(content="User question", author_bot=False),
-            mock_message(
-                content="Bot response",
-                author_bot=True,
-                author_id=mock_bot_user.id,
-                author_display_name="OnyxBot",
-            ),
-        ]
-
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.TextChannel)
-        thread.parent.fetch_message = AsyncMock(
-            side_effect=discord.NotFound(MagicMock(), "")
+        thread = _thread(
+            [mock_message(content="Reply", message_id=1001)],
+            parent_messages=[
+                mock_message(content="First", message_id=800),
+                mock_message(
+                    content="Second", message_id=900, reference=_reference(800)
+                ),
+                mock_message(
+                    content="Starter", message_id=THREAD_ID, reference=_reference(900)
+                ),
+            ],
         )
 
-        def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
-            return AsyncIteratorMock(messages)
+        result = await _build_thread_context(_message_in(thread), mock_bot_user)
 
-        thread.history = history
-
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
-
-        result = await _build_thread_context(msg, mock_bot_user)
-
-        assert result is not None
-        assert "Bot response" in result
-
-    @pytest.mark.asyncio
-    async def test_build_thread_context_empty_thread(
-        self, mock_bot_user: MagicMock
-    ) -> None:
-        """Thread with only system messages returns None."""
-        messages = [
-            mock_message(content="", message_type=discord.MessageType.pins_add),
-        ]
-
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.TextChannel)
-        thread.parent.fetch_message = AsyncMock(
-            side_effect=discord.NotFound(MagicMock(), "")
+        assert result == _context(
+            "@User: First", "@User: Second", "@User: Starter", "@User: Reply"
         )
 
-        def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
-            return AsyncIteratorMock(messages)
-
-        thread.history = history
-
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
-
-        await _build_thread_context(msg, mock_bot_user)
-        # Should return None for empty context
-        # (depends on implementation - may return None or empty string)
-
     @pytest.mark.asyncio
-    async def test_build_thread_context_forum_channel(
+    async def test_starter_already_in_history_is_not_duplicated(
         self, mock_bot_user: MagicMock
     ) -> None:
-        """Thread parent is ForumChannel - does NOT fetch starter message."""
-        messages = [
-            mock_message(content="Forum reply", message_id=1),
-        ]
+        starter = mock_message(content="Starter", message_id=THREAD_ID)
+        thread = _thread(
+            [starter, mock_message(content="Reply", message_id=1001)],
+            parent_messages=[starter],
+        )
 
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.ForumChannel)
-        thread.parent.fetch_message = AsyncMock()
+        result = await _build_thread_context(_message_in(thread), mock_bot_user)
 
-        def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
-            return AsyncIteratorMock(messages)
+        assert result == _context("@User: Starter", "@User: Reply")
 
-        thread.history = history
+    @pytest.mark.asyncio
+    async def test_filters_system_messages(self, mock_bot_user: MagicMock) -> None:
+        thread = _thread(
+            [
+                mock_message(content="Normal", message_id=1001),
+                mock_message(
+                    content="System notice",
+                    message_id=1002,
+                    message_type=discord.MessageType.pins_add,
+                ),
+                mock_message(
+                    content="Reply",
+                    message_id=1003,
+                    message_type=discord.MessageType.reply,
+                ),
+            ]
+        )
 
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
+        result = await _build_thread_context(_message_in(thread), mock_bot_user)
 
-        await _build_thread_context(msg, mock_bot_user)
+        assert result == _context("@User: Normal", "@User: Reply")
 
+    @pytest.mark.asyncio
+    async def test_only_system_messages_returns_none(
+        self, mock_bot_user: MagicMock
+    ) -> None:
+        thread = _thread(
+            [
+                mock_message(
+                    content="System notice",
+                    message_id=1001,
+                    message_type=discord.MessageType.pins_add,
+                )
+            ]
+        )
+
+        assert await _build_thread_context(_message_in(thread), mock_bot_user) is None
+
+    @pytest.mark.asyncio
+    async def test_forum_thread_does_not_fetch_a_starter(
+        self, mock_bot_user: MagicMock
+    ) -> None:
+        thread = _thread(
+            [mock_message(content="Forum reply", message_id=1001)],
+            parent_type=discord.ForumChannel,
+        )
+
+        result = await _build_thread_context(_message_in(thread), mock_bot_user)
+
+        assert result == _context("@User: Forum reply")
         thread.parent.fetch_message.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_build_thread_context_starter_fetch_fails(
+    async def test_deleted_starter_keeps_the_history(
         self, mock_bot_user: MagicMock
     ) -> None:
-        """Starter message fetch raises NotFound - continues without starter."""
-        messages = [
-            mock_message(content="Reply message", message_id=1),
-        ]
+        thread = _thread([mock_message(content="Reply", message_id=1001)])
 
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.TextChannel)
-        thread.parent.fetch_message = AsyncMock(
-            side_effect=discord.NotFound(MagicMock(), "Not found")
-        )
+        result = await _build_thread_context(_message_in(thread), mock_bot_user)
 
-        def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
-            return AsyncIteratorMock(messages)
-
-        thread.history = history
-
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
-
-        result = await _build_thread_context(msg, mock_bot_user)
-
-        # Should still return context without starter
-        assert result is not None
-
-    @pytest.mark.asyncio
-    async def test_build_thread_context_deduplicates_starter(
-        self, mock_bot_user: MagicMock
-    ) -> None:
-        """Starter also in recent history is not duplicated."""
-        starter = mock_message(content="Thread starter", message_id=666666)
-
-        messages = [
-            starter,
-            mock_message(content="Reply", message_id=1),
-        ]
-
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.TextChannel)
-        thread.parent.fetch_message = AsyncMock(return_value=starter)
-
-        def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
-            return AsyncIteratorMock(messages)
-
-        thread.history = history
-
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
-
-        result = await _build_thread_context(msg, mock_bot_user)
-
-        # Should only have starter once
-        if result:
-            assert result.count("Thread starter") <= 2
+        assert result == _context("@User: Reply")
+        thread.parent.fetch_message.assert_awaited_once_with(THREAD_ID)
 
 
 class TestReplyChainContextBuilder:
     """Tests for _build_reply_chain_context function."""
 
     @pytest.mark.asyncio
-    async def test_build_reply_chain_single_reply(
+    async def test_chain_is_followed_and_chronological(
         self, mock_bot_user: MagicMock
     ) -> None:
-        """Message replies to one message returns 1 message in chain."""
-        parent = mock_message(content="Parent message", message_id=100)
-        parent.reference = None
+        channel = _text_channel(
+            [
+                mock_message(content="First", message_id=1),
+                mock_message(content="Second", message_id=2, reference=_reference(1)),
+                mock_message(content="Third", message_id=3, reference=_reference(2)),
+            ]
+        )
 
-        child = MagicMock(spec=discord.Message)
-        child.id = 200
-        child.reference = MagicMock()
-        child.reference.message_id = 100
-        child.channel = MagicMock()
-        child.channel.fetch_message = AsyncMock(return_value=parent)
-        child.channel.name = "general"
+        result = await _build_reply_chain_context(
+            _message_in(channel, reply_to=3), mock_bot_user
+        )
 
-        result = await _build_reply_chain_context(child, mock_bot_user)
-
-        assert result is not None
-        assert "Parent message" in result
+        assert result == _context("@User: First", "@User: Second", "@User: Third")
 
     @pytest.mark.asyncio
-    async def test_build_reply_chain_deep_chain(self, mock_bot_user: MagicMock) -> None:
-        """A → B → C → D reply chain returns full chain in chronological order."""
-        msg_d = mock_message(content="Message D", message_id=4)
-        msg_d.reference = None
+    async def test_chain_stops_at_the_limit(self, mock_bot_user: MagicMock) -> None:
+        total = MAX_CONTEXT_MESSAGES + 5
+        channel = _text_channel(
+            [
+                mock_message(
+                    content=f"Message {i}",
+                    message_id=i,
+                    reference=_reference(i - 1) if i > 1 else None,
+                )
+                for i in range(1, total + 1)
+            ]
+        )
 
-        msg_c = mock_message(content="Message C", message_id=3)
-        ref_c = MagicMock()
-        ref_c.message_id = 4
-        msg_c.reference = ref_c
+        result = await _build_reply_chain_context(
+            _message_in(channel, reply_to=total), mock_bot_user
+        )
 
-        msg_b = mock_message(content="Message B", message_id=2)
-        ref_b = MagicMock()
-        ref_b.message_id = 3
-        msg_b.reference = ref_b
-
-        ref_a = MagicMock()
-        ref_a.message_id = 2
-
-        msg_a = MagicMock(spec=discord.Message)
-        msg_a.id = 1
-        msg_a.reference = ref_a
-        msg_a.channel = MagicMock()
-        msg_a.channel.name = "general"
-
-        message_map = {2: msg_b, 3: msg_c, 4: msg_d}
-
-        async def fetch_message(msg_id: int) -> MagicMock:
-            if msg_id in message_map:
-                return message_map[msg_id]
-            raise discord.NotFound(MagicMock(), "Not found")
-
-        msg_a.channel.fetch_message = AsyncMock(side_effect=fetch_message)
-
-        result = await _build_reply_chain_context(msg_a, mock_bot_user)
-
-        assert result is not None
+        assert result == _context(
+            *(
+                f"@User: Message {i}"
+                for i in range(total - MAX_CONTEXT_MESSAGES + 1, total + 1)
+            )
+        )
 
     @pytest.mark.asyncio
-    async def test_build_reply_chain_max_depth(self, mock_bot_user: MagicMock) -> None:
-        """Chain depth > MAX_CONTEXT_MESSAGES stops at limit."""
-        messages = {}
-        for i in range(MAX_CONTEXT_MESSAGES + 5, 0, -1):
-            msg = mock_message(content=f"Message {i}", message_id=i)
-            if i < MAX_CONTEXT_MESSAGES + 5:
-                ref = MagicMock()
-                ref.message_id = i + 1
-                msg.reference = ref
-            else:
-                msg.reference = None
-            messages[i] = msg
+    async def test_deleted_ancestor_keeps_the_partial_chain(
+        self, mock_bot_user: MagicMock
+    ) -> None:
+        channel = _text_channel(
+            [mock_message(content="Parent", message_id=2, reference=_reference(1))]
+        )
 
-        start = MagicMock(spec=discord.Message)
-        start.id = 0
-        start.reference = MagicMock()
-        start.reference.message_id = 1
-        start.channel = MagicMock()
-        start.channel.name = "general"
+        result = await _build_reply_chain_context(
+            _message_in(channel, reply_to=2), mock_bot_user
+        )
 
-        async def fetch_message(msg_id: int) -> MagicMock:
-            if msg_id in messages:
-                return messages[msg_id]
-            raise discord.NotFound(MagicMock(), "Not found")
-
-        start.channel.fetch_message = AsyncMock(side_effect=fetch_message)
-
-        result = await _build_reply_chain_context(start, mock_bot_user)
-
-        assert result is not None
+        assert result == _context("@User: Parent")
 
     @pytest.mark.asyncio
-    async def test_build_reply_chain_no_reply(self, mock_bot_user: MagicMock) -> None:
-        """Message is not a reply returns None."""
-        msg = MagicMock(spec=discord.Message)
-        msg.reference = None
+    @pytest.mark.parametrize(
+        "error",
+        [
+            discord.NotFound(MagicMock(), "Not found"),
+            discord.HTTPException(MagicMock(), "HTTP error"),
+        ],
+    )
+    async def test_failed_parent_fetch_returns_none(
+        self, mock_bot_user: MagicMock, error: discord.HTTPException
+    ) -> None:
+        channel = _text_channel()
+        channel.fetch_message = AsyncMock(side_effect=error)
 
-        result = await _build_reply_chain_context(msg, mock_bot_user)
+        result = await _build_reply_chain_context(
+            _message_in(channel, reply_to=100), mock_bot_user
+        )
+
         assert result is None
+        channel.fetch_message.assert_awaited_once_with(100)
 
     @pytest.mark.asyncio
-    async def test_build_reply_chain_deleted_message(
-        self, mock_bot_user: MagicMock
+    @pytest.mark.parametrize("reference", [None, _reference(None)])
+    async def test_message_without_a_parent_returns_none(
+        self, mock_bot_user: MagicMock, reference: MagicMock | None
     ) -> None:
-        """Reply to deleted message handles gracefully with partial chain."""
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 200
-        msg.reference = MagicMock()
-        msg.reference.message_id = 100
-        msg.channel = MagicMock()
-        msg.channel.fetch_message = AsyncMock(
-            side_effect=discord.NotFound(MagicMock(), "Not found")
-        )
-        msg.channel.name = "general"
+        message = _message_in(_text_channel())
+        message.reference = reference
 
-        await _build_reply_chain_context(msg, mock_bot_user)
-        # Should handle gracefully - may return None or partial context
-        # Either is acceptable
+        assert await _build_reply_chain_context(message, mock_bot_user) is None
+        message.channel.fetch_message.assert_not_called()
+
+
+class TestConversationContext:
+    """Tests for the choice between thread and reply context."""
 
     @pytest.mark.asyncio
-    async def test_build_reply_chain_missing_reference_data(
+    async def test_reply_in_a_thread_uses_the_thread_history(
         self, mock_bot_user: MagicMock
     ) -> None:
-        """message.reference.message_id is None returns None."""
-        msg = MagicMock(spec=discord.Message)
-        msg.reference = MagicMock()
-        msg.reference.message_id = None
-
-        result = await _build_reply_chain_context(msg, mock_bot_user)
-        assert result is None
-
-    @pytest.mark.asyncio
-    async def test_build_reply_chain_http_exception(
-        self, mock_bot_user: MagicMock
-    ) -> None:
-        """discord.HTTPException on fetch stops chain."""
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 200
-        msg.reference = MagicMock()
-        msg.reference.message_id = 100
-        msg.channel = MagicMock()
-        msg.channel.fetch_message = AsyncMock(
-            side_effect=discord.HTTPException(MagicMock(), "HTTP error")
-        )
-        msg.channel.name = "general"
-
-        await _build_reply_chain_context(msg, mock_bot_user)
-
-
-class TestCombinedContext:
-    """Tests for combined thread + reply context."""
-
-    @pytest.mark.asyncio
-    async def test_combined_context_thread_with_reply(
-        self, mock_bot_user: MagicMock
-    ) -> None:
-        """Reply inside thread includes both contexts."""
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.TextChannel)
-        thread.parent.fetch_message = AsyncMock(
-            side_effect=discord.NotFound(MagicMock(), "")
+        thread = _thread(
+            [
+                mock_message(content="Thread msg 1", message_id=1001),
+                mock_message(content="Thread msg 2", message_id=1002),
+            ]
         )
 
-        thread_messages = [
-            mock_message(content="Thread msg 1", message_id=1),
-            mock_message(content="Thread msg 2", message_id=2),
-        ]
-
-        def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
-            return AsyncIteratorMock(thread_messages)
-
-        thread.history = history
-
-        parent_msg = mock_message(content="Parent message", message_id=2)
-        parent_msg.reference = None
-
-        ref = MagicMock()
-        ref.message_id = 2
-
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
-        msg.reference = ref
-        msg.channel.fetch_message = AsyncMock(return_value=parent_msg)
-        msg.channel.name = "test-thread"
-
-        result = await _build_conversation_context(msg, mock_bot_user)
-
-        assert result is not None
-        assert "Conversation history" in result
-
-    @pytest.mark.asyncio
-    async def test_build_conversation_context_routes_to_thread(
-        self, mock_bot_user: MagicMock
-    ) -> None:
-        """Message in thread routes to _build_thread_context."""
-        thread = MagicMock(spec=discord.Thread)
-        thread.id = 666666
-        thread.parent = MagicMock(spec=discord.TextChannel)
-        thread.parent.fetch_message = AsyncMock(
-            side_effect=discord.NotFound(MagicMock(), "")
+        result = await _build_conversation_context(
+            _message_in(thread, reply_to=1002), mock_bot_user
         )
 
-        messages = [mock_message(content="Thread msg")]
-
-        def history(**kwargs: Any) -> AsyncIteratorMock:  # noqa: ARG001
-            return AsyncIteratorMock(messages)
-
-        thread.history = history
-
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 999
-        msg.channel = thread
-        msg.reference = None
-
-        result = await _build_conversation_context(msg, mock_bot_user)
-        assert result is not None
+        assert result == _context("@User: Thread msg 1", "@User: Thread msg 2")
 
     @pytest.mark.asyncio
-    async def test_build_conversation_context_routes_to_reply(
+    async def test_reply_in_a_channel_uses_the_reply_chain(
         self, mock_bot_user: MagicMock
     ) -> None:
-        """Message with reference routes to _build_reply_chain_context."""
-        parent = mock_message(content="Parent", message_id=100)
-        parent.reference = None
+        channel = _text_channel([mock_message(content="Parent", message_id=100)])
 
-        msg = MagicMock(spec=discord.Message)
-        msg.id = 200
-        msg.channel = MagicMock(spec=discord.TextChannel)
-        msg.reference = MagicMock()
-        msg.reference.message_id = 100
-        msg.channel.fetch_message = AsyncMock(return_value=parent)
-        msg.channel.name = "general"
+        result = await _build_conversation_context(
+            _message_in(channel, reply_to=100), mock_bot_user
+        )
 
-        result = await _build_conversation_context(msg, mock_bot_user)
-        assert result is not None
+        assert result == _context("@User: Parent")
+
+    @pytest.mark.asyncio
+    async def test_plain_channel_message_has_no_context(
+        self, mock_bot_user: MagicMock
+    ) -> None:
+        message = _message_in(_text_channel())
+
+        assert await _build_conversation_context(message, mock_bot_user) is None
 
 
 class TestContextFormatting:
@@ -551,8 +384,7 @@ class TestContextFormatting:
         msg.channel_mentions = []
 
         result = format_message_content(msg)
-        assert "@TestUser" in result
-        assert "<@123456789>" not in result
+        assert result == "Hello @TestUser how are you?"
 
     def test_format_message_content_roles(self) -> None:
         """Messages with <@&456> roles are converted to @rolename."""
@@ -567,8 +399,7 @@ class TestContextFormatting:
         msg.channel_mentions = []
 
         result = format_message_content(msg)
-        assert "@Moderators" in result
-        assert "<@&456789>" not in result
+        assert result == "Attention @Moderators members"
 
     def test_format_message_content_channels(self) -> None:
         """Messages with <#789> channels are converted to #channelname."""
@@ -583,43 +414,19 @@ class TestContextFormatting:
         msg.channel_mentions = [channel]
 
         result = format_message_content(msg)
-        assert "#announcements" in result
-        assert "<#789012>" not in result
+        assert result == "Check out #announcements"
 
-    def test_context_format_output(self, mock_bot_user: MagicMock) -> None:
-        """Build full context has expected format."""
+    def test_context_format_senders(self, mock_bot_user: MagicMock) -> None:
+        """Users get their display name; the bot is always OnyxBot."""
         messages: list[Any] = [
-            mock_message(content="Hello bot", author_bot=False),
+            mock_message(content="Hello bot", author_display_name="TestUser"),
+            mock_message(
+                content="Hello user",
+                author_id=mock_bot_user.id,
+                author_display_name="Renamed bot",
+            ),
         ]
-        messages[0].type = discord.MessageType.default
 
-        result = _format_messages_as_context(messages, mock_bot_user)
-
-        assert result is not None
-        assert "Conversation history" in result
-        assert "---" in result
-
-    def test_context_format_with_username(self, mock_bot_user: MagicMock) -> None:
-        """Messages from users include @username: prefix."""
-        msg = mock_message(content="User message", author_bot=False)
-        msg.author.display_name = "TestUser"
-        msg.type = discord.MessageType.default
-
-        result = _format_messages_as_context([msg], mock_bot_user)
-
-        assert result is not None
-        assert "@TestUser:" in result
-
-    def test_context_format_bot_marker(self, mock_bot_user: MagicMock) -> None:
-        """Bot messages in context are marked as OnyxBot:."""
-        msg = mock_message(
-            content="Bot response",
-            author_bot=True,
-            author_id=mock_bot_user.id,
+        assert _format_messages_as_context(messages, mock_bot_user) == _context(
+            "@TestUser: Hello bot", "OnyxBot: Hello user"
         )
-        msg.type = discord.MessageType.default
-
-        result = _format_messages_as_context([msg], mock_bot_user)
-
-        assert result is not None
-        assert "OnyxBot:" in result

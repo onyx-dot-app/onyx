@@ -8,6 +8,7 @@ import {
   type BadgeProps,
   type SearchableTableProps,
   type SelectOptions,
+  type TableColumn,
 } from "@opal/components";
 import { Content, Section } from "@opal/layouts";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
@@ -34,6 +35,23 @@ export default function AdminTable<TData>(props: SearchableTableProps<TData>) {
       {...props}
     />
   );
+}
+
+/** The columns that a phone shows: the select box, the name, which takes
+ * the width, and the "…" menu. */
+export function phoneColumns<TData>(
+  columns: TableColumn<TData>[]
+): TableColumn<TData>[] {
+  return columns
+    .filter(
+      (column) =>
+        column.kind === "qualifier" ||
+        column.kind === "actions" ||
+        (column.kind === "data" && "field" in column && column.field === "name")
+    )
+    .map((column) =>
+      column.kind === "data" ? { ...column, weight: 100 } : column
+    );
 }
 
 interface AdminNameCellProps {

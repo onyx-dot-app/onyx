@@ -5,7 +5,7 @@ from typing import Annotated, Any, Literal, Union
 from pydantic import BaseModel, Field, JsonValue, PrivateAttr
 
 from onyx.chat.mention_models import RecordedMention
-from onyx.context.search.models import SearchDoc
+from onyx.context.search.models import RecheckNotice, SearchDoc
 from onyx.db.enums import IntegrationKind
 from onyx.server.features.sandbox.models import ExecCompletionName
 from onyx.server.query_and_chat.placement import Placement
@@ -28,6 +28,7 @@ from onyx.tools.tool_implementations.sandbox.models import (
     ChangedSkill,
     FileToolName,
     PublishedFileView,
+    PublishedPageVersion,
     PublishFileArgument,
 )
 
@@ -53,7 +54,9 @@ class StreamingType(Enum):
     """Enum defining all streaming packet types. This is the single source of truth for type strings."""
 
     SECTION_END = "section_end"
+    QUIET_END = "quiet_end"
     STOP = "stop"
+    CONTEXT_COMPACTION = "context_compaction"
     ERROR = "error"
     CHAT_HEARTBEAT = "chat_heartbeat"
 
@@ -128,15 +131,29 @@ class SectionEnd(BaseObj):
     type: Literal["section_end"] = StreamingType.SECTION_END.value
 
 
+# The response's own agent ended its turn with no answer after the answers of
+# the agents that its question named, and its steps only read: the chat shows
+# nothing of it.
+class QuietEnd(BaseObj):
+    type: Literal["quiet_end"] = StreamingType.QUIET_END.value
+
+
 # The stop reason of a response whose run waits for the user: approval
 # decisions or answers to its questions. It continues in a new stream after them.
 AWAITING_USER = "awaiting_user"
 APPROVAL_EXPIRED = "approval_expired"
+# A user's Stop ended the response.
+USER_CANCELLED = "user_cancelled"
 
 
 class OverallStop(BaseObj):
     type: Literal["stop"] = StreamingType.STOP.value
     stop_reason: str | None = None
+
+
+# The response summarized or cut older history to fit the model's input.
+class ContextCompaction(BaseObj):
+    type: Literal["context_compaction"] = StreamingType.CONTEXT_COMPACTION.value
 
 
 # Ends the replayed prefix of a stream that continues a suspended response:
@@ -148,7 +165,11 @@ class ReplayEnd(BaseObj):
 class PacketException(BaseObj):
     type: Literal["error"] = StreamingType.ERROR.value
 
-    exception: Exception = Field(exclude=True)
+    # The stream buffer stores packets without the exception, so a reader of
+    # the buffer (a resumed Slack answer) gets this placeholder.
+    exception: Exception = Field(
+        default_factory=lambda: Exception("The tool failed"), exclude=True
+    )
     model_config = {"arbitrary_types_allowed": True}
 
 
@@ -241,6 +262,10 @@ class SearchToolFilterDelta(BaseObj):
     sources: list[str] = []
     time_filter_start: datetime | None = None
     time_filter_end: datetime | None = None
+    # Personal index: results of a connector that the re-check left out, and
+    # why. The card shows them under the search step; CREDENTIAL_ERROR shows
+    # Reconnect. Each packet holds all notices so far, as `sources` does.
+    recheck_notices: list[RecheckNotice] = []
 
 
 class SearchToolDocumentsDelta(BaseObj):
@@ -585,6 +610,8 @@ class PublishFilesEnd(BaseObj):
     type: Literal["publish_files_end"] = StreamingType.PUBLISH_FILES_END.value
     # In the order of the start's files; each downloads from /chat/file/{file_id}.
     files: list[PublishedFileView] = []
+    # Set by a publish to a hosted page. An editor's publish has no files.
+    page: PublishedPageVersion | None = None
     # Set when the call failed; it published no file then.
     error: str | None = None
 
@@ -673,7 +700,9 @@ PacketObj = Union[
     UserMessagePacket,
     IntegrationConnected,
     OverallStop,
+    ContextCompaction,
     SectionEnd,
+    QuietEnd,
     PacketException,
     ChatHeartbeat,
     AgentResponseStart,

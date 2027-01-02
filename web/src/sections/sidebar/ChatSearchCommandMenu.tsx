@@ -12,6 +12,7 @@ import { useLocale, useTranslations } from "next-intl";
 import type { Route } from "next";
 import { useQueryController } from "@/providers/QueryControllerProvider";
 import { useAppPosition } from "@/lib/navigation/hooks";
+import { useNavigation } from "@opal/navigation";
 import { useHotkey } from "@opal/hooks";
 import { Section, useSidebarState } from "@opal/layouts";
 import useBrowserInfo from "@/hooks/useBrowserInfo";
@@ -28,9 +29,12 @@ import { highlightMatch } from "@/lib/sidebar/utils";
 import useChatSearchOptimistic, {
   useChatPanelShown,
 } from "@/lib/sidebar/hooks";
+import { useHostedPageSearch } from "@/lib/hostedPages/hooks";
+import { hostedPagePath } from "@/lib/hostedPages/svc";
 import {
   SvgEditBig,
   SvgBubbleText,
+  SvgBrowserFile,
   SvgArrowUpDown,
   SvgKeystroke,
   SvgSidebar,
@@ -66,6 +70,20 @@ function DynamicFooter() {
         </>
       }
     />
+  );
+}
+
+function LoadingRow() {
+  return (
+    <Section
+      flexDirection="row"
+      justifyContent="center"
+      alignItems="center"
+      height="fit"
+      padding={3}
+    >
+      <div className="h-5 w-5 animate-spin rounded-full border-2 border-solid border-text-04 border-t-text-02" />
+    </Section>
   );
 }
 
@@ -109,8 +127,11 @@ export default function ChatSearchCommandMenu({
   const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [searchValue, setSearchValue] = useState("");
-  const [activeFilter, setActiveFilter] = useState<"all" | "chats">("all");
+  const [activeFilter, setActiveFilter] = useState<
+    "all" | "chats" | "artifacts"
+  >("all");
   const appPosition = useAppPosition();
+  const navigation = useNavigation();
   const { state } = useQueryController();
   const showingSearch =
     state.phase === "searching" ||
@@ -121,9 +142,11 @@ export default function ChatSearchCommandMenu({
 
   // Constants for preview limits
   const PREVIEW_CHATS_LIMIT = 4;
+  const PREVIEW_ARTIFACTS_LIMIT = 4;
 
   const shouldUseOptimisticSearch =
-    searchValue.trim().length > 0 || activeFilter === "chats";
+    activeFilter !== "artifacts" &&
+    (searchValue.trim().length > 0 || activeFilter === "chats");
 
   const {
     results: filteredChats,
@@ -143,9 +166,28 @@ export default function ChatSearchCommandMenu({
     return filteredChats;
   }, [filteredChats, activeFilter, searchValue]);
 
+  const {
+    results: artifacts,
+    isLoading: isLoadingArtifacts,
+    hasMore: hasMoreArtifacts,
+    sentinelRef: artifactSentinelRef,
+  } = useHostedPageSearch(searchValue, open && activeFilter !== "chats");
+
+  const displayedArtifacts = useMemo(() => {
+    if (activeFilter === "all" && !searchValue.trim()) {
+      return artifacts.slice(0, PREVIEW_ARTIFACTS_LIMIT);
+    }
+    return artifacts;
+  }, [artifacts, activeFilter, searchValue]);
+
   const headerFilters = useMemo(() => {
     if (activeFilter === "chats") {
       return [{ id: "chats", label: t("chatSearch.sessionsFilter.label") }];
+    }
+    if (activeFilter === "artifacts") {
+      return [
+        { id: "artifacts", label: t("chatSearch.artifactsFilter.label") },
+      ];
     }
     return [];
   }, [activeFilter, t]);
@@ -176,6 +218,14 @@ export default function ChatSearchCommandMenu({
       handleOpenChange(false);
     },
     [appPosition, handleOpenChange]
+  );
+
+  const handleArtifactSelect = useCallback(
+    (artifactId: string) => {
+      navigation.go(hostedPagePath(artifactId));
+      handleOpenChange(false);
+    },
+    [navigation, handleOpenChange]
   );
 
   const handleEmptyBackspace = useCallback(() => {
@@ -292,6 +342,23 @@ export default function ChatSearchCommandMenu({
         )
       : [];
 
+  const timestamp =
+    (time: string) =>
+    ({ isHighlighted }: { isHighlighted: boolean }) =>
+      isHighlighted ? (
+        <Text font="figure-keystroke" color="text-02">
+          ↵
+        </Text>
+      ) : (
+        <Text
+          font="secondary-body"
+          color="text-03"
+          data-testid="command-menu-timestamp"
+        >
+          {timeAgo(time, locale) ?? ""}
+        </Text>
+      );
+
   const controls = useMemo(
     () => ({ open: handleOpen, isOpen: open }),
     [handleOpen, open]
@@ -320,7 +387,7 @@ export default function ChatSearchCommandMenu({
                 : t("chatSearch.list.empty.text")
             }
           >
-            {displayedChats.length > 0 && (
+            {activeFilter !== "artifacts" && displayedChats.length > 0 && (
               <>
                 {searchValue.trim().length === 0 && (
                   <CommandMenu.Filter
@@ -341,21 +408,7 @@ export default function ChatSearchCommandMenu({
                     key={chat.id}
                     value={`chat-${chat.id}`}
                     icon={SvgBubbleText}
-                    rightContent={({ isHighlighted }) =>
-                      isHighlighted ? (
-                        <Text font="figure-keystroke" color="text-02">
-                          ↵
-                        </Text>
-                      ) : (
-                        <Text
-                          font="secondary-body"
-                          color="text-03"
-                          data-testid="command-menu-timestamp"
-                        >
-                          {timeAgo(chat.time, locale) ?? ""}
-                        </Text>
-                      )
-                    }
+                    rightContent={timestamp(chat.time)}
                     onSelect={() => handleChatSelect(chat.id)}
                   >
                     {highlightMatch(chat.label, searchValue)}
@@ -365,15 +418,52 @@ export default function ChatSearchCommandMenu({
                   <div ref={sentinelRef} className="h-1" aria-hidden="true" />
                 )}
                 {activeFilter === "chats" && (isLoadingMore || isSearching) && (
-                  <Section
-                    flexDirection="row"
-                    justifyContent="center"
-                    alignItems="center"
-                    height="fit"
-                    padding={3}
+                  <LoadingRow />
+                )}
+              </>
+            )}
+
+            {activeFilter !== "chats" && displayedArtifacts.length > 0 && (
+              <>
+                {!hasSearchValue && (
+                  <CommandMenu.Filter
+                    value="recent-artifacts"
+                    onSelect={() => setActiveFilter("artifacts")}
+                    isApplied={
+                      activeFilter === "artifacts" ||
+                      artifacts.length <= PREVIEW_ARTIFACTS_LIMIT
+                    }
                   >
-                    <div className="h-5 w-5 animate-spin rounded-full border-2 border-solid border-text-04 border-t-text-02" />
-                  </Section>
+                    {activeFilter === "artifacts"
+                      ? t("chatSearch.recentFilter.label")
+                      : t("chatSearch.recentArtifactsFilter.label")}
+                  </CommandMenu.Filter>
+                )}
+                {hasSearchValue && activeFilter === "all" && (
+                  <CommandMenu.Filter value="artifacts" isApplied>
+                    {t("chatSearch.artifactsFilter.label")}
+                  </CommandMenu.Filter>
+                )}
+                {displayedArtifacts.map((artifact) => (
+                  <CommandMenu.Item
+                    key={artifact.artifact_id}
+                    value={`artifact-${artifact.artifact_id}`}
+                    icon={SvgBrowserFile}
+                    rightContent={timestamp(artifact.published_at)}
+                    onSelect={() => handleArtifactSelect(artifact.artifact_id)}
+                  >
+                    {highlightMatch(artifact.title, searchValue)}
+                  </CommandMenu.Item>
+                ))}
+                {activeFilter === "artifacts" && hasMoreArtifacts && (
+                  <div
+                    ref={artifactSentinelRef}
+                    className="h-1"
+                    aria-hidden="true"
+                  />
+                )}
+                {activeFilter === "artifacts" && isLoadingArtifacts && (
+                  <LoadingRow />
                 )}
               </>
             )}

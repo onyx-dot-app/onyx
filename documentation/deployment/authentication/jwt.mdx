@@ -48,14 +48,14 @@ The URL can return either format:
 
 Onyx caches the key material and fetches it again when a token arrives with an unknown key. You can rotate keys without a restart.
 
-## Token Requirements
+## Token requirements
 
 - Signing algorithm: `RS256`.
 - `exp` must be present and in the future.
 - One of these claims must hold the user's email. Onyx checks them in this order: `email`, `preferred_username`, `upn`.
 - `aud` and `iss` are checked only when you set **Expected Audience** or **Expected Issuer**.
 
-## User Handling
+## User handling
 
 - If the email matches an existing user, the request runs as that user.
 - If no user matches, Onyx creates a basic user with that email. The user has no password and signs in with a token only.

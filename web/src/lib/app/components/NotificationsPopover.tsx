@@ -38,10 +38,10 @@ import {
   LineItemButton,
   MessageCard,
   Text,
+  Hoverable,
 } from "@opal/components";
 import { IllustrationContent, Section } from "@opal/layouts";
 import { SvgEmpty } from "@opal/illustrations";
-import { Hoverable } from "@opal/core";
 import { noProp } from "@/lib/utils";
 
 type NotificationState = "new" | "older";

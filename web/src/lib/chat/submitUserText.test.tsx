@@ -89,6 +89,17 @@ test("a waiting question takes the text as its answer", async () => {
   expect(send).not.toHaveBeenCalled();
 });
 
+test("a waiting question does not take text that names an agent", async () => {
+  waitingQuestionIds = ["question-1"];
+  const entry = userText("streaming");
+  const named = {
+    message: "Next step",
+    mentions: [{ type: "agent" as const, persona_id: 5, name: "Budget" }],
+  };
+  await expect(entry.submit(named, {})).resolves.toBe(false);
+  expect(answerWithMessage).not.toHaveBeenCalled();
+});
+
 test.each([
   ["a disabled queue", queue({ enabled: false }), false],
   ["a busy queue", queue({ busy: true }), false],

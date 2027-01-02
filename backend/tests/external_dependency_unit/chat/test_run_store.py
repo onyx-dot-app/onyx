@@ -77,6 +77,7 @@ from onyx.db.chat_checkpoint import (
     check_checkpoint_owner__no_commit,
     claim_checkpoint__no_commit,
     release_checkpoint_claim__no_commit,
+    resumable_parked_runs,
 )
 from onyx.db.chat_inputs import (
     agent_result_states,
@@ -174,7 +175,8 @@ def open_question(chat_session_id: UUID, response_id: int) -> None:
 
 @pytest.fixture
 def branch(db_session: Session) -> Generator[tuple[UUID, int], None, None]:
-    chat = ChatSession(id=uuid4(), description="checkpoint test")
+    # Every chat that runs a turn has an agent; the store below runs as 0.
+    chat = ChatSession(id=uuid4(), description="checkpoint test", persona_id=0)
     db_session.add(chat)
     db_session.flush()
     question = ChatMessage(
@@ -247,6 +249,15 @@ def store(
     return unpolled_store(
         branch, root_response=root_response, visible_response_ids=visible_response_ids
     )
+
+
+def notify_inbox(owner: ChatRunStore) -> None:
+    """Make the next poll read the inbox, for a row that a test inserts itself.
+
+    The product notifies the store when it saves inbox work. Without this, an
+    earlier poll can already have used the last notification."""
+    owner._pending_dispatch = True
+    owner._next_input_poll = 0.0
 
 
 def text(reply: str) -> AssistantMessage:
@@ -879,6 +890,47 @@ def test_transfer_rejects_input_missing_from_history_before_handoff(
         assert db_session.get(ChatResponseCheckpoint, branch[1]) is None
     finally:
         assert coordinator.close(timeout=10)
+
+
+@pytest.mark.parametrize("parked_program", [False, True])
+def test_checkpoint_saves_the_tool_family_only_with_a_parked_program(
+    branch: tuple[UUID, int], user_message: UserMessage, parked_program: bool
+) -> None:
+    """Only a parked program calls the host turn's sandbox shell by name, so
+    only its checkpoint limits the run to the host's tool family."""
+    owner = store(branch)
+    owner._tool_family = ToolFamily.CLAUDE
+    owner._sandbox_tools = True
+    coordinator = AgentCoordinator()
+    view = owner.bind(
+        coordinator, build_agent=never_restore("The test only reads the checkpoint")
+    )
+    agent = fake_agent(
+        lambda *_: calls(call("question", "ask")),
+        agent_id=str(branch[0]),
+        tools=[ask_tool()],
+    )
+    run = agent.start(messages=[user_message], max_steps=2, coordinator=view)
+
+    def files(checkpoint: ExecutionCheckpoint, *, session_id: UUID) -> list[str]:
+        dumps = persist_checkpoint_files(checkpoint, session_id=session_id)
+        # A parked program's dump, which only its checkpoint holds.
+        return [*dumps, f"missing-dump-{uuid4()}"] if parked_program else dumps
+
+    try:
+        assert run.wait_until_settled(timeout=10).status == RunStatus.SUSPENDED
+        assert run.wait_for_idle(timeout=10)
+        with patch("onyx.chat.run_store.persist_checkpoint_files", side_effect=files):
+            owner.handoff(run.id)
+        with get_session_with_tenant(
+            tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
+        ) as session:
+            parked = resumable_parked_runs(session, branch[0])
+        assert [(run.response_id, run.tool_family) for run in parked] == [
+            (branch[1], ToolFamily.CLAUDE if parked_program else None)
+        ]
+    finally:
+        coordinator.close(timeout=1)
 
 
 @pytest.mark.parametrize("cancel_paused", [False, True])
@@ -2427,6 +2479,7 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
             == child.id
         )
         result_id = f"{AGENT_RESULT_MESSAGE_PREFIX}{leaf.latest_run_id}"
+        monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
         db_session.add(
             ChatInput(
                 recipient_session_id=UUID(child.agent_id),
@@ -2438,7 +2491,7 @@ def test_follow_ups_answer_unread_results_under_a_hidden_question(
             )
         )
         db_session.commit()
-        monkeypatch.setattr("onyx.chat.run_store.INPUT_POLL_SECONDS", 0)
+        notify_inbox(owner)
         owner.poll_control()
         latest_child = next(
             info for info in view.discover_agents() if info.id == child.agent_id
@@ -2989,11 +3042,13 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
     A's latest run was started by B, not by its spawner root, so its follow-up
     must still restore A through the root.
     """
-    owner = store(branch)
+    # Only this thread polls, so a queued run is tracked before its id is read.
+    owner = unpolled_store(branch)
     coordinator = AgentCoordinator()
 
     def agent_info(path: str) -> AgentInfo:
         for _ in range(500):
+            owner.poll_control()
             info = next(
                 (info for info in owner.list_agents() if info.path == path), None
             )
@@ -3111,9 +3166,9 @@ def test_results_follow_up_restores_through_the_spawner_after_another_sender(
             )
         )
         db_session.commit()
+        notify_inbox(owner)
         follow_up_id = message_run_id
         for _ in range(500):
-            owner.poll_control()
             follow_up_id = agent_info("/root/research").latest_run_id
             if follow_up_id != message_run_id:
                 break

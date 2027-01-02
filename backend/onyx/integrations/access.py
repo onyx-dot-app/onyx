@@ -33,10 +33,12 @@ from onyx.integrations.connections import integration_status
 from onyx.integrations.policy import (
     agent_integration_ids,
     card_chat_integrations,
+    chat_integrations,
 )
 from onyx.server.features.integrations.models import (
     IntegrationAccessScope,
 )
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 
 def agent_integration_ids_for_user(
@@ -65,21 +67,27 @@ def mentionable_integrations(
     persona_id: int | None,
     picks: Collection[Collection[Mention]],
     db_session: Session,
+    *,
+    chat_session_id: UUID | None,
 ) -> dict[int, RecordedIntegrationMention]:
     """The records that integration picks of a chat of the agent accept: the
-    integrations that chat tool construction gives the user, by id. Reads
-    nothing when no message picked an integration. A chat with no agent has
-    none."""
+    integrations that chat tool construction gives the user, by id. The chat
+    of a scheduled run has its task's integrations (``chat_integrations``).
+    Reads nothing when no message picked an integration. A chat with no agent
+    has none."""
     if persona_id is None or not any(
         mention.type == "integration" for mentions in picks for mention in mentions
     ):
         return {}
-    ids = agent_integration_ids(
-        db_session,
-        user.id,
-        persona_id,
-        list_persona_link_settings(db_session, persona_id),
-        for_everyone_only=user.is_anonymous,
+    ids = sorted(
+        chat_integrations(
+            db_session,
+            user.id,
+            persona_id,
+            list_persona_link_settings(db_session, persona_id),
+            chat_session_id,
+            for_everyone_only=user.is_anonymous,
+        )
     )
     servers = list_mcp_servers_by_integration(ids, db_session)
     return {
@@ -106,6 +114,11 @@ def set_member_on__no_commit(
     if not on:
         refuse_off_while_required(state, integration)
         if integration.auth_mode is IntegrationAuthMode.INDIVIDUAL:
+            # The user's personal index pairs on this integration go with
+            # the connection.
+            fetch_ee_implementation_or_noop(
+                "onyx.personal_index.connect", "on_connection_deleting__no_commit"
+            )(db_session, integration.id, user_id)
             delete_connection__no_commit(db_session, integration.id, user_id)
     set_integration_preferences__no_commit(user_id, [integration.id], on, db_session)
 

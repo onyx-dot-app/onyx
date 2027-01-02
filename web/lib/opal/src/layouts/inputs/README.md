@@ -67,8 +67,8 @@ Disable a labeled input on its row, not on the input or with a `Disabled` wrappe
 <InputHorizontal
   title="Search Mode"
   withLabel
-  disabled={!businessTier}
-  disabledTooltip="Available on the Business plan"
+  disabled={!enterpriseTier}
+  disabledTooltip="Available on the Enterprise plan"
 >
   <InputSwitch checked={enabled} onCheckedChange={save} />
 </InputHorizontal>
@@ -100,6 +100,23 @@ A horizontal rule with inline padding for separating field groups.
 ### InputPadder
 
 Wraps children in standard `p-2 w-full` padding.
+
+### InputColumns
+
+Puts vertical inputs side by side. Each child is a column of equal width, 0.25rem from the next, and
+the columns align at the top so the titles sit on one line. Use it for short related values, such
+as a minimum and a maximum.
+
+```tsx
+<InputColumns>
+  <InputVertical title="Minimum Length" withLabel>
+    <InputNumber value={min} onChange={setMin} />
+  </InputVertical>
+  <InputVertical title="Maximum Length" withLabel>
+    <InputNumber value={max} onChange={setMax} />
+  </InputVertical>
+</InputColumns>
+```
 
 ## Usage
 

@@ -85,10 +85,3 @@ export function clearSession(): void {
     console.warn("Failed to clear session:", e);
   }
 }
-
-/**
- * Check if a usable session exists for this identity
- */
-export function hasSession(identity: string): boolean {
-  return loadSession(identity) !== null;
-}

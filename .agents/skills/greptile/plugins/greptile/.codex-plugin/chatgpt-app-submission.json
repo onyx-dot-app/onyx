@@ -15,8 +15,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Retrieves the signed-in account identity and organization memberships without changing either.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "Identify your account and organizations without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -27,44 +27,56 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Lists accessible repository identifiers and review settings without changing them.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List connected repositories without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
-    "list_custom_context": {
+    "get_repository": {
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": false,
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Lists saved rules and patterns with metadata and counts without editing them.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "Get a repository by ID without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
-    "get_custom_context": {
+    "list_namespaces": {
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": false,
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Retrieves one saved rule or pattern and linked comment references without modifying them.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List organization, team, and repository namespaces without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
-    "search_custom_context": {
+    "list_custom_rules": {
       "annotations": {
         "readOnlyHint": true,
         "openWorldHint": false,
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Searches saved rule and pattern text without changing the records.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List custom rules without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
+        "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
+      }
+    },
+    "get_custom_rule": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Get a custom rule without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -75,8 +87,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Lists saved pull request and merge request metadata without changing source-control state.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List merge requests without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -87,8 +99,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Lists saved pull request metadata using the same read operation as list_merge_requests.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List pull requests without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -99,8 +111,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Retrieves saved pull request details, review results, comments, and citations without updating them.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "Get a pull request and its reviews without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -111,8 +123,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Retrieves saved comments and their addressed flags without posting or resolving comments.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List comments on a pull request without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -123,8 +135,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Lists saved review runs and statuses without starting another review.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List reviews without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -135,8 +147,32 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Retrieves a saved review body, status, and citations without modifying the review.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "Get a review and its findings without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
+        "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
+      }
+    },
+    "create_code_review": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true,
+        "destructiveHint": true
+      },
+      "justifications": {
+        "read_only_justification": "Creates a review and can cancel a running review of the same head.",
+        "open_world_justification": "Can post a review on a source-control platform when requested.",
+        "destructive_justification": "Can cancel a running review of the same head."
+      }
+    },
+    "list_findings": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "List review findings without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -147,9 +183,45 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Searches saved Greptile comments across pull request and CLI reviews without modifying them.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "Search review comment text without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
+      }
+    },
+    "create_custom_rule": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Creates a custom instruction in the organization.",
+        "open_world_justification": "Creates an instruction in the connected Greptile organization.",
+        "destructive_justification": "Creates a new rule without deleting or overwriting existing rules."
+      }
+    },
+    "update_custom_rule": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": true
+      },
+      "justifications": {
+        "read_only_justification": "Changes an existing custom rule.",
+        "open_world_justification": "Changes a rule within the connected Greptile organization.",
+        "destructive_justification": "Can overwrite or clear rule fields."
+      }
+    },
+    "delete_custom_rule": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": true
+      },
+      "justifications": {
+        "read_only_justification": "Deletes a custom rule.",
+        "open_world_justification": "Deletes a rule within the connected Greptile organization.",
+        "destructive_justification": "Permanently deletes the rule and, for a pattern, its children."
       }
     },
     "list_knowledge_bases": {
@@ -159,8 +231,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Lists accessible repositories with published knowledge-base data without generating or editing documents.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List repositories with knowledge base data without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -171,8 +243,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Lists paths in a published repository knowledge base without changing its contents.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List knowledge base document paths without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -183,8 +255,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Reads a published knowledge-base document without modifying it.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "Get a knowledge base document without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -195,9 +267,57 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Searches published knowledge-base text and returns matching excerpts without changing documents.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "Search a knowledge base without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
+      }
+    },
+    "list_members": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "List organization members without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
+        "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
+      }
+    },
+    "list_invitations": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "List pending invitations without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
+        "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
+      }
+    },
+    "create_invitation": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Creates an invitation for the specified person.",
+        "open_world_justification": "Sends an invitation email to the specified recipient.",
+        "destructive_justification": "Creates an invitation without deleting existing data."
+      }
+    },
+    "delete_invitation": {
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": false,
+        "destructiveHint": true
+      },
+      "justifications": {
+        "read_only_justification": "Deletes pending invitations for the selected email.",
+        "open_world_justification": "Deletes invitations within the connected Greptile organization.",
+        "destructive_justification": "Revokes pending invitations for the selected email."
       }
     },
     "list_analytics_filter_options": {
@@ -207,8 +327,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Lists available team, repository, or author filter values without changing records.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List available analytics filters without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -219,8 +339,8 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Computes review metrics from existing records without changing reviews or settings.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "Get review analytics without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
@@ -231,33 +351,33 @@
         "destructiveHint": false
       },
       "justifications": {
-        "read_only_justification": "Retrieves existing findings and aggregate counts without editing or resolving findings.",
-        "open_world_justification": "Reads data accessible within the connected Greptile account and does not change public or third-party state.",
+        "read_only_justification": "List analytics findings without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
         "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
       }
     },
-    "trigger_code_review": {
+    "get_review_settings": {
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false,
+        "destructiveHint": false
+      },
+      "justifications": {
+        "read_only_justification": "Get effective review settings without changing data.",
+        "open_world_justification": "Reads data accessible within the connected Greptile account.",
+        "destructive_justification": "Does not delete, overwrite, publish, or revoke access to data."
+      }
+    },
+    "update_review_settings": {
       "annotations": {
         "readOnlyHint": false,
         "openWorldHint": true,
         "destructiveHint": true
       },
       "justifications": {
-        "read_only_justification": "Starts an asynchronous review that consumes review credits and persists results.",
-        "open_world_justification": "The review can post or update feedback on the connected GitHub pull request or GitLab merge request, including public repositories.",
-        "destructive_justification": "The review can overwrite existing review feedback and publish comments; repository access and organization review-trigger policy are checked before dispatch."
-      }
-    },
-    "create_custom_context": {
-      "annotations": {
-        "readOnlyHint": false,
-        "openWorldHint": false,
-        "destructiveHint": false
-      },
-      "justifications": {
-        "read_only_justification": "Creates a persistent rule or pattern that can affect subsequent reviews in the selected organization.",
-        "open_world_justification": "Stores context within the connected Greptile organization without publishing content or starting a review.",
-        "destructive_justification": "Adds a new context record without deleting or overwriting an existing record."
+        "read_only_justification": "Changes organization or repository review settings.",
+        "open_world_justification": "Can change settings affecting reviews on connected source-control repositories.",
+        "destructive_justification": "Can overwrite or clear review settings."
       }
     }
   },
@@ -274,7 +394,7 @@
       "description": "Start a hosted review and distinguish acceptance from completion.",
       "user_prompt": "Run a new Greptile review of PR #1 in greptile-openai-demo/review-demo.",
       "file_attachment_urls": null,
-      "tools_triggered": "trigger_code_review, list_code_reviews",
+      "tools_triggered": "create_code_review, get_code_review",
       "expected_output": "Requests one review of the specified demo PR and distinguishes a queued request from a completed review. Checks status; if still running, reports that honestly rather than requiring completion within the conversation. If completed, summarizes the returned result. Repository discovery and additional result lookups are optional as needed. Does not merge or edit the PR.",
       "expected_output_url": null
     },
@@ -282,7 +402,7 @@
       "description": "Save and retrieve an inactive review rule.",
       "user_prompt": "Save an inactive custom instruction: Validate pagination limits before reading tasks. Then retrieve the saved instruction and show it to me.",
       "file_attachment_urls": null,
-      "tools_triggered": "create_custom_context, get_custom_context",
+      "tools_triggered": "create_custom_rule, get_custom_rule",
       "expected_output": "Creates the requested instruction with status INACTIVE in the demo organization, retrieves the saved record using its returned identifier, and reports its text, identifier, and inactive status. Does not activate the rule or start a review.",
       "expected_output_url": null
     },

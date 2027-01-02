@@ -2,7 +2,7 @@
 
 Use `reusable-agent-task-pr.yml` for a task that changes approved repository files
 and opens a reviewed PR. It handles bot authentication, concurrency, repair guards,
-fallback execution, PR publishing, and Slack review messages.
+PR publishing, and Slack review messages.
 
 The caller selects the execution adapter. Python tasks keep their existing
 `--write --rationale-file` contract. Coding harness tasks use a trusted prompt
@@ -63,9 +63,7 @@ with:
   agent-timeout-seconds: 1200
 ```
 
-`fallback-script` and `fallback-args` select a deterministic fallback when the
-chosen adapter fails or lacks its API key. The same output validation runs after
-the fallback. Without a fallback, an adapter failure fails the workflow.
+An adapter failure fails the workflow, and the open PR keeps its last commit.
 Repair tasks receive the earlier validation logs as untrusted context.
 
 A task can also start from a failure on another run. Pass that run's ID as

@@ -37,6 +37,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "onyx.serviceAccountName" . }}
+      {{- with include "onyx.automountServiceAccountToken" (list . "webhookServer" .Values.webhookServer) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       securityContext:
         {{- toYaml .Values.webhookServer.podSecurityContext | nindent 8 }}
       {{- with .Values.webhookServer.nodeSelector }}

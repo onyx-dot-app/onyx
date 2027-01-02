@@ -90,6 +90,7 @@ export const SWR_KEYS = {
   serviceStatusOpenSearch: "/api/admin/service-status/opensearch",
   serviceStatusSearches: "/api/admin/service-status/opensearch/searches",
   serviceStatusWorkers: "/api/admin/service-status/workers",
+  sandboxStatus: "/api/admin/sandbox/status",
   version: "/api/version",
 
   suggestedQuestions: (agentId: number, seed: number) =>
@@ -104,6 +105,8 @@ export const SWR_KEYS = {
   authType: "/api/auth/type",
   adminSecuritySettings: "/api/admin/security",
   adminSecurityPinnedFields: "/api/admin/security/pinned-fields",
+  adminSecurityPasswordLoginHandoff:
+    "/api/admin/security/password-login-handoff",
   adminAuditStatus: "/api/admin/security/audit-status",
   incognitoAvailability: "/api/chat/incognito-availability",
   chatFilePreview: (fileId: string) => `chat-file-preview:${fileId}`,
@@ -112,6 +115,34 @@ export const SWR_KEYS = {
     `/api/chat/artifacts/${artifactId}${
       version === null ? "" : `?version=${version}`
     }`,
+  hostedPage: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}`,
+  hostedPageState: (artifactId: string) =>
+    `/api/chat/artifacts/${encodeURIComponent(artifactId)}/page`,
+  hostedPageShares: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/shares`,
+  hostedPageRequests: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/requests`,
+  sharedHostedPages: (pageNum: number, pageSize: number) =>
+    `/api/chat/shared-pages?page_num=${pageNum}&page_size=${pageSize}`,
+  hostedPageComments: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/comments`,
+  hostedPageCommentsPage: (
+    artifactId: string,
+    pageNum: number,
+    pageSize: number,
+    includeResolved: boolean
+  ) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/comments?page_num=${pageNum}&page_size=${pageSize}${includeResolved ? "&include_resolved=true" : ""}`,
+  hostedPageVersion: (artifactId: string, version: number) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}?version=${version}`,
+  // One batch holds every version that a page keeps.
+  hostedPageVersions: (artifactId: string) =>
+    `/api/chat/pages/${encodeURIComponent(artifactId)}/versions?page_num=0&page_size=100`,
+  adminHostedPages: "/api/chat/admin/pages",
+  hostedPageSearch: "/api/chat/page-search",
+  editableHostedPages: "/api/chat/pages",
+  pinnedHostedPages: "/api/chat/pinned-pages",
   chromeInstallations: "/api/chat/browser/chrome/installations",
   chatChromeBrowser: (sessionId: string) =>
     `/api/chat/sessions/${encodeURIComponent(sessionId)}/browser/chrome`,
@@ -131,9 +162,12 @@ export const SWR_KEYS = {
   maxSelectedDocumentTokens: (personaId: number) =>
     `/api/chat/max-selected-document-tokens?persona_id=${personaId}`,
   adminSsoProviders: "/api/admin/sso/provider",
+  adminSsoSignInLocks: "/api/admin/sso/sign-in-locks",
   adminSsoProviderHandoff: (providerId: number) =>
     `/api/admin/sso/provider/${providerId}/handoff`,
   adminSsoProviderTypes: "/api/admin/sso/provider-type",
+  adminSsoProviderRedirectUriTemplates:
+    "/api/admin/sso/provider-redirect-uri-template",
   adminSsoDomains: "/api/admin/sso/domain",
   // Cache key for the POST /records lookup, keyed by the domains being configured.
   adminSsoDomainRecords: (domains: string[]) => [
@@ -143,6 +177,7 @@ export const SWR_KEYS = {
 
   agents: "/api/persona",
   agent: (agentId: number) => `/api/persona/${agentId}`,
+  agentStates: "/api/persona/states",
   defaultAssistantConfig: "/api/admin/default-assistant/configuration",
   agentLabels: "/api/persona/labels",
   adminAgentLabel: (labelId: number) => `/api/admin/persona/label/${labelId}`,
@@ -170,7 +205,6 @@ export const SWR_KEYS = {
   wellKnownLlmProviders: "/api/admin/llm/built-in/options",
   wellKnownLlmProvider: (providerEndpoint: string) =>
     `/api/admin/llm/built-in/options/${providerEndpoint}`,
-  llmContextualCost: "/api/admin/llm/provider-contextual-cost",
   userUsage: "/api/user/usage",
   costOverrides: "/api/admin/cost-overrides",
   adminUsageExport: "/api/admin/usage/export",
@@ -234,6 +268,7 @@ export const SWR_KEYS = {
   userProjects: "/api/user/projects",
   recentFiles: "/api/user/files/recent",
   userPats: "/api/user/pats",
+  userSignInMethods: "/api/user/sign-in-methods",
   oauthProviderGrants: "/api/oauth-provider/grants",
   oauthProviderConsent: (requestId: string): string =>
     `/api/oauth-provider/consent?request=${encodeURIComponent(requestId)}`,
@@ -309,6 +344,7 @@ export const SWR_KEYS = {
 
   userSkills: "/api/plugins",
   chatSkills: "/api/plugins/chat-skills",
+  userPlaceholderValues: "/api/user/placeholder-values",
   userSkill: (skillId: string) => `/api/plugins/${skillId}`,
   userSkillPreview: (skillId: string, path?: string) =>
     `/api/plugins/${skillId}/preview${path ? `?path=${encodeURIComponent(path)}` : ""}`,
@@ -335,6 +371,11 @@ export const SWR_KEYS = {
     }`,
   pluginUsage: "/api/plugins/usage",
   pluginActivity: (pluginId: string) => `/api/plugins/${pluginId}/activity`,
+  agentStats: (agentId: number, start: Date, end: Date) =>
+    `/api/analytics/assistant/${agentId}/stats?${new URLSearchParams({
+      start: start.toISOString(),
+      end: end.toISOString(),
+    })}`,
   pluginVersionFile: (pluginId: string, versionId: string, path: string) =>
     `/api/plugins/${pluginId}/versions/${versionId}/file?path=${encodeURIComponent(path)}`,
   marketplaces: "/api/marketplaces",
@@ -549,3 +590,12 @@ export const SWR_KEYS = {
   chatScheduledRun: (chatSessionId: string) =>
     `/api/scheduled-tasks/chat-sessions/${chatSessionId}/run`,
 } as const;
+
+/** A key of any agent list: the member list and both admin lists. */
+export function isAgentListKey(key: string): boolean {
+  return (
+    key.startsWith(SWR_KEYS.agents) ||
+    key.startsWith(SWR_KEYS.adminPersona) ||
+    key.startsWith(SWR_KEYS.adminAgents)
+  );
+}

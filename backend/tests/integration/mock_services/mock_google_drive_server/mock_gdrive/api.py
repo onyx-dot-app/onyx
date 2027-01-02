@@ -26,6 +26,7 @@ from .auth import (
     DRIVE_CONTENT_SCOPES,
     DRIVE_METADATA_SCOPES,
     Principal,
+    RegisteredToken,
     authenticate,
 )
 from .corpus import Corpus, MockFile, MockPermission, MockUser
@@ -61,6 +62,10 @@ from .settings import (
 from .stats import Stats
 
 LatencyClass = Literal["metadata", "list", "content", "docs_api"]
+# What a user gets for one item: "granted" is the corpus's own answer,
+# "revoked" removes the user's access, and "unavailable" answers every call
+# about the item with 503.
+FileAccess = Literal["granted", "revoked", "unavailable"]
 
 _LIST_CACHE_ENTRIES = 512
 _ARBITRARY_ORDER = "mock-arbitrary-order"
@@ -206,16 +211,41 @@ class MockGoogleApi:
         self.stats = Stats()
         self._rng = random.Random()
         self._list_cache: OrderedDict[tuple[Any, ...], list[str]] = OrderedDict()
+        self.tokens: dict[str, RegisteredToken] = {}
+        # Items whose calls get 503, by user email.
+        self.unavailable: dict[str, set[str]] = {}
 
     # -- control --------------------------------------------------------
 
     def regenerate(self, settings: MockSettings) -> None:
+        """A new Workspace: also drops the registered tokens and the access
+        changes."""
         self.settings = settings
         self.corpus = Corpus(settings.corpus)
         self.corpus_version += 1
         self._list_cache.clear()
         self.quota.reset()
         self.stats.reset()
+        self.tokens.clear()
+        self.unavailable.clear()
+
+    def register_token(self, token: str, grant: RegisteredToken) -> None:
+        self.tokens[token] = grant
+
+    def set_file_access(
+        self, email: str, file_ids: Iterable[str], access: FileAccess
+    ) -> None:
+        revoked = self.corpus.revoked.setdefault(email, set())
+        unavailable = self.unavailable.setdefault(email, set())
+        for file_id in file_ids:
+            revoked.discard(file_id)
+            unavailable.discard(file_id)
+            if access == "revoked":
+                revoked.add(file_id)
+            elif access == "unavailable":
+                unavailable.add(file_id)
+        self.corpus_version += 1
+        self._list_cache.clear()
 
     def update_settings(self, settings: MockSettings) -> None:
         self.settings = settings
@@ -235,13 +265,19 @@ class MockGoogleApi:
         if route is None:
             return google_error(404, f"Not Found: /{request.path}", "notFound")
         spec, handler, params = route
-        principal = authenticate(request.headers, self.corpus)
+        principal = authenticate(request.headers, self.corpus, self.tokens)
         if principal is None:
             response = unauthenticated()
             self._record(spec, response, 0, None, started)
             return response
         if not principal.scopes & spec.scopes:
             response = insufficient_scopes()
+            self._record(spec, response, 0, principal.email, started)
+            return response
+
+        item_id = params.get("file_id") or params.get("document_id")
+        if item_id in self.unavailable.get(principal.email, ()):
+            response = google_error(503, "Service Unavailable", "backendError")
             self._record(spec, response, 0, principal.email, started)
             return response
 
@@ -504,6 +540,7 @@ class MockGoogleApi:
             file_id
             for file_id in candidates
             if not corpus.files[file_id].is_root
+            and not corpus.is_revoked(me, file_id)
             and matches(node, corpus.files[file_id], me, corpus)
         ]
         self._sort(ids, order_by)

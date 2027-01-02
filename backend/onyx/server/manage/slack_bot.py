@@ -41,9 +41,6 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.telemetry import mt_cloud_telemetry
 from shared_configs.contextvars import get_current_tenant_id
 
-SLACK_API_CHANNELS_PER_PAGE = 100
-SLACK_MAX_RETURNED_CHANNELS = 500
-
 logger = setup_logger()
 
 
@@ -100,6 +97,10 @@ def _form_channel_config(
 
     channel_config["respond_to_bots"] = (
         slack_channel_config_creation_request.respond_to_bots
+    )
+
+    channel_config["require_tag_in_threads"] = (
+        slack_channel_config_creation_request.require_tag_in_threads
     )
 
     channel_config["is_ephemeral"] = slack_channel_config_creation_request.is_ephemeral

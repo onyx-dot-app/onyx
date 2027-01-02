@@ -31,10 +31,10 @@ import {
   SidebarTab,
   useCreateModal,
   type DropdownMenuItem,
+  Hoverable,
 } from "@opal/components";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { cn } from "@opal/utils";
-import { Hoverable } from "@opal/core";
 import {
   SvgEdit,
   SvgFolder,

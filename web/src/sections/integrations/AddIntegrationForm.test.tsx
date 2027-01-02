@@ -242,6 +242,53 @@ async function findRecommended(): Promise<void> {
 const METHOD = copy.signIn.method.title;
 
 /** The sign-in method select, which shows the chosen method. */
+const SHARE = messages.chat.modals.share;
+
+/** The scope cards of Access: Only those invited (Restricted) or Anyone in
+ * your organization. */
+const scopeOf = (name: string) => `Access of ${name}`;
+/** The level for everyone, under the cards while it is not Restricted. */
+const LEVEL = messages.admin.integrations.access.everyoneLevel;
+
+/** One scope card of Access. */
+function scopeCard(name: string, label: string): HTMLElement {
+  return within(
+    screen.getByRole("radiogroup", { name: scopeOf(name) })
+  ).getByRole("radio", { name: label });
+}
+
+const isPicked = (card: HTMLElement) =>
+  card.getAttribute("aria-checked") === "true";
+
+/** The access for everyone, as Restricted, Available or Required. */
+function accessValue(name: string): string {
+  if (isPicked(scopeCard(name, SHARE.scope.invitedOnly.label)))
+    return "Restricted";
+  return (screen.getByRole("combobox", { name: LEVEL }) as HTMLInputElement)
+    .value;
+}
+
+/** Sets the access for everyone through the scope cards and the level. */
+async function setAccess(
+  user: ReturnType<typeof setupUser>,
+  name: string,
+  value: "Restricted" | "Available" | "Required"
+): Promise<void> {
+  if (value === "Restricted") {
+    await user.click(scopeCard(name, SHARE.scope.invitedOnly.label));
+    return;
+  }
+  const organization = scopeCard(name, SHARE.scope.organization.label);
+  if (!isPicked(organization)) await user.click(organization);
+  if (accessValue(name) === value) return;
+  await user.click(screen.getByRole("combobox", { name: LEVEL }));
+  await user.click(
+    screen.getByRole("option", { name: new RegExp(`^${value}`) })
+  );
+}
+
+const rowMenu = (name: string) => `Setting for ${name}`;
+
 function methodField(): HTMLElement {
   return screen.getByRole("combobox", { name: METHOD });
 }
@@ -1198,7 +1245,7 @@ describe("MCP server", () => {
       "https://mcp.example.com/mcp"
     );
     await findRecommended();
-    const access = screen.getByRole("combobox", { name: "Access of Docs" });
+    const access = screen.getByRole("radiogroup", { name: scopeOf("Docs") });
     const advanced = screen.getByRole("region", { name: add.advanced });
     expect(
       access.compareDocumentPosition(advanced) &
@@ -3294,10 +3341,7 @@ describe("Review screen", () => {
     );
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("sk-123");
-    await user.click(
-      screen.getByRole("combobox", { name: "Access of Pet Store" })
-    );
-    await user.click(screen.getByRole("option", { name: /^Restricted/ }));
+    await setAccess(user, "Pet Store", "Restricted");
     await submit(user);
     await waitFor(() =>
       expect(
@@ -3316,16 +3360,13 @@ describe("Review screen", () => {
       "https://docs.example.com/mcp"
     );
     await waitFor(() => expectLocked(false));
-    const access = () =>
-      screen.getByRole("combobox", { name: "Access of Docs Server" });
-    await user.click(access());
-    await user.click(screen.getByRole("option", { name: /^Required/ }));
-    expect(access()).toHaveValue("Required");
+    await setAccess(user, "Docs Server", "Required");
+    expect(accessValue("Docs Server")).toBe("Required");
 
     await chooseSignIn(user, "OAuth", "Organization");
     // The organization account connects after Add, so Add refuses Required.
-    expect(access()).toHaveValue("Available");
-    await user.click(access());
+    expect(accessValue("Docs Server")).toBe("Available");
+    await user.click(screen.getByRole("combobox", { name: LEVEL }));
     const required = screen.getByRole("option", { name: /^Required/ });
     expect(required).toHaveAttribute("aria-disabled", "true");
     await user.hover(required);
@@ -3335,7 +3376,7 @@ describe("Review screen", () => {
     await user.keyboard("{Escape}");
 
     await pickSharedKey(user);
-    expect(access()).toHaveValue("Required");
+    expect(accessValue("Docs Server")).toBe("Required");
     await user.click(screen.getByLabelText(copy.signIn.keyTitle));
     await user.paste("sk-123");
     await submit(user);
@@ -3357,20 +3398,13 @@ describe("Review screen", () => {
     const section = within(
       screen.getByRole("region", { name: copy.access.title })
     );
-    // As on Configuration, Users shows only when a grant changes access.
-    expect(section.getByText(copy.access.groups.title)).toBeVisible();
-    expect(section.queryByText(copy.access.users.title)).toBeNull();
-
-    await user.click(section.getByPlaceholderText(copy.access.groups.add));
+    await user.type(section.getByPlaceholderText(copy.access.add), "Sales");
     await user.click(await screen.findByRole("option", { name: /^Sales/ }));
     expect(
-      section.getByRole("button", { name: "Sales · Available" })
-    ).toBeVisible();
-    await user.click(
-      section.getByRole("combobox", { name: "Access of Docs Server" })
-    );
-    await user.click(screen.getByRole("option", { name: /^Restricted/ }));
-    await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+      section.getByRole("button", { name: rowMenu("Sales") })
+    ).toHaveTextContent("Available");
+    await setAccess(user, "Docs Server", "Restricted");
+    await user.type(section.getByPlaceholderText(copy.access.add), "ana");
     await user.click(
       await screen.findByRole("option", { name: /ana@example.com/ })
     );
@@ -3398,20 +3432,20 @@ describe("Review screen", () => {
     const section = within(
       screen.getByRole("region", { name: copy.access.title })
     );
-    await user.click(section.getByPlaceholderText(copy.access.groups.add));
+    await user.type(section.getByPlaceholderText(copy.access.add), "Sales");
     await user.click(await screen.findByRole("option", { name: /^Sales/ }));
-    await user.click(section.getByRole("button", { name: /^Sales · / }));
+    await user.click(section.getByRole("button", { name: rowMenu("Sales") }));
     await user.click(screen.getByRole("option", { name: /^Required/ }));
     expect(
-      section.getByRole("button", { name: "Sales · Required" })
-    ).toBeVisible();
+      section.getByRole("button", { name: rowMenu("Sales") })
+    ).toHaveTextContent("Required");
 
     await chooseSignIn(user, "OAuth", "Organization");
     // The organization account connects after Add.
     expect(
-      section.getByRole("button", { name: "Sales · Available" })
-    ).toBeVisible();
-    await user.click(section.getByRole("button", { name: /^Sales · / }));
+      section.getByRole("button", { name: rowMenu("Sales") })
+    ).toHaveTextContent("Available");
+    await user.click(section.getByRole("button", { name: rowMenu("Sales") }));
     expect(screen.getByRole("option", { name: /^Required/ })).toHaveAttribute(
       "aria-disabled",
       "true"
@@ -3456,15 +3490,14 @@ describe("Review screen", () => {
     const section = within(
       screen.getByRole("region", { name: copy.access.title })
     );
-    const access = section.getByRole("combobox", {
-      name: "Access of Docs Server",
-    });
-    expect(access).toHaveValue("Restricted");
-    expect(access).toBeDisabled();
-    await user.click(section.getByPlaceholderText(copy.access.groups.add));
+    // The access for everyone reads as the picked card; the other is off.
+    expect(accessValue("Docs Server")).toBe("Restricted");
+    expect(
+      scopeCard("Docs Server", SHARE.scope.organization.label)
+    ).toHaveAttribute("aria-disabled", "true");
+    await user.type(section.getByPlaceholderText(copy.access.add), "Sales");
     await user.click(await screen.findByRole("option", { name: /^Sales/ }));
-    // The integration starts Off, so a grant changes access.
-    await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+    await user.type(section.getByPlaceholderText(copy.access.add), "ana");
     await user.click(
       await screen.findByRole("option", { name: /ana@example.com/ })
     );
@@ -3740,7 +3773,7 @@ describe("Review screen", () => {
     // The error shows in the Sign-in section, above Access.
     expect(
       error.compareDocumentPosition(
-        screen.getByRole("combobox", { name: "Access of Pet Store" })
+        screen.getByRole("radiogroup", { name: scopeOf("Pet Store") })
       ) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy();
     expect(

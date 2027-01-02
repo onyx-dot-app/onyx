@@ -40,15 +40,14 @@ import {
   useLatestIndexAttempt,
 } from "@/lib/connectors/ccPair/hooks";
 import {
-  attemptStatusTag,
   ccPairStatusTag,
-  runStatusTag,
+  permissionsSyncStatusTag,
   type StatusTag,
 } from "@/views/admin/connectors/ConnectorDetailPage/statusTag";
 import {
   ErrorCountTag,
   RunWarningsTag,
-  isActive,
+  runWarnings,
   useLiveRunDetail,
 } from "@/views/admin/connectors/ConnectorDetailPage/RunRow";
 import StatusTagPill from "@/views/admin/connectors/ConnectorDetailPage/StatusTagPill";
@@ -175,7 +174,7 @@ function StatusColumn({ title, tags, detail, children }: StatusColumnProps) {
       >
         {tags}
       </Section>
-      <Text font="secondary-body" color="text-03">
+      <Text font="secondary-body" color="text-03" maxLines={1} overflowTooltip>
         {detail}
       </Text>
       {children}
@@ -578,23 +577,79 @@ function IndexingCard({
   const indexing =
     !paused && hold === null && latestAttempt?.status === "in_progress";
   if (stagesOpen && !indexing) setStagesOpen(false);
-  const lastIndexed = t("statusCard.lastIndexed.value", {
-    when: ago(ccPair.last_indexed, locale),
-  });
+  const lastIndexed =
+    ccPair.last_indexed === null
+      ? tList("detail.neverIndexed")
+      : t("statusCard.lastIndexed.value", {
+          when: ago(ccPair.last_indexed, locale),
+        });
   const deletionStartedAt = ccPair.latest_deletion_attempt?.started_at ?? null;
   function detail(): string {
-    if (status.labelKey === "deleting" && deletionStartedAt !== null) {
-      return t("statusCard.deletionStarted.value", {
-        when: ago(deletionStartedAt, locale),
-      });
+    if (status.labelKey === "deleting") {
+      return deletionStartedAt !== null
+        ? t("statusCard.deletionStarted.value", {
+            when: ago(deletionStartedAt, locale),
+          })
+        : tList("detail.deleting");
     }
     if (paused) return lastIndexed;
-    if (hold !== null) return t(`statusCard.hold.${hold.reason}`);
-    if (status.labelKey === "scheduled" && ccPair.queue_position !== null) {
+    if (ccPair.status === ConnectorCredentialPairStatus.INVALID) {
+      return tList("detail.checkCredentials");
+    }
+    if (hold !== null) {
+      return hold.reason === "checks_running"
+        ? t("statusCard.hold.checks_running")
+        : tList("detail.checksFailedHeld");
+    }
+    if (indexing && latestAttempt !== undefined) {
+      if (ccPair.in_repeated_error_state) {
+        return tList("detail.retrying");
+      }
+      if (latestAttempt.is_backfill) {
+        return tList("detail.backfilling");
+      }
+      return liveDetail(indexRunOf(latestAttempt)) ?? lastIndexed;
+    }
+    if (ccPair.in_repeated_error_state) {
+      return tList("detail.repeatedFailures");
+    }
+    if (
+      FIRST_RUN_STATUSES.has(ccPair.status) &&
+      latestAttempt?.status === "failed"
+    ) {
+      return tList("detail.initialIndexFailed");
+    }
+    if (
+      ccPair.status === ConnectorCredentialPairStatus.INITIAL_INDEXING &&
+      (latestAttempt?.status === "canceled" ||
+        latestAttempt?.status === "interrupted")
+    ) {
+      return tList("detail.lastIndexCanceled");
+    }
+    if (ccPair.status === ConnectorCredentialPairStatus.ACTIVE) {
+      if (latestAttempt?.status === "failed") {
+        return tList("detail.lastRefreshFailed");
+      }
+      if (
+        latestAttempt?.status === "canceled" ||
+        latestAttempt?.status === "interrupted"
+      ) {
+        return tList("detail.lastRefreshCanceled");
+      }
+      if (
+        latestAttempt?.status === "not_started" &&
+        ccPair.queue_position !== null
+      ) {
+        return tList("detail.nextRefreshQueued", {
+          position: ccPair.queue_position,
+        });
+      }
+      return lastIndexed;
+    }
+    if (ccPair.queue_position !== null) {
       return tList("detail.queued", { position: ccPair.queue_position });
     }
-    if (!indexing || latestAttempt === undefined) return lastIndexed;
-    return liveDetail(indexRunOf(latestAttempt)) ?? lastIndexed;
+    return lastIndexed;
   }
   const panelLabel = t(
     panelOpen
@@ -669,6 +724,7 @@ function IndexingCard({
                     {hints()}
                     <ErrorCountTag
                       count={latestAttempt?.open_error_count ?? 0}
+                      size={6}
                       tooltip={tList("actions.viewErrors")}
                       onClick={() => onFocusErrors(latestAttempt?.id ?? null)}
                     />
@@ -810,49 +866,107 @@ function PermissionsSyncCard({
   onFocusErrors,
 }: PermissionsSyncCardProps) {
   const t = useTranslations("admin.connector");
+  const tList = useTranslations("admin.indexing.list");
   const locale = useLocale();
-  const liveDetail = useLiveRunDetail();
   const lastSynced = ccPair.last_time_perm_sync;
-  // A paused pair starts no sync, so its Paused tag outranks all but a queued or running one.
-  const pausedTag =
-    ccPair.status === ConnectorCredentialPairStatus.PAUSED
-      ? ccPairStatusTag(ccPair.status, ccPair.in_repeated_error_state, null)
-      : null;
-  const shownRun =
-    pausedTag !== null && docSyncRun !== undefined && !isActive(docSyncRun)
-      ? undefined
-      : docSyncRun;
-  // A success can outlive its run record, so the pair's last sync time still earns a Synced tag.
-  function tag(): StatusTag {
-    if (shownRun !== undefined) return runStatusTag(shownRun);
-    if (pausedTag !== null) return pausedTag;
-    if (loadFailed) {
-      return attemptStatusTag(
-        ccPair.last_permission_sync_attempt_status,
-        "sync"
-      );
-    }
-    return attemptStatusTag(lastSynced === null ? null : "success", "sync");
-  }
-  const shownTag = tag();
+  const shownTag = permissionsSyncStatusTag({
+    ccPairStatus: ccPair.status,
+    docSyncRun,
+    groupSyncRun,
+    permissionSyncState: ccPair.permission_sync_state,
+    groupSyncState: ccPair.group_sync_state,
+    lastSynced,
+    loadFailed,
+    lastAttemptStatus: ccPair.last_permission_sync_attempt_status,
+  });
+  const docRunning =
+    docSyncRun?.attempt.status === "in_progress" ||
+    ccPair.permission_sync_state === "syncing";
+  const groupRunning =
+    groupSyncRun?.attempt.status === "in_progress" ||
+    ccPair.group_sync_state === "syncing";
   // Synced permissions gate search, so a pair that never synced or whose sync failed says why its documents may not show.
   const unsearchable =
     shownTag.labelKey === "failed" ||
-    (shownTag.labelKey === "scheduled" && lastSynced === null);
+    ((shownTag.labelKey === "scheduled" || shownTag.labelKey === "waiting") &&
+      lastSynced === null);
   function detail(): string {
     if (loadFailed) return t("runs.loadError.title");
-    const live = shownRun === undefined ? null : liveDetail(shownRun);
-    if (live !== null) return live;
-    if (lastSynced !== null) {
-      return t("statusCard.sync.last", { when: ago(lastSynced, locale) });
+    if (ccPair.status === ConnectorCredentialPairStatus.DELETING) {
+      return tList("detail.deleting");
     }
-    // The sync starts only once the pair's first index succeeds.
-    return t(
-      FIRST_RUN_STATUSES.has(ccPair.status)
-        ? "statusCard.sync.waitingForFirstIndex"
-        : "statusCard.sync.never"
-    );
+    if (docRunning && groupRunning) {
+      return t("statusCard.sync.syncingDocsAndGroups");
+    }
+    if (docRunning) {
+      return t("statusCard.sync.syncingDocs");
+    }
+    if (groupRunning) {
+      return t("statusCard.sync.syncingGroups");
+    }
+    if (ccPair.status === ConnectorCredentialPairStatus.PAUSED) {
+      return lastSynced !== null
+        ? t("statusCard.sync.last", { when: ago(lastSynced, locale) })
+        : t("statusCard.sync.never");
+    }
+    if (ccPair.status === ConnectorCredentialPairStatus.INVALID) {
+      return tList("detail.checkCredentials");
+    }
+    if (shownTag.labelKey === "failed") {
+      if (ccPair.permission_sync_state === "failed_escalated") {
+        return t("statusCard.sync.permissionSyncFailing");
+      }
+      if (ccPair.group_sync_state === "failed_escalated") {
+        return t("statusCard.sync.groupSyncFailing");
+      }
+      if (
+        ccPair.permission_sync_state === "failed_transient" ||
+        docSyncRun?.attempt.status === "failed"
+      ) {
+        return t("statusCard.sync.lastSyncFailed");
+      }
+      if (
+        ccPair.group_sync_state === "failed_transient" ||
+        groupSyncRun?.attempt.status === "failed"
+      ) {
+        return t("statusCard.sync.groupSyncFailed");
+      }
+      return t("statusCard.sync.lastSyncFailed");
+    }
+    if (shownTag.labelKey === "waiting") {
+      return t("statusCard.sync.waitingForFirstIndex");
+    }
+    if (shownTag.labelKey === "synced") {
+      if (
+        docSyncRun?.attempt.status === "canceled" ||
+        groupSyncRun?.attempt.status === "canceled"
+      ) {
+        return t("statusCard.sync.lastSyncCanceled");
+      }
+      if (
+        docSyncRun?.attempt.status === "not_started" ||
+        groupSyncRun?.attempt.status === "not_started"
+      ) {
+        return t("statusCard.sync.syncQueued");
+      }
+      if (lastSynced !== null) {
+        return t("statusCard.sync.last", { when: ago(lastSynced, locale) });
+      }
+    }
+    if (
+      docSyncRun?.attempt.status === "not_started" ||
+      groupSyncRun?.attempt.status === "not_started"
+    ) {
+      return t("runs.detail.starting");
+    }
+    return t("statusCard.sync.never");
   }
+  const warningRun =
+    docSyncRun !== undefined && runWarnings(docSyncRun) > 0
+      ? docSyncRun
+      : groupSyncRun !== undefined && runWarnings(groupSyncRun) > 0
+        ? groupSyncRun
+        : (docSyncRun ?? groupSyncRun);
 
   return (
     <Card
@@ -875,12 +989,15 @@ function PermissionsSyncCard({
                     unsearchable ? t("statusCard.sync.neverTooltip") : undefined
                   }
                 />
-                {shownRun !== undefined && (
+                {warningRun !== undefined && (
                   <RunWarningsTag
-                    run={shownRun}
+                    run={warningRun}
+                    size={6}
                     // The panel lists open runs, so a resolved run's count has nothing to open.
                     onClick={
-                      shownRun.resolved_at === null ? onFocusErrors : undefined
+                      warningRun.resolved_at === null
+                        ? onFocusErrors
+                        : undefined
                     }
                   />
                 )}
@@ -953,7 +1070,8 @@ export default function StatusCard(props: StatusCardProps) {
   const status = ccPairStatusTag(
     ccPair.status,
     ccPair.in_repeated_error_state,
-    latestAttempt?.status
+    latestAttempt?.status,
+    ccPair.indexing_hold
   );
   const pairKinds = docSync.data?.kinds ?? [];
   // Without the feed the card cannot tell whether the source syncs, so a failed load still shows it rather than dropping it unexplained.

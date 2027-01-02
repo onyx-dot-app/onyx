@@ -22,7 +22,11 @@ from onyx.connectors.slack.connector import _TEAM_LOOKUP_PAGE_LIMIT, SlackConnec
 from onyx.connectors.slack.source_operations import SlackApiError
 
 _AUTH_NON_GRID = {"url": "https://workspace.slack.com"}
-_AUTH_GRID = {"url": "https://workspace.slack.com", "enterprise_id": "E1"}
+_AUTH_GRID = {
+    "url": "https://workspace.slack.com",
+    "enterprise_id": "E1",
+    "is_enterprise_install": True,
+}
 
 
 def _slack_response(data: dict[str, Any]) -> MagicMock:
@@ -215,7 +219,7 @@ class TestLazyGridResolution:
     def test_validation_probes_users_scope_on_grid(self) -> None:
         connector, _, fast_client = _connector()
         fast_client.auth_test.return_value = _slack_response(
-            {"ok": True, "enterprise_id": "E1"}
+            {"ok": True, "enterprise_id": "E1", "is_enterprise_install": True}
         )
         fast_client.conversations_list.return_value = _slack_response(
             {"ok": True, "channels": []}
@@ -236,7 +240,7 @@ class TestLazyGridResolution:
         ``conversations.list`` without a ``team_id``."""
         connector, _, fast_client = _connector()
         fast_client.auth_test.return_value = _slack_response(
-            {"ok": True, "enterprise_id": "E1"}
+            {"ok": True, "enterprise_id": "E1", "is_enterprise_install": True}
         )
         fast_client.auth_teams_list.return_value = _slack_response(
             {"teams": [{"id": "T1"}]}
@@ -254,7 +258,7 @@ class TestLazyGridResolution:
         """An empty ``auth.teams.list`` page can still point to a next page."""
         connector, _, fast_client = _connector()
         fast_client.auth_test.return_value = _slack_response(
-            {"ok": True, "enterprise_id": "E1"}
+            {"ok": True, "enterprise_id": "E1", "is_enterprise_install": True}
         )
         fast_client.auth_teams_list.side_effect = [
             _slack_response({"teams": [], "response_metadata": {"next_cursor": "n"}}),
@@ -274,7 +278,7 @@ class TestLazyGridResolution:
         validation does not send one."""
         connector, _, fast_client = _connector()
         fast_client.auth_test.return_value = _slack_response(
-            {"ok": True, "enterprise_id": "E1"}
+            {"ok": True, "enterprise_id": "E1", "is_enterprise_install": True}
         )
         fast_client.auth_teams_list.return_value = _slack_response({"teams": []})
 
@@ -288,7 +292,7 @@ class TestLazyGridResolution:
         ``team_id``."""
         connector, _, fast_client = _connector()
         fast_client.auth_test.return_value = _slack_response(
-            {"ok": True, "enterprise_id": "E1"}
+            {"ok": True, "enterprise_id": "E1", "is_enterprise_install": True}
         )
         fast_client.auth_teams_list.side_effect = [
             _slack_response({"teams": [], "response_metadata": {"next_cursor": "n"}})
@@ -303,7 +307,7 @@ class TestLazyGridResolution:
     def test_validation_surfaces_missing_users_scope(self) -> None:
         connector, _, fast_client = _connector()
         fast_client.auth_test.return_value = _slack_response(
-            {"ok": True, "enterprise_id": "E1"}
+            {"ok": True, "enterprise_id": "E1", "is_enterprise_install": True}
         )
         fast_client.conversations_list.return_value = _slack_response(
             {"ok": True, "channels": []}
@@ -342,3 +346,59 @@ class TestLazyGridResolution:
 
         assert connector.grid_team_ids is None
         list_teams.assert_not_called()
+
+
+_AUTH_GRID_WORKSPACE_INSTALL = {
+    "ok": True,
+    "url": "https://acme.slack.com",
+    "enterprise_id": "E1",
+    "is_enterprise_install": False,
+    "team_id": "T1",
+    "team": "Acme",
+}
+
+
+class TestGridWorkspaceInstall:
+    """An app installed to one workspace of a Grid org. ``auth.test`` gives an
+    ``enterprise_id``, but ``auth.teams.list`` lists no workspace for it."""
+
+    def test_validation_passes(self) -> None:
+        connector, _, fast_client = _connector()
+        fast_client.auth_test.return_value = _slack_response(
+            _AUTH_GRID_WORKSPACE_INSTALL
+        )
+        fast_client.auth_teams_list.return_value = _slack_response({"teams": []})
+        fast_client.conversations_list.return_value = _slack_response(
+            {"ok": True, "channels": []}
+        )
+        fast_client.users_list.return_value = _slack_response({"members": []})
+
+        connector.validate_connector_settings()
+
+        fast_client.auth_teams_list.assert_not_called()
+        assert fast_client.conversations_list.call_args.kwargs["team_id"] == "T1"
+
+    def test_metadata_scopes_the_grid_to_its_workspace(self) -> None:
+        """Public-channel access and the Org Admin search use the bot's own
+        workspace."""
+        connector, client, _ = _connector()
+        client.auth_test.return_value = _slack_response(_AUTH_GRID_WORKSPACE_INSTALL)
+        client.auth_teams_list.return_value = _slack_response({"teams": []})
+
+        with (
+            patch(
+                "onyx.connectors.slack.connector.fetch_team_url",
+                return_value="https://acme.slack.com",
+            ),
+            patch(
+                "onyx.connectors.slack.connector.fetch_team_user_emails",
+                return_value={"T1": {"a@example.com"}},
+            ) as fetch_emails,
+        ):
+            connector._ensure_workspace_metadata()
+
+        assert connector.grid_team_ids == ["T1"]
+        assert connector.grid_team_id_to_user_emails == {"T1": {"a@example.com"}}
+        fetch_emails.assert_called_once()
+        assert fetch_emails.call_args.args[1] == ["T1"]
+        client.auth_teams_list.assert_not_called()

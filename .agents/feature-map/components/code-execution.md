@@ -81,7 +81,10 @@
   user approves. With `library_read` and `library_find` it reads numbered
   lines or pages of any version of them and finds lines in them, on the
   server, without the VM, and with `library_search` it finds them by
-  content, name and title, with snippets. In code mode all of these are the
+  content, name and title, with snippets. The search, the read and the find
+  also reach the newest version of an artifact that another user shared with
+  the user, and no other operation does
+  ([[hosted-pages#shared-page-search-and-read-only]]). In code mode all of these are the
   deferred group `library`. Claude models get the same operations as one
   `artifact` tool instead (actions publish, list, read, rename, restore and
   delete; list with a query searches; read shows text, finds text with
@@ -346,7 +349,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         it); a chat with no saved switch takes the
                                         request's browser, then a grant
                                         (relay.load_grant), then the user's default
-                                        browser, and saves it (needs no sandbox); a
+                                        browser, and saves it (needs no sandbox); an
+                                        automation run's chat never uses Chrome
+                                        (scheduled_run_chat; PUT /browser/chrome
+                                        refuses it); a
                                         parked response resumes on the browser that its
                                         checkpoint names (parked_response_browser), so
                                         an approved call fails rather than move; the
@@ -361,6 +367,10 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
   browser_tools.py (SEQUENTIAL, one     each call is one BrowserBackend.call:
   group)                                SandboxBrowser is one HarnessSandbox.browser_call (one
                                         Dial to the VM's browser service, named by the chat);
+                                        Observed actions report actionCompleted and
+                                        observationStatus. An inline text wait that
+                                        expires (condition_timeout) can include
+                                        the current snapshot without replaying the action.
                                         browser_extension/relay.py:ChromeBrowser pushes the
                                         call onto the installation's cache list and waits on
                                         its result list (bounded polls; a lost extension or a
@@ -377,7 +387,20 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         (the service's takeover flag and the target's
                                         origin, by WHATWG URL rules: the URL, the back or
                                         forward destination, none for a blank new tab,
-                                        else the tab) and one grant read,
+                                        else the tab; after a takeover also the page that
+                                        the call acts on or goes to (URL and title),
+                                        and the role, name and link URL of a ref or
+                                        selector target and of a drag's drop target (no
+                                        values or child text), which the card payload and
+                                        the Auto Approve Model get; the service keeps the
+                                        elements in memory under a `binding` ID, the
+                                        approved act call sends it, and another, renamed
+                                        or unfound element is refused with stale_ref.
+                                        ariaSnapshot of one element drops Playwright's
+                                        refs, so page.ts:findTarget takes a page snapshot
+                                        after it) and one grant read;
+                                        the scope is `auto` in an Auto chat
+                                        (ChatTurnSetup.chat_auto),
                                         and keeps the sites that the call may use in the
                                         cache for that tool call only (once: that call
                                         only), keyed by chat, run ID, call ID and call
@@ -449,10 +472,44 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         HarnessSandbox.install_skill then sends them as one tar
                                         to the daemon's InstallSkill and waits (guest-daemon
                                         README "Skills").
+  HostPageTool                          the host_page tool (page_tools.py; code mode
+                                        DEFERRED as pages.host; in a turn that began with
+                                        published artifacts on): hosts an HTML file that the turn's
+                                        chat published as a page, with the owner, HTML and
+                                        size checks of the user's own action
+                                        ([[hosted-pages]]). With
+                                        `data_requests`, it publishes the page's data
+                                        requests after the user approved their list
+                                        ("Page data requests" there). It does not start the
+                                        VM. A run that began with a page
+                                        (scheduled_task_run.page_id) does not get it.
+  PublishPageVersionTool                the publish_page_version tool (page_tools.py; code
+                                        mode DEFERRED as pages.publish_version; in a turn
+                                        that has host_page): publishes a file of the VM as
+                                        the next version of a page that the user can edit,
+                                        their own or one shared with them as EDITOR. With
+                                        `data_requests`, it publishes the page's data
+                                        requests after the user approved their list
+                                        ([[hosted-pages]]).
+  CopyPageTool                          the copy_page tool (page_tools.py; code mode
+                                        DEFERRED as pages.copy; in a turn that has
+                                        host_page, and in a page run beside
+                                        publish_page): writes the newest version of a page
+                                        that the user can edit to pages/<page id>/<file
+                                        name> in the working directory.
+  PublishPageTool                       the publish_page tool (page_tools.py; code mode
+                                        DEFERRED in the pages namespace; only in a run that
+                                        began with a page, kept on the run at its start, with
+                                        published artifacts on): publishes a file of the VM as the
+                                        next version of that page
+                                        ([[craft-scheduled-tasks]]).
   ExecCommandTool / WriteStdinTool      HarnessSandbox.exec_command / write_stdin (the
                                         browser is not a command: the browser_* tools call
                                         the VM's browser service, see browser_tools.py; each
-                                        command gets a command ID in its proxy URL user; the
+                                        command gets a command ID in its proxy URL user, and
+                                        the API server stores the calling agent with it
+                                        (SandboxTool's agent ID; only that agent's
+                                        write_stdin calls reach the command); the
                                         call's sandbox/command_approvals.py:CommandApprovals
                                         shows the egress proxy's held Ask requests of the
                                         command as approval cards and keeps the call open
@@ -1050,6 +1107,19 @@ exec_command (bash for Claude models; SHELL_SHAPES) / write_stdin / apply_patch 
                                         descriptors with tool_output, from
                                         db/chat.py:get_chat_session_file_descriptors)
                                         in attachments/tools/, never cleaned up.
+                                        A delegated agent's files join during
+                                        the turn (SandboxTurn.add_vm_chat_files,
+                                        TurnFileCopies.add) in
+                                        attachments/agents/<persona id>/; an
+                                        intake after the first copies them, and
+                                        the first intake of a turn after the
+                                        agent's run finished deletes them
+                                        (db/chat_subagents.py:unfinished_called_persona_ids).
+                                        An intake lists the agent
+                                        directories that it writes and at most
+                                        MAX_OTHER_AGENT_DIRS others, chosen at
+                                        random each intake, and stops
+                                        when the turn is superseded.
                                         A name is the first 8 hex
                                         digits of the file store ID and the file's
                                         name (harness_base.chat_file_name: control

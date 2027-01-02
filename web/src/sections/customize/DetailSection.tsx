@@ -2,11 +2,11 @@
 
 import { useId, type ReactNode, type Ref } from "react";
 import { useTranslations } from "next-intl";
-import { Button, Card, Presence, Text } from "@opal/components";
-import { Hoverable } from "@opal/core";
+import { Button, Card, Presence, Text, Hoverable } from "@opal/components";
 import { SvgEdit } from "@opal/icons";
 import { Section } from "@opal/layouts";
 import type { RichStr } from "@opal/types";
+import { cn } from "@opal/utils";
 
 export interface DetailSectionSave {
   /** The section has unsaved changes. The footer shows only then. */
@@ -171,13 +171,15 @@ export function DetailSectionRow({
 interface DetailColumnsProps {
   /** The cards that a user edits in place. */
   main: ReactNode;
-  /** The facts card beside them. */
-  facts: ReactNode;
+  /** The facts card beside them; without one, the main cards take the
+   * width. */
+  facts: ReactNode | null;
 }
 
-/** The two columns of an Overview. Below the lg breakpoint, the facts go
+/** The two columns of an Overview. Below the lg breakpoint the facts go
  * under the main cards. */
 export function DetailColumns({ main, facts }: DetailColumnsProps) {
+  const basis = "basis-full lg:basis-0";
   return (
     <Section flexDirection="row" alignItems="start" gap={4} height="auto" wrap>
       <Section
@@ -186,18 +188,20 @@ export function DetailColumns({ main, facts }: DetailColumnsProps) {
         height="auto"
         grow={2}
         // No width of its own, so a one-line row in a card cuts its text.
-        className="min-w-0 basis-full lg:basis-0"
+        className={cn("min-w-0", basis)}
       >
         {main}
       </Section>
-      <Section
-        alignItems="stretch"
-        height="auto"
-        grow={1}
-        className="basis-full lg:basis-0"
-      >
-        {facts}
-      </Section>
+      {facts !== null && (
+        <Section
+          alignItems="stretch"
+          height="auto"
+          grow={1}
+          className={cn("min-w-0", basis)}
+        >
+          {facts}
+        </Section>
+      )}
     </Section>
   );
 }

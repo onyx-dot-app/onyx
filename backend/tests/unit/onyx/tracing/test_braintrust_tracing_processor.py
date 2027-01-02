@@ -16,7 +16,7 @@ def test_generation_cost_prices_cache_creation_at_write_rate() -> None:
     span.started_at = None
     span.ended_at = None
     span.span_data = GenerationSpanData(
-        model="claude-sonnet-4-5",
+        model="claude-sonnet-4-6",
         model_config={"model_provider": "anthropic"},
         usage={
             "input_tokens": 3000,

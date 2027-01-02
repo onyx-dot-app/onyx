@@ -13,6 +13,7 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import LLMModelFlowType, ModelRole
 from onyx.db.llm import (
     fetch_auto_mode_providers,
+    fetch_model_names_in_use,
     fetch_role_model,
     get_llm_provider_by_pk,
     set_enabled_models,
@@ -23,6 +24,7 @@ from onyx.db.models import LLMProvider
 from onyx.key_value_store.factory import get_kv_store
 from onyx.key_value_store.interface import KvKeyNotFoundError
 from onyx.llm.constants import AUTO_UPDATE_PROVIDERS, LlmProviderNames
+from onyx.llm.custom_config_mapping import map_custom_config_to_model_kwargs
 from onyx.llm.playground_models import (
     is_offered_on_playground,
     playground_default_model,
@@ -100,6 +102,7 @@ def sync_auto_update_providers() -> dict[str, int]:
 
     Returns a dict of provider id -> number of changes made.
     """
+    from onyx.llm import model_catalog
     from onyx.llm.well_known_providers.llm_provider_options import (
         fetch_latest_models_for_provider,
         get_recommendations,
@@ -125,6 +128,12 @@ def sync_auto_update_providers() -> dict[str, int]:
         )
         if has_catalog and catalog is None:
             continue
+        # Without the full listing, a model that changed mode looks retired,
+        # so the catalog sync waits for a later run. The playground rule
+        # still runs on the chat catalog.
+        listed = (
+            model_catalog.iter_latest_models(provider.provider) if has_catalog else None
+        )
         with get_session_with_current_tenant() as db_session:
             current = get_llm_provider_by_pk(db_session, provider.id)
             # The admin can delete the provider or turn auto-update off
@@ -132,8 +141,8 @@ def sync_auto_update_providers() -> dict[str, int]:
             if current is None or not current.is_auto_mode:
                 continue
             changes = (
-                _sync_catalog(db_session, current, catalog)
-                if catalog is not None
+                _sync_catalog(db_session, current, catalog, set(listed))
+                if catalog is not None and listed is not None
                 else 0
             )
             if IS_PLAYGROUND:
@@ -163,13 +172,30 @@ def sync_auto_update_providers() -> dict[str, int]:
     return results
 
 
+def _has_custom_endpoint(provider: LLMProvider) -> bool:
+    # The custom config can supply the endpoint when ``api_base`` is unset.
+    return bool(
+        provider.api_base
+        or map_custom_config_to_model_kwargs(
+            model_provider=provider.provider,
+            custom_config=provider.custom_config,
+            api_key=None,
+            api_base=None,
+            validate=False,
+        ).model_kwargs.get("api_base")
+    )
+
+
 def _sync_catalog(
     db_session: Session,
     provider: LLMProvider,
     catalog: list[str],
+    listed: set[str],
 ) -> int:
     """Add the models the lab released since the last sync and remove the ones
-    it retired. Returns the number of changes."""
+    it retired. ``listed`` holds every model id in the lab catalog, in any
+    mode: a model that moves from "chat" to "responses" leaves ``catalog`` but
+    is still served, so it is not retired. Returns the number of changes."""
     try:
         seen = _load_seen_catalog(provider)
     except ValueError:
@@ -182,13 +208,30 @@ def _sync_catalog(
         kv_store.store(_seen_catalog_key(provider.id), catalog)
         return 0
 
+    # The two lists come from separate reads, so a model in either one is
+    # still available.
+    available = listed | set(catalog)
+    retired = seen - available
+    # A custom endpoint can serve a model after its lab shuts it down.
+    keeps_retired = _has_custom_endpoint(provider)
     changes = sync_auto_mode_models(
         db_session=db_session,
         provider=provider,
         released_model_names=[name for name in catalog if name not in seen],
-        retired_model_names=seen - set(catalog),
+        retired_model_names=set() if keeps_retired else retired,
     )
-    kv_store.store(_seen_catalog_key(provider.id), catalog)
+    # Keep a model that only changed mode, so it is retired when the lab
+    # later removes it. Also keep a retired model that the endpoint or a use,
+    # such as the chat default, protects, so a later sync can remove it.
+    protected = (
+        retired
+        if keeps_retired
+        else retired & fetch_model_names_in_use(db_session, provider.id)
+    )
+    kv_store.store(
+        _seen_catalog_key(provider.id),
+        sorted((seen & available) | set(catalog) | protected),
+    )
     return changes
 
 

@@ -8,8 +8,8 @@ from onyx.db.enums import IntegrationAuthMethod, IntegrationAuthMode, Integratio
 from onyx.db.models import Integration, IntegrationAction, User
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
+from onyx.integrations import action_call, service
 from onyx.integrations import connection_test as ct
-from onyx.integrations import service
 from onyx.integrations.connection_models import ConnectionProblem, ConnectionState
 from onyx.integrations.models import (
     OTHER_REQUEST_ACTION_KEY,
@@ -63,6 +63,12 @@ CASES = {
 
 def _fail(*_: Any) -> None:
     raise OnyxError(OnyxErrorCode.BAD_GATEWAY, "Bad key.")
+
+
+def _patch_action_call(monkeypatch: pytest.MonkeyPatch, handler: MagicMock) -> None:
+    """The kind handler that builds the tool of the test call."""
+    monkeypatch.setattr(action_call, "get_kind_handler", lambda _: handler)
+    monkeypatch.setattr(action_call, "ChatToolContext", MagicMock())
 
 
 @pytest.mark.parametrize("kind, codes, expected", CASES.values(), ids=CASES)
@@ -151,13 +157,12 @@ def test_connection_test(
     for name, value in {
         "resolve_call_credentials": lambda *_: no_sign_in if "x" in codes else 1,
         "list_integration_actions": lambda *_: actions,
-        "get_kind_handler": lambda _: handler,
-        "ChatToolContext": MagicMock(),
         "load_mcp_actions_for_test__no_commit": _fail if fails else lambda *_: listing,
         "load_mcp_server_config": lambda *_: config,
-        "get_default_file_store": lambda: file_store,
     }.items():
         monkeypatch.setattr(ct, name, value)
+    _patch_action_call(monkeypatch, handler)
+    monkeypatch.setattr(action_call, "get_default_file_store", lambda: file_store)
     monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
 
     result = ct.run_connection_test__no_commit(
@@ -193,9 +198,9 @@ def test_an_action_id_that_is_not_a_safe_action_is_refused(
     for name, value in {
         "resolve_call_credentials": lambda *_: 1,
         "list_integration_actions": lambda *_: [action],
-        "get_kind_handler": lambda _: handler,
     }.items():
         monkeypatch.setattr(ct, name, value)
+    _patch_action_call(monkeypatch, handler)
     monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
 
     with pytest.raises(OnyxError):
@@ -220,10 +225,9 @@ def _patch_api_test(
     for name, value in {
         "resolve_call_credentials": lambda *_: 1,
         "list_integration_actions": lambda *_: actions,
-        "get_kind_handler": lambda _: handler,
-        "ChatToolContext": MagicMock(),
     }.items():
         monkeypatch.setattr(ct, name, value)
+    _patch_action_call(monkeypatch, handler)
     monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
     return handler
 
@@ -382,10 +386,10 @@ def test_an_api_key_that_the_service_refuses_is_not_saved(
     handler.discover_actions.return_value = [action]
     for name, value in {
         "list_integration_actions": lambda *_: [action],
-        "get_kind_handler": lambda _: handler,
         "checked_credential_fields": lambda _, fields: fields,
     }.items():
         monkeypatch.setattr(ct, name, value)
+    monkeypatch.setattr(action_call, "get_kind_handler", lambda _: handler)
     monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
     integration = Integration(
         id=7,
@@ -421,10 +425,10 @@ def test_the_key_check_skips_an_integration_with_no_safe_call(
     handler.discover_actions.return_value = [write]
     for name, value in {
         "list_integration_actions": lambda *_: [write],
-        "get_kind_handler": lambda _: handler,
         "checked_credential_fields": lambda _, fields: fields,
     }.items():
         monkeypatch.setattr(ct, name, value)
+    monkeypatch.setattr(action_call, "get_kind_handler", lambda _: handler)
     monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
 
     ct.check_api_key_fields(
@@ -522,10 +526,9 @@ def test_a_test_call_that_the_service_refuses_says_why(
     for name, value in {
         "resolve_call_credentials": lambda *_: MagicMock(),
         "list_integration_actions": lambda *_: [action],
-        "get_kind_handler": lambda _: handler,
-        "ChatToolContext": MagicMock(),
     }.items():
         monkeypatch.setattr(ct, name, value)
+    _patch_action_call(monkeypatch, handler)
     monkeypatch.setattr(service, "ApiKindHandler", lambda: handler)
 
     result = ct.run_connection_test__no_commit(

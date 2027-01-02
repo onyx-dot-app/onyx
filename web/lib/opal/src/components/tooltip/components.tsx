@@ -1,7 +1,8 @@
 "use client";
 
 import "@opal/components/tooltip/styles.css";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import type { RichStr } from "@opal/types";
 import { Text } from "@opal/components";
@@ -107,6 +108,43 @@ function physicalSide(side: TooltipSide): "top" | "bottom" | "left" | "right" {
   return (side === "start") !== isRtl() ? "left" : "right";
 }
 
+// Whether the last input was a pointer's. Focus that comes after it is not
+// the keyboard's: a menu that closes on a click gives focus back to its
+// trigger. `:focus-visible` is not used, because jsdom never matches it.
+let pointerInput = false;
+if (typeof document !== "undefined") {
+  document.addEventListener("pointerdown", () => (pointerInput = true), true);
+  document.addEventListener("keydown", () => (pointerInput = false), true);
+}
+
+interface ClosingTooltipEscapeProps {
+  contentRef: React.RefObject<HTMLDivElement | null>;
+  /** Unmounts the tooltip. */
+  onEscape: () => void;
+}
+
+/**
+ * Ends a tooltip's exit animation on Escape. Radix gives Escape to its top
+ * layer only, and a tooltip is a layer until it unmounts, so a tooltip that
+ * fades out would take the Escape that belongs to the modal below it. The
+ * listener is on `window`, which runs before Radix's on `document`.
+ */
+function ClosingTooltipEscape({
+  contentRef,
+  onEscape,
+}: ClosingTooltipEscapeProps) {
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      if (contentRef.current?.dataset.state !== "closed") return;
+      flushSync(onEscape);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [contentRef, onEscape]);
+  return null;
+}
+
 /**
  * A minimal tooltip wrapper that shows content on hover.
  *
@@ -149,6 +187,8 @@ function Tooltip({
   const [pointerOffset, setPointerOffset] = useState<number | null>(null);
   const [contentSize, setContentSize] = useState<number>(0);
   const contentRef = useRef<HTMLDivElement>(null);
+  // A new key unmounts a tooltip that is closing.
+  const [contentKey, setContentKey] = useState(0);
   const alongY: boolean = side === "start" || side === "end";
 
   if (tooltip == null) return children;
@@ -200,14 +240,21 @@ function Tooltip({
               ? trackPointer
               : undefined
         }
-        onFocus={suppressed ? (event) => event.preventDefault() : undefined}
+        // Focus opens the tooltip only for the keyboard. Focus that code
+        // gives back after a pointer action, such as a closed menu to its
+        // trigger, must not open it.
+        onFocus={(event) => {
+          if (suppressed || pointerInput) {
+            event.preventDefault();
+          }
+        }}
         onPointerDown={keepOpenOnDisabledPress}
         onClick={keepOpenOnDisabledPress}
       >
         {children}
       </TooltipPrimitive.Trigger>
       {!suppressed && (
-        <TooltipPrimitive.Portal>
+        <TooltipPrimitive.Portal key={contentKey}>
           <TooltipPrimitive.Content
             ref={contentRef}
             className={cn("opal-tooltip", tone === "default" && "dark")}
@@ -221,6 +268,10 @@ function Tooltip({
             sideOffset={sideOffset}
           >
             <AncestorDimsBoundary>{content}</AncestorDimsBoundary>
+            <ClosingTooltipEscape
+              contentRef={contentRef}
+              onEscape={() => setContentKey((key) => key + 1)}
+            />
           </TooltipPrimitive.Content>
         </TooltipPrimitive.Portal>
       )}

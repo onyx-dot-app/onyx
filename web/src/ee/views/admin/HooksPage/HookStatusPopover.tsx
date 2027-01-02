@@ -11,6 +11,7 @@ import {
   Popover,
   Text,
   useCreateModal,
+  Hoverable,
 } from "@opal/components";
 import { formatDateTimeLog } from "@/lib/dateUtils";
 import { Content, Section } from "@opal/layouts";
@@ -20,7 +21,6 @@ import {
   SvgMaximize2,
   SvgXOctagon,
 } from "@opal/icons";
-import { Hoverable } from "@opal/core";
 import { useHookExecutionLogs } from "@/ee/hooks/useHookExecutionLogs";
 import HookLogsModal from "@/ee/views/admin/HooksPage/HookLogsModal";
 import type {

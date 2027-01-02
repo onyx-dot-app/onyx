@@ -18,6 +18,12 @@
 .opal-dropdown-search {
   @apply shrink-0 p-1;
 }
+/* A view's Back button, in the place of the search icon. The search icon
+   has 0.125rem around it and the button's icon 0.25rem, so the button goes
+   0.125rem outside the slot: its icon is then where the search icon is. */
+.opal-dropdown-search-back {
+  @apply -m-0.5 flex;
+}
 
 .opal-dropdown-scroll {
   @apply flex flex-col gap-1 overflow-x-hidden p-1;

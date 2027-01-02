@@ -488,7 +488,7 @@ class _FakeGmail:
     def __init__(
         self,
         outcomes: dict[tuple[str, str], list[_ThreadOutcome]],
-        batch_errors: list[HttpError] | None = None,
+        batch_errors: list[HttpError | OSError] | None = None,
     ) -> None:
         self.outcomes = outcomes
         self.batch_errors = list(batch_errors or [])
@@ -547,7 +547,12 @@ def test_batch_get_threads_retries_rate_limits_and_server_errors() -> None:
 def test_batch_get_threads_retries_a_failed_batch_request() -> None:
     gmail = _FakeGmail(
         {(_MAILBOX, "a"): [{"id": "a"}]},
-        batch_errors=[_http_error(503), _http_error(429)],
+        # The last one is a connection that failed before Gmail answered.
+        batch_errors=[
+            _http_error(503),
+            _http_error(429),
+            TimeoutError("The handshake operation timed out"),
+        ],
     )
 
     found, errors = _batch_get(gmail, ["a"])
@@ -665,3 +670,21 @@ def test_reindex_oauth_reads_only_the_admin_mailbox() -> None:
     assert missing[0].failed_document is not None
     assert missing[0].failed_document.document_id == other_thread_id
     assert {mailbox for mailbox, _ in gmail.reads} == {_MAILBOX}
+
+
+def test_a_lasting_rate_limit_does_not_fall_back_to_one_user() -> None:
+    """Read as a denial, it would leave one mailbox in the listing, and pruning
+    would delete the documents of the others."""
+    admin_service = MagicMock()
+    admin_service.users().list().execute.side_effect = _http_error(
+        403, "userRateLimitExceeded"
+    )
+
+    with (
+        patch.object(
+            gmail_connector_module, "get_google_service", return_value=admin_service
+        ),
+        patch("onyx.connectors.google_utils.google_utils.time.sleep"),
+        pytest.raises(HttpError),
+    ):
+        _slim_listing_connector()._get_all_user_emails()

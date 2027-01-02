@@ -12,6 +12,8 @@ import pytest
 from onyx.agents.models import (
     AgentCompletion,
     ExecutionStatus,
+    RunFailure,
+    RunFailureKind,
     RunProgress,
     RunState,
     RunStatus,
@@ -24,11 +26,14 @@ from onyx.chat import run_store
 from onyx.chat.models import (
     AgentResultState,
     ChatBranch,
+    ChatInbox,
     ChatResponseSnapshot,
+    ParkedRun,
     ResponseOwner,
 )
 from onyx.chat.run_store import ChatRunStore, _OwnedRun, _OwnerLease
 from onyx.db.models import User
+from onyx.llm.model_capabilities import ToolFamily
 from onyx.llm.models import AssistantMessage, ToolResultMessage
 from onyx.llm.models import ToolCall as ModelToolCall
 from onyx.tools.interface import Tool
@@ -505,3 +510,163 @@ def test_root_intermediate_save_keeps_checkpoint_for_root_response_finalization(
 
     store._save_output(_OwnedRun(run, lease))
     assert finished == []
+
+
+@pytest.mark.parametrize(
+    ("saved_family", "resumes"),
+    [(None, True), (ToolFamily.CLAUDE, True), (ToolFamily.OPENAI, False)],
+)
+def test_delegated_parked_program_resumes_only_on_its_tool_family(
+    monkeypatch: pytest.MonkeyPatch, saved_family: ToolFamily | None, resumes: bool
+) -> None:
+    """A delegated agent's parked program calls the sandbox shell of the tool
+    family that it was saved with; a host of another family ends the run as a
+    response that cannot continue. A run that parked without a program saves
+    no family and resumes on any host."""
+    cache = MagicMock(spec=CacheBackend)
+    cache.lock.return_value.acquire.return_value = True
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=2,
+        visible_response_ids=[1],
+        cache=cache,
+        follow_up_steps=4,
+        user=User(),
+        persona_id=0,
+        control_cache=cache,
+        model_configuration_id=7,
+        tool_family=ToolFamily.CLAUDE,
+    )
+    store._coordinator = MagicMock()
+    store._pending_dispatch = True
+    agent_id = uuid4()
+    parked = ParkedRun(
+        agent_id=str(agent_id),
+        response_id=5,
+        root_response_id=1,
+        model_configuration_id=3,
+        tool_family=saved_family,
+    )
+    inbox = ChatInbox(
+        branch=ChatBranch(chat_session_id=store.chat_session_id, message_ids=[2, 1]),
+        selected_response_id=2,
+        resumable_runs=[parked],
+    )
+    monkeypatch.setattr(store, "_read_inbox", lambda: (inbox, False))
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "delegated_owners", lambda *_: {agent_id: "agent:1"})
+    resume = MagicMock()
+    monkeypatch.setattr(store, "resume", resume)
+    failed: list[tuple[int, RunFailure]] = []
+    monkeypatch.setattr(
+        run_store,
+        "fail_suspended_response",
+        lambda _cache, _tenant, response_id, failure: failed.append(
+            (response_id, failure)
+        ),
+    )
+
+    store._dispatch_messages()
+
+    if resumes:
+        resume.assert_called_once()
+        assert failed == []
+    else:
+        resume.assert_not_called()
+        assert failed == [
+            (
+                5,
+                RunFailure(
+                    kind=RunFailureKind.EXECUTION,
+                    message=run_store.RESUME_FAILED_MESSAGE,
+                ),
+            )
+        ]
+
+
+def test_child_release_keeps_owned_work_visible_during_callback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """`has_owned_work` stays True until `on_child_released` returns, even if
+    the control thread clears `_pending_dispatch` while the callback runs."""
+    cache = MagicMock(spec=CacheBackend)
+    cache.lock.return_value.acquire.return_value = True
+    cache.get.return_value = None
+    observed_during_callback: list[bool] = []
+
+    def on_child_released() -> None:
+        store._dispatch_messages()
+        observed_during_callback.append(store.has_owned_work)
+
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=1,
+        visible_response_ids=[],
+        cache=cache,
+        follow_up_steps=4,
+        user=User(),
+        persona_id=0,
+        control_cache=cache,
+        on_child_released=on_child_released,
+    )
+    store._coordinator = MagicMock()
+    inbox = ChatInbox(
+        branch=ChatBranch(chat_session_id=store.chat_session_id, message_ids=[1]),
+        selected_response_id=1,
+    )
+    monkeypatch.setattr(store, "_read_inbox", lambda: (inbox, True))
+    monkeypatch.setattr(
+        run_store, "get_session_with_tenant", lambda **_: nullcontext(MagicMock())
+    )
+    monkeypatch.setattr(run_store, "interrupt_ownerless_responses", lambda *_: False)
+    monkeypatch.setattr(run_store, "session_ancestors", lambda *_: {})
+    monkeypatch.setattr(run_store, "delegated_owners", lambda *_: {})
+    monkeypatch.setattr(run_store, "ownerless_response_ids", lambda *_: [])
+
+    child_lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    child_run = MagicMock(spec=Run)
+    child_run.status = RunStatus.COMPLETE
+    store._leases[2] = child_lease
+    store._owned[2] = _OwnedRun(child_run, child_lease)
+
+    store.release("2")
+
+    assert observed_during_callback == [True]
+    assert store.has_owned_work is False
+
+
+def test_child_release_clears_owned_work_when_callback_raises() -> None:
+    cache = MagicMock(spec=CacheBackend)
+    cache.lock.return_value.acquire.return_value = True
+    cache.get.return_value = None
+
+    def failing_callback() -> None:
+        raise RuntimeError("dispatch failed")
+
+    store = ChatRunStore(
+        tenant_id="tenant",
+        chat_session_id=uuid4(),
+        response_id=1,
+        visible_response_ids=[],
+        cache=cache,
+        follow_up_steps=4,
+        user=User(),
+        persona_id=0,
+        control_cache=cache,
+        on_child_released=failing_callback,
+    )
+    child_lease = _OwnerLease(ResponseOwner(token=uuid4(), root_message_id=1))
+    child_run = MagicMock(spec=Run)
+    child_run.status = RunStatus.COMPLETE
+    store._leases[2] = child_lease
+    store._owned[2] = _OwnedRun(child_run, child_lease)
+
+    with pytest.raises(RuntimeError, match="dispatch failed"):
+        store.release("2")
+
+    store._pending_dispatch = False
+    assert store.has_owned_work is False

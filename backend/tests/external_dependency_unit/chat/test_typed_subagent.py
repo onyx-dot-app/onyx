@@ -318,7 +318,8 @@ def test_a_typed_agent_gets_its_prompt_tools_and_step_limit(
     first, last = script.child_requests
     assert last.options.tool_choice is ToolChoiceOptions.NONE
     assert _tool_names(first) == {INTERNAL_SEARCH_TOOL_NAME}
-    assert f"{SUBAGENT_ROLE}\n\n{_DEFINITION.prompt}" in _system_text(first)
+    system_text = _system_text(first)
+    assert 0 <= system_text.index(SUBAGENT_ROLE) < system_text.index(_DEFINITION.prompt)
     db_session.expire_all()
     saved = db_session.scalars(
         select(ChatSession).where(

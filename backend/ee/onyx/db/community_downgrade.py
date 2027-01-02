@@ -21,6 +21,7 @@ from onyx.db.document import mark_cc_pair_documents_for_sync__no_commit
 from onyx.db.enums import (
     AccessType,
     AccountType,
+    CCPairRole,
     MarketplaceKind,
     Permission,
     PersonaSharePermission,
@@ -34,6 +35,7 @@ from onyx.db.models import (
     DocumentSet__UserGroup,
     HierarchyNode,
     Hook,
+    HostedPage__UserGroup,
     Integration__User,
     Integration__UserGroup,
     LLMProvider,
@@ -88,7 +90,9 @@ _UNCASCADED_GROUP_LINKS = (
 def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
     """Community has only public connectors, so every other pair becomes one and
     the permissions synced from its source stop applying. Returns the ids of the
-    pairs that changed.
+    pairs that changed. Personal index pairs (role other than STANDARD) are
+    left out: they must never become public, and the downgrade sets them to
+    DELETING first (``delete_all_personal_index_data__no_commit``).
 
     The index keeps the old chunk ACLs until metadata sync has rewritten the
     documents this marks."""
@@ -100,7 +104,10 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
     cc_pair_ids: list[int] = list(
         db_session.scalars(
             select(ConnectorCredentialPair.id)
-            .where(ConnectorCredentialPair.access_type != AccessType.PUBLIC)
+            .where(
+                ConnectorCredentialPair.access_type != AccessType.PUBLIC,
+                ConnectorCredentialPair.role == CCPairRole.STANDARD,
+            )
             .order_by(ConnectorCredentialPair.id)
             .with_for_update(key_share=True)
         )
@@ -159,9 +166,9 @@ def make_all_cc_pairs_public__no_commit(db_session: Session) -> list[int]:
 def _make_group_shared_resources_public__no_commit(
     db_session: Session, group_ids: list[int]
 ) -> None:
-    """Whatever these groups can read becomes readable by everyone, so removing
-    the groups takes no read access away. Edit rights a group share gave go
-    with the group."""
+    """Whatever these groups can read, except a hosted page, becomes readable
+    by everyone, so removing the groups takes no other read access away. Edit
+    rights a group share gave go with the group."""
     shared_persona_ids: Select[tuple[int]] = select(
         Persona__UserGroup.persona_id
     ).where(Persona__UserGroup.user_group_id.in_(group_ids))
@@ -376,8 +383,8 @@ def _keep_members_in_default_groups__no_commit(
 
 def remove_custom_user_groups__no_commit(db_session: Session) -> int:
     """Groups are a paid feature, so every group but the default ones is removed.
-    Nobody loses read access or full admin rights by it, and other group grants
-    go with the group. Returns how many groups were removed.
+    Nobody loses full admin rights by it, and read access only to a hosted page.
+    Other group grants go with the group. Returns how many groups were removed.
 
     Deletes the rows directly instead of scheduling the group sync: with their
     resources public and every connector already public, the groups gate
@@ -434,4 +441,7 @@ def disable_paid_features__no_commit(db_session: Session) -> UserDeleteCleanup:
     db_session.execute(
         update(ScimToken).where(ScimToken.is_active.is_(True)).values(is_active=False)
     )
+    # A hosted page never opens to everyone: its group shares go, and its
+    # owner and user shares stay.
+    db_session.execute(delete(HostedPage__UserGroup))
     return remove_all_api_keys__no_commit(db_session)

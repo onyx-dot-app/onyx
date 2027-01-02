@@ -193,11 +193,14 @@ func NormalizeFingerprint(fp string) string {
 	return strings.ToLower(strings.ReplaceAll(strings.TrimSpace(fp), ":", ""))
 }
 
-var tagRE = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+var (
+	tagRE     = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+	keyHashRE = regexp.MustCompile(`^[0-9a-f]{12}$`)
+)
 
 // Name returns the template version for a key: "<image tag>-<key hash[:12]>".
 func Name(imageRef, keySHA string) string {
-	tag := "img"
+	tag := ""
 	ref := imageRef
 	if i := strings.LastIndex(ref, "@"); i >= 0 {
 		ref = ref[:i]
@@ -205,12 +208,28 @@ func Name(imageRef, keySHA string) string {
 	if i := strings.LastIndex(ref, ":"); i >= 0 && !strings.Contains(ref[i:], "/") {
 		tag = ref[i+1:]
 	}
-	tag = strings.Trim(tagRE.ReplaceAllString(tag, "-"), "-._")
+	return versionTag(tag) + "-" + keySHA[:12]
+}
+
+func versionTag(imageTag string) string {
+	tag := strings.Trim(tagRE.ReplaceAllString(imageTag, "-"), "-._")
 	if tag == "" {
 		tag = "img"
 	}
 	if len(tag) > 40 {
 		tag = tag[:40]
 	}
-	return tag + "-" + keySHA[:12]
+	return tag
+}
+
+// Selects reports whether the API, given SANDBOX_FC_TEMPLATE=selector, can
+// place a VM on template version. Keep it equal to NodeInfo.template in
+// backend/onyx/microvm/models.py: the exact version, or the selector's tag
+// followed by a key hash.
+func Selects(selector, version string) bool {
+	if version == selector {
+		return true
+	}
+	rest, ok := strings.CutPrefix(version, versionTag(selector)+"-")
+	return ok && keyHashRE.MatchString(rest)
 }

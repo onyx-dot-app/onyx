@@ -11,6 +11,8 @@ export interface MultiModelResponse {
   nodeId: number;
   messageId?: number;
   timeSent?: string;
+  /** The chat saved a summary of its older messages under this answer. */
+  contextCompacted?: boolean;
 
   currentFeedback?: FeedbackType | null;
   isGenerating?: boolean;

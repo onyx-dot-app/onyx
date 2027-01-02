@@ -72,6 +72,7 @@ from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import register_onyx_exception_handlers
 from onyx.file_store.file_store import get_default_file_store
 from onyx.hooks.registry import validate_registry
+from onyx.llm.litellm_preload import preload_litellm
 from onyx.oauth_provider.config import OAUTH_PROVIDER_SETTINGS
 from onyx.redis.redis_pool import log_redis_server_diagnostics
 from onyx.server.api_key.api import router as api_key_router
@@ -79,6 +80,7 @@ from onyx.server.auth.captcha_api import CaptchaCookieMiddleware, LoginCaptchaMi
 from onyx.server.auth.captcha_api import router as captcha_router
 from onyx.server.auth.magic_link_api import router as magic_link_router
 from onyx.server.auth.mobile import router as mobile_auth_router
+from onyx.server.auth.verify_email_api import router as verify_email_router
 from onyx.server.auth_check import check_router_auth
 from onyx.server.documents.cc_pair import router as cc_pair_router
 from onyx.server.documents.connector import router as connector_router
@@ -109,6 +111,9 @@ from onyx.server.features.integrations.api import router as integrations_router
 from onyx.server.features.integrations.connections_api import (
     router as integration_connections_router,
 )
+from onyx.server.features.lifecycle_emails.api import (
+    router as lifecycle_email_router,
+)
 from onyx.server.features.mcp.api import admin_router as mcp_admin_router
 from onyx.server.features.mcp.api import router as mcp_router
 from onyx.server.features.microvm.admin_api import (
@@ -131,6 +136,12 @@ from onyx.server.features.scheduled_tasks.api import (
     router as scheduled_tasks_router,
 )
 from onyx.server.features.search.api import router as search_api_router
+from onyx.server.features.sign_in_methods.api import (
+    router as sign_in_methods_router,
+)
+from onyx.server.features.sign_in_methods.api import (
+    user_router as my_sign_in_methods_router,
+)
 from onyx.server.features.skill.api import plugin_router as skill_plugin_router
 from onyx.server.features.skill.marketplace_api import (
     router as marketplace_router,
@@ -490,6 +501,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     # Initialize tracing if credentials are provided
     setup_tracing()
 
+    preload_litellm()
+
     # fill up Postgres connection pools
     await warm_up_connections()
 
@@ -687,6 +700,8 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     register_onyx_exception_handlers(application)
 
     include_router_with_global_prefix_prepended(application, password_router)
+    include_router_with_global_prefix_prepended(application, sign_in_methods_router)
+    include_router_with_global_prefix_prepended(application, my_sign_in_methods_router)
     include_router_with_global_prefix_prepended(application, chat_router)
     if environment.LOCAL_SEEDING:
         include_router_with_global_prefix_prepended(
@@ -764,6 +779,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     include_router_with_global_prefix_prepended(application, tracing_admin_router)
     include_router_with_global_prefix_prepended(application, voice_router)
     include_router_with_global_prefix_prepended(application, voice_websocket_router)
+    include_router_with_global_prefix_prepended(application, lifecycle_email_router)
     include_router_with_global_prefix_prepended(application, cost_override_router)
     include_router_with_global_prefix_prepended(application, user_usage_router)
     include_router_with_global_prefix_prepended(application, admin_usage_router)
@@ -818,7 +834,7 @@ def get_application(lifespan_override: Lifespan | None = None) -> FastAPI:
     )
     include_auth_router_with_prefix(
         application,
-        fastapi_users.get_verify_router(UserRead),
+        verify_email_router,
         prefix="/auth",
     )
     include_auth_router_with_prefix(

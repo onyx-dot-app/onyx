@@ -12,12 +12,6 @@ export {
   type ButtonProps,
 } from "@opal/components/buttons/button/components";
 
-/* AvatarButton */
-export {
-  AvatarButton,
-  type AvatarButtonProps,
-} from "@opal/components/buttons/avatar-button/components";
-
 /* FilePickerButton */
 export {
   FilePickerButton,
@@ -134,6 +128,13 @@ export {
   type InputNumberProps,
 } from "@opal/components/inputs/numbers/input-number/components";
 
+/* InputSlider */
+export {
+  InputSlider,
+  type InputSliderProps,
+  type InputSliderOption,
+} from "@opal/components/inputs/numbers/input-slider/components";
+
 /* InputSingleUpload */
 export {
   default as InputSingleUpload,
@@ -195,13 +196,21 @@ export {
   FOLD_OPEN_MS,
   type FoldProps,
   type FoldScrollAreaProps,
-} from "@opal/components/fold/components";
+} from "@opal/components/animations/fold/components";
 
 /* CometEdge */
 export {
   CometEdge,
   type CometEdgeProps,
 } from "@opal/components/comet-edge/components";
+
+/* Hoverable */
+export {
+  Hoverable,
+  type HoverableRootProps,
+  type HoverableItemProps,
+  type HoverableItemVariant,
+} from "@opal/components/animations/hoverable/components";
 
 /* Presence */
 export {
@@ -211,7 +220,7 @@ export {
   type PresenceSwapProps,
   type PresenceSwapDirection,
   type PresenceSwapAxis,
-} from "@opal/components/presence/components";
+} from "@opal/components/animations/presence/components";
 
 /* IconTooltip */
 export {
@@ -233,6 +242,13 @@ export {
   LogLine,
   type LogLineProps,
 } from "@opal/components/lines/log-line/components";
+
+/* CharacterCount */
+export {
+  CharacterCount,
+  type CharacterCountProps,
+  type CharacterCountStatus,
+} from "@opal/components/character-count/components";
 
 /* Keycap */
 export {
@@ -501,6 +517,14 @@ export {
 
 /* Code */
 export { Code } from "@opal/components/code/components";
+
+/* DiagramPanel */
+export {
+  DiagramPanel,
+  type DiagramPanelProps,
+  type DiagramPanelHeaderProps,
+  type DiagramPanelViewProps,
+} from "@opal/components/diagram-panel/components";
 
 /* CodePanel */
 export {

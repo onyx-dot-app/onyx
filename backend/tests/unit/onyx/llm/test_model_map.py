@@ -618,12 +618,19 @@ def test_latest_models_read_the_remote_supplement() -> None:
     """Auto-update reads the provider file and the supplement from main, and
     gives no list when either one can't be read."""
     files: dict[str, dict[str, Any]] = {
-        "openai": {"models": {"gpt-new": {"mode": "chat"}}},
+        "openai": {
+            "models": {
+                "gpt-new": {"mode": "chat"},
+                "gpt-shut-down": {"mode": "chat", "status": "deprecated"},
+                "gpt-still-served": {"mode": "chat", "status": "deprecated"},
+            }
+        },
         "_supplement": {
             "openai": {
                 "models": {
                     "gpt-alias": {"mode": "chat"},
                     "gpt-retired": {"status": "deprecated"},
+                    "gpt-shut-down": {"status": "retired"},
                 }
             }
         },
@@ -635,10 +642,12 @@ def test_latest_models_read_the_remote_supplement() -> None:
     with patch.object(model_catalog, "_fetch_provider_file", side_effect=fake_get):
         model_catalog.reset_remote_cache()
         try:
-            assert model_catalog.iter_latest_models("openai", mode="chat") == [
-                "gpt-alias",
-                "gpt-new",
-            ]
+            for mode in ("chat", None):
+                assert model_catalog.iter_latest_models("openai", mode=mode) == [
+                    "gpt-alias",
+                    "gpt-new",
+                    "gpt-still-served",
+                ]
         finally:
             model_catalog.reset_remote_cache()
 

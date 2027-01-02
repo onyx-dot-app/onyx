@@ -3,7 +3,14 @@ from enum import Enum
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    field_validator,
+    model_validator,
+)
 
 from onyx.agents.models import MessageDelivery, RunStatus
 from onyx.browser_extension.models import (
@@ -13,12 +20,14 @@ from onyx.browser_extension.models import (
     Installation,
 )
 from onyx.chat.mention_models import Mentions, RecordedMention
-from onyx.configs.constants import DocumentSource, MessageType, SessionType
+from onyx.configs.constants import DocumentSource, MessageType, QAFeedbackType
 from onyx.context.search.models import BaseFilters, SavedSearchDoc, SearchDoc, Tag
 from onyx.db.enums import (
     ApprovalDecidedVia,
     ApprovalDecision,
     ChatSessionSharedStatus,
+    HostedPageRole,
+    HostedPageShareRole,
 )
 from onyx.db.models import ChatSession
 from onyx.file_store.models import FileDescriptor
@@ -29,6 +38,7 @@ from onyx.server.query_and_chat.streaming_models import Packet, StreamingError
 from onyx.tools.models import ToolOptions
 from onyx.tools.tool_implementations.question.models import ToolQuestionAnswer
 from onyx.tools.tool_implementations.sandbox.models import (
+    PUBLISH_FILES_MAX_TITLE_CHARS,
     BrowserTarget,
     PublishedFileView,
 )
@@ -193,7 +203,10 @@ class SendMessageRequest(BaseModel):
             "names a chat skill; its SKILL.md, as it is when the question is "
             "accepted, goes to the model after the question in this turn and "
             "later ones. Skills the user cannot use are ignored, and the "
-            "message text never tags anything."
+            "message text never tags anything. An `agent` mention names an agent "
+            "that answers this message as a subagent, also in a new chat's "
+            "first message; the chat's agent stays the one that answers the "
+            "chat, and adds only what the agents' answers leave out."
         ),
     )
 
@@ -404,10 +417,6 @@ class ChatSessionUpdateRequest(BaseModel):
     sharing_status: ChatSessionSharedStatus
 
 
-class DeleteAllSessionsRequest(BaseModel):
-    session_type: SessionType
-
-
 class RenameChatSessionResponse(BaseModel):
     new_name: str  # This is only really useful if the name is generated
 
@@ -495,6 +504,8 @@ class ChatSessionDetails(BaseModel):
     current_alternate_model: str | None = None
     current_temperature_override: float | None = None
     current_reasoning_effort_override: str | None = None
+    # When the owner pinned the chat to their sidebar. None is not pinned.
+    pinned_at: str | None = None
 
     @classmethod
     def from_model(cls, model: ChatSession) -> "ChatSessionDetails":
@@ -508,12 +519,17 @@ class ChatSessionDetails(BaseModel):
             current_alternate_model=model.current_alternate_model,
             current_temperature_override=model.temperature_override,
             current_reasoning_effort_override=model.reasoning_effort_override,
+            pinned_at=model.pinned_at.isoformat() if model.pinned_at else None,
         )
 
 
 class ChatSessionsResponse(BaseModel):
     sessions: list[ChatSessionDetails]
     has_more: bool = False
+    # Every chat that the user pinned, newest pin first, also one in a project
+    # or on a later page. Only the first page (no `before`) of the list
+    # without a `project_id` has them.
+    pinned_sessions: list[ChatSessionDetails] = []
 
 
 class ChatMessageDetail(BaseModel):
@@ -536,7 +552,15 @@ class ChatMessageDetail(BaseModel):
     processing_duration_seconds: float | None = None
     preferred_response_id: int | None = None
     model_display_name: str | None = None
+    # The agent that answered an assistant message, kept after a delete.
+    persona_id: int | None = None
+    persona_name: str | None = None
+    persona_icon_name: str | None = None
+    persona_uploaded_image_id: str | None = None
     is_multi_model_response: bool = False
+    # A context summary is saved under this response: the next message
+    # continues from the summary, not the full history.
+    context_compacted: bool = False
     # Absent on messages written before this was captured.
     request_params: GenerationRequestParams | None = None
 
@@ -600,6 +624,20 @@ class ChatSubagent(BaseModel):
     activity_tool: str | None = None
     model: str | None = None
     duration_seconds: float | None = None
+    # The agent of a subagent that Onyx called or that the user named.
+    persona_id: int | None = None
+    # That agent's current name. When the viewer cannot load the agent
+    # (deleted, or no access): the subagent's description, which is its task
+    # for an agent that Onyx called and its name for an agent that the user
+    # named.
+    agent_name: str | None = None
+    # The user named the agent with `@`: its answer shows in the chat.
+    named_by_user: bool = False
+    # For a named agent, the response of its answer in the turn that named
+    # it: its first. A later continuation does not change it.
+    answer_run_id: int | None = None
+    # The user's vote on that answer.
+    current_feedback: QAFeedbackType | None = None
 
 
 class ChatSubagentHistory(BaseModel):
@@ -694,6 +732,301 @@ class ChatArtifactFile(PublishedFileView):
 
     chat_id: UUID
     access: ChatArtifactAccess
+
+
+class HostedPageState(BaseModel):
+    """Whether the user's own chat artifact is a hosted page
+    (GET /chat/artifacts/{artifact_id}/page)."""
+
+    hosted: bool
+
+
+class HostedPageView(BaseModel):
+    """The newest version of a hosted page, for its owner and for a user
+    that it is shared with (GET /chat/pages/{artifact_id})."""
+
+    artifact_id: UUID
+    # The chat that owns the file, where its owner asks for changes. None for
+    # any other reader: a share of the page is no share of the chat, and the
+    # id alone opens a chat that is shared by link.
+    chat_id: UUID | None
+    name: str
+    title: str | None
+    version: int
+    updated_at: datetime
+    # Who published this version. None for a version of an earlier release
+    # and for a deleted account.
+    published_by_email: str | None
+    html: str
+    owner_email: str
+    # What the user who reads the page may do with it.
+    role: HostedPageRole
+    # Whether anyone but the owner can open the page.
+    has_shares: bool
+    # Whether the user who reads the page pinned it to their sidebar.
+    pinned: bool
+    # For the owner: the page's data requests were published for another
+    # owner's login, and run only after this owner turns them on.
+    requests_wait_for_owner: bool = False
+
+
+class HostedPageForReader(BaseModel):
+    """A hosted page as the page routes resolve it for a user who may read
+    it: its newest version, its owner and the user's role."""
+
+    file: PublishedFileView
+    owner_id: UUID
+    role: HostedPageRole
+
+
+class HostedPageShareRequest(BaseModel):
+    """The role of a share of a hosted page
+    (PUT /chat/pages/{artifact_id}/shares/users/{user_id} and
+    .../shares/groups/{group_id})."""
+
+    role: HostedPageShareRole
+
+
+class HostedPageUserShare(BaseModel):
+    user_id: UUID
+    email: str
+    role: HostedPageRole
+
+
+class HostedPageGroupShare(BaseModel):
+    group_id: int
+    name: str
+    role: HostedPageRole
+
+
+class HostedPageShares(BaseModel):
+    """The users and the groups that a hosted page is shared with, by email
+    and by name (GET /chat/pages/{artifact_id}/shares). A group share never
+    lists the group's members."""
+
+    users: list[HostedPageUserShare]
+    groups: list[HostedPageGroupShare]
+
+
+class SharedHostedPage(BaseModel):
+    """A hosted page of another user that is shared with the user
+    (GET /chat/shared-pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+    owner_email: str
+    # The highest role of the user's shares of the page.
+    role: HostedPageRole
+    # The latest publish or rename of the file.
+    updated_at: datetime
+
+
+class PinnedHostedPage(BaseModel):
+    """A hosted page that the user pinned and can open
+    (GET /chat/pinned-pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+    pinned_at: datetime
+
+
+class HostedPageCopy(BaseModel):
+    """The user's own copy of a hosted page
+    (POST /chat/pages/{artifact_id}/duplicate)."""
+
+    artifact_id: UUID
+
+
+class HostedPageDetails(BaseModel):
+    """The details that the owner of a hosted page changes
+    (PUT /chat/pages/{artifact_id}/details)."""
+
+    title: str = Field(min_length=1, max_length=PUBLISH_FILES_MAX_TITLE_CHARS)
+
+    @field_validator("title", mode="before")
+    @classmethod
+    def storable_text(cls, value: object) -> object:
+        # The limits count the text that is stored.
+        return sanitize_string(value).strip() if isinstance(value, str) else value
+
+
+class HostedPageVersion(BaseModel):
+    """A version of a hosted page that the page keeps
+    (GET /chat/pages/{artifact_id}/versions)."""
+
+    version: int
+    created_at: datetime
+    # None for a version of an earlier release and for a deleted account.
+    published_by_email: str | None
+    # The version that the page serves.
+    current: bool
+
+
+class HostedPageRestore(BaseModel):
+    """A restore of an earlier version of a hosted page
+    (POST /chat/pages/{artifact_id}/versions/{version}/restore)."""
+
+    # The version that the caller saw as the current one.
+    expected_current_version: int
+
+
+class EditableHostedPage(BaseModel):
+    """A hosted page that the user can edit (GET /chat/pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+    owner_email: str
+    # OWNER for the user's own page, else EDITOR.
+    role: HostedPageRole
+
+
+HOSTED_PAGE_COMMENT_MAX_CHARS = 2000
+
+
+class HostedPageCommentRequest(BaseModel):
+    """The text of a new comment on a hosted page
+    (POST /chat/pages/{artifact_id}/comments)."""
+
+    content: str = Field(min_length=1, max_length=HOSTED_PAGE_COMMENT_MAX_CHARS)
+
+    @field_validator("content", mode="before")
+    @classmethod
+    def storable_text(cls, value: object) -> object:
+        # The limits count the text that is stored.
+        return sanitize_string(value).strip() if isinstance(value, str) else value
+
+
+class HostedPageCommentView(BaseModel):
+    """A comment on a hosted page, for a user who can open the page
+    (GET /chat/pages/{artifact_id}/comments)."""
+
+    id: UUID
+    # None: the author's account was deleted.
+    author_email: str | None
+    content: str
+    created_at: datetime
+    # None: the comment is open.
+    resolved_at: datetime | None
+    # None for an open comment, and for a resolved one whose resolver's
+    # account was deleted.
+    resolved_by_email: str | None
+    # Whether the user who reads it may delete it: its author and the page's
+    # owner.
+    can_delete: bool
+
+
+class HostedPageCommentList(BaseModel):
+    """One page of the comments on a hosted page
+    (GET /chat/pages/{artifact_id}/comments)."""
+
+    items: list[HostedPageCommentView]
+    # The comments that the request lists, over all of its pages.
+    total_items: int
+    # The resolved comments on the hosted page, also when the list leaves
+    # them out.
+    resolved_items: int
+
+
+class AdminHostedPage(BaseModel):
+    """A hosted page of any user, for an admin (GET /chat/admin/pages)."""
+
+    artifact_id: UUID
+    name: str
+    title: str | None
+    version: int
+    owner_email: str
+    # The latest publish or rename of the file.
+    updated_at: datetime
+    hosted_at: datetime
+    # None: nobody has opened the page since it was hosted.
+    last_opened_at: datetime | None
+    # The publish of the newest version.
+    published_at: datetime
+    # The names of the integrations that the page's data requests read.
+    integrations: list[str]
+    shares: HostedPageShares
+
+
+class HostedPageSearchResult(BaseModel):
+    artifact_id: UUID
+    # The newest version's title, else the file name.
+    title: str
+    name: str
+    # The publish of the newest version.
+    published_at: datetime
+
+
+class HostedPageSearchResponse(BaseModel):
+    """The user's hosted pages that match a search (GET /chat/page-search)."""
+
+    pages: list[HostedPageSearchResult]
+    has_more: bool
+
+
+class HostedPageHandOver(BaseModel):
+    """The user who gets a hosted page
+    (PUT /chat/admin/pages/{artifact_id}/owner)."""
+
+    user_id: UUID
+
+
+class HostedPageDataEntry(BaseModel):
+    """A named value of a hosted page's saved data, without the value
+    (GET /chat/pages/{artifact_id}/data)."""
+
+    name: str
+    # A write names the revision that its writer read.
+    revision: int
+    # The bytes of the value's JSON text.
+    size: int
+    updated_at: datetime
+
+
+class HostedPageDataValue(HostedPageDataEntry):
+    """A named value of a hosted page's saved data
+    (GET /chat/pages/{artifact_id}/data/{name})."""
+
+    value: JsonValue
+
+
+class HostedPageDataWrite(BaseModel):
+    """A write of a named value
+    (PUT /chat/pages/{artifact_id}/data/{name})."""
+
+    value: JsonValue
+    # The revision that the writer read. None: the name had no value.
+    revision: int | None
+
+
+class PageRequestRun(BaseModel):
+    """A run of a data request of a hosted page
+    (POST /chat/pages/{artifact_id}/requests/{name}/run)."""
+
+    # The version that the page shows. Only a request of the newest version
+    # runs.
+    version: int
+
+
+class PageRequestsTurnOn(BaseModel):
+    """The owner's approval of a hosted page's data requests
+    (POST /chat/pages/{artifact_id}/requests/turn-on)."""
+
+    # The version whose requests the owner reviewed.
+    version: int
+
+
+class PageRequestResult(BaseModel):
+    """The result of a data request of a hosted page: the output of its
+    action."""
+
+    name: str
+    version: int
+    result: JsonValue
+    # When Onyx made the call. Every viewer gets this result for 15 minutes.
+    fetched_at: datetime
 
 
 # The Onyx extension's socket and the chat's Chrome state (chrome_browser.py).

@@ -8,7 +8,7 @@ import { InputSingleUpload } from "@opal/components";
 import { InputVertical, Section } from "@opal/layouts";
 import { SvgXCircle, SvgCheckCircle, SvgXOctagon } from "@opal/icons";
 import { uploadLicense } from "@/lib/billing/svc";
-import { LicenseStatus } from "@/lib/billing/types";
+import { LicenseStatus, isLicenseExpired } from "@/lib/billing/types";
 import { formatDateShort } from "@/lib/dateUtils";
 import { useSettings } from "@/lib/settings/hooks";
 
@@ -39,13 +39,7 @@ export default function LicenseActivationCard({
   const [showInput, setShowInput] = useState(!license?.has_license);
 
   const hasLicense = license?.has_license;
-  const isDateExpired = license?.expires_at
-    ? new Date(license.expires_at) < new Date()
-    : false;
-  const isExpired =
-    license?.status === "expired" ||
-    license?.status === "gated_access" ||
-    isDateExpired;
+  const isExpired = isLicenseExpired(license);
   const expirationDate = license?.expires_at
     ? formatDateShort(license.expires_at, locale)
     : null;

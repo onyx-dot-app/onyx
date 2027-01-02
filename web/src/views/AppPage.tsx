@@ -41,7 +41,7 @@ import { FileDropOverlay } from "@/sections/input/FileDropOverlay";
 import useChatSessions from "@/hooks/useChatSessions";
 import useCCPairs from "@/hooks/useCCPairs";
 import { useDocumentSets } from "@/lib/hooks/useDocumentSets";
-import { useAgents } from "@/lib/agents/hooks";
+import { useAgents, useAgentStates } from "@/lib/agents/hooks";
 import { AppPopup } from "@/app/app/components/AppPopup";
 import { useUser } from "@/providers/UserProvider";
 import { useCurrentUser } from "@/lib/users/hooks";
@@ -61,10 +61,17 @@ import useChatController from "@/hooks/useChatController";
 import { useDropNewChatChromeOnOpen } from "@/lib/chat/browser/hooks";
 import useMultiModelChat from "@/hooks/useMultiModelChat";
 import MultiModelSelector from "@/sections/model-selector/MultiModelSelector";
-import { useActiveAgent } from "@/lib/agents/hooks";
+import {
+  stopAgentChip,
+  useActiveAgent,
+  useAgentChip,
+  useAgentLinkNotice,
+  useNewChatChipLifetime,
+  useSessionAgent,
+} from "@/lib/agents/hooks";
 import useChatSessionController from "@/hooks/useChatSessionController";
 import { useIncognito } from "@/providers/IncognitoProvider";
-import { isAssistant } from "@/lib/agents/utils";
+import { agentStillLoading, isAssistant } from "@/lib/agents/utils";
 import AgentDescription from "@/app/app/components/AgentDescription";
 import {
   useChatSessionStore,
@@ -227,6 +234,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const isInitialLoad = useRef(true);
 
   const { agents, isLoading: isLoadingAgents } = useAgents();
+  const { isLoading: isLoadingAgentStates } = useAgentStates();
 
   const { user, userResolution } = useUser();
   // `useUser()` reports null while loading, so gating on it would redirect during
@@ -236,6 +244,7 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   const { user: resolvedUser } = useCurrentUser();
 
   const activeAgent = useActiveAgent();
+  const sessionAgent = useSessionAgent();
   // On the Playground, every chat open asks for the person's suggested
   // questions, whatever the agent, so the server records the visit. Only the
   // default agent shows them.
@@ -274,6 +283,23 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   } = useIncognito();
   const [presentingDocument, setPresentingDocument] =
     useState<MinimalOnyxDocument | null>(null);
+
+  const {
+    submit: submitQuery,
+    state,
+    setAppMode,
+    reset: resetQuery,
+  } = useQueryController();
+
+  const isNewSession = appPosition.isNewSession();
+
+  const isSearch =
+    state.phase === "searching" || state.phase === "search-results";
+  // Search mode before a search runs too, on a new session only (an agent
+  // page always chats), as AppInputBar decides it.
+  const isSearchMode =
+    isSearch ||
+    (isNewSession && state.phase === "idle" && state.appMode === "search");
 
   const mode = chatMode(
     currentChatSessionId,
@@ -374,6 +400,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
   // the URL's chat one effect late, so that frame counts as loading too.
   const isFetchingChatMessages = useIsFetchingChatMessages();
   const storeSessionId = useChatSessionStore((state) => state.currentSessionId);
+  const chip = useAgentChip();
+  useNewChatChipLifetime(chip.key);
+  useAgentLinkNotice(chip);
   const showFirstOpenLoader =
     messageHistory.length === 0 &&
     (isFetchingChatMessages || storeSessionId !== currentChatSessionId);
@@ -522,6 +551,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
     }
   }, [multiModel.selectedModels]);
 
+  const defaultAppMode =
+    (user?.preferences?.default_app_mode?.toLowerCase() as "chat" | "search") ??
+    "chat";
+
   const { onSubmit, stopGenerating, handleMessageSpecificFileUpload } =
     useChatController({
       llmManager,
@@ -667,26 +700,6 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
       finishOnboarding,
     ]
   );
-  const {
-    submit: submitQuery,
-    state,
-    setAppMode,
-    reset: resetQuery,
-  } = useQueryController();
-
-  const defaultAppMode =
-    (user?.preferences?.default_app_mode?.toLowerCase() as "chat" | "search") ??
-    "chat";
-
-  const isNewSession = appPosition.isNewSession();
-
-  const isSearch =
-    state.phase === "searching" || state.phase === "search-results";
-  // Search mode before a search runs too, on a new session only (an agent
-  // page always chats), as AppInputBar decides it.
-  const isSearchMode =
-    isSearch ||
-    (isNewSession && state.phase === "idle" && state.appMode === "search");
 
   // What a link puts in a new chat's composer: a message (`?user-prompt=`,
   // or `?prompt-handoff=` from session storage),
@@ -909,7 +922,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   // Handle error case where no agents are available.
   // Only show this after agents have loaded to prevent flash during initial load.
-  if (!activeAgent && !isLoadingAgents) {
+  if (
+    !activeAgent &&
+    !agentStillLoading(isLoadingAgents, agents.length, isLoadingAgentStates)
+  ) {
     return (
       <ShownOnly>
         <NoAgentModal />
@@ -960,7 +976,10 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
 
   const example = mode === "example";
   const transcriptProps = {
-    activeAgent: activeAgent!,
+    activeAgent: sessionAgent ?? activeAgent!,
+    // The chat title names the agent, in development as in production.
+    agentInTitle: true,
+    agents,
     llmManager,
     setPresentingDocument: presentInPanel,
     onSubmit,
@@ -1222,6 +1241,9 @@ export default function AppPage({ firstMessage }: ChatPageProps) {
                     <WelcomeMessage
                       agent={activeAgent}
                       isDefaultAgent={isPlainChat}
+                      onStop={
+                        chip.agent ? () => stopAgentChip(chip.key) : undefined
+                      }
                     />
                   </Fade>
                 }

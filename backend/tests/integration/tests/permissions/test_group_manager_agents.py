@@ -323,6 +323,32 @@ def test_manager_cannot_delete_unowned_agent(env: _ScopedEnv) -> None:
     assert resp.status_code == 403, resp.text
 
 
+def test_manager_bulk_deletes_own_agent_only(env: _ScopedEnv) -> None:
+    # Admin → Agents opens for a scoped manager, so its bulk route must too; each
+    # agent's own check still refuses the agent the manager does not own.
+    own = PersonaManager.create(
+        user_performing_action=env.manager,
+        is_public=False,
+        groups=[env.managed_group.id],
+    )
+    unowned = PersonaManager.create(
+        user_performing_action=env.admin,
+        is_public=False,
+        groups=[env.managed_group.id],
+    )
+    resp = _assert_manager(
+        env,
+        "POST",
+        "/admin/agents/bulk",
+        "allowed",
+        {"action": "delete", "persona_ids": [own.id, unowned.id]},
+    )
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    assert result["succeeded"] == [own.id]
+    assert [failure["persona_id"] for failure in result["failed"]] == [unowned.id]
+
+
 def test_manager_cannot_publish_unowned_agent(env: _ScopedEnv) -> None:
     # Publishing an admin-owned managed agent is owner-only: the manager may edit it, but
     # upsert_persona drops the is_public silently, so it must not become public.
@@ -343,6 +369,39 @@ def test_manager_cannot_publish_unowned_agent(env: _ScopedEnv) -> None:
     )
     assert read_back.status_code == 200, read_back.text
     assert read_back.json()["is_public"] is False
+
+
+@pytest.mark.parametrize("make_public", [True, False])
+def test_manager_bulk_org_access_change_on_unowned_agent_fails(
+    env: _ScopedEnv, make_public: bool
+) -> None:
+    """A manager may edit an admin-owned agent shared into a managed group,
+    but organization access is the owner's call. A bulk change of it reports
+    a failure for that agent instead of a success that changed nothing."""
+    agent = PersonaManager.create(
+        user_performing_action=env.admin,
+        is_public=not make_public,
+        groups=[env.managed_group.id],
+    )
+    resp = _assert_manager(
+        env,
+        "POST",
+        "/admin/agents/bulk",
+        "allowed",
+        {
+            "action": "share",
+            "persona_ids": [agent.id],
+            "sharing": {"is_public": make_public},
+        },
+    )
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    assert result["succeeded"] == []
+    assert [failure["persona_id"] for failure in result["failed"]] == [agent.id]
+    read_back = call_endpoint(
+        "GET", f"/persona/{agent.id}", None, env.admin.headers, env.admin.cookies
+    )
+    assert read_back.json()["is_public"] is (not make_public)
 
 
 def test_manager_cannot_capture_public_agent_via_share(env: _ScopedEnv) -> None:
@@ -565,6 +624,34 @@ def test_manager_agent_listing_isolates_unmanaged_groups(env: _ScopedEnv) -> Non
     assert mine.id in listed, "manager lost an agent shared to their group"
     assert public.id not in listed, "public agent is not manageable, so not listed"
     assert foreign.id not in listed, "unmanaged group's agent leaked"
+
+
+def test_manager_editor_share_cannot_change_avatar_outside_scope(
+    env: _ScopedEnv,
+) -> None:
+    """An avatar save applies the whole-agent save's group gate: an EDITOR share
+    does not let a manager change an agent of a group they do not manage."""
+    foreign = PersonaManager.create(
+        user_performing_action=env.admin,
+        is_public=False,
+        groups=[env.other_group.id],
+    )
+    share = call_endpoint(
+        "PATCH",
+        f"/persona/{foreign.id}/share",
+        {"user_shares": [{"user_id": env.manager.id, "permission": "EDITOR"}]},
+        env.admin.headers,
+        env.admin.cookies,
+    )
+    assert share.status_code == 200, share.text
+    resp = call_endpoint(
+        "PATCH",
+        f"/persona/{foreign.id}/fields",
+        {"icon_name": "Info"},
+        env.manager.headers,
+        env.manager.cookies,
+    )
+    assert resp.status_code == 403, resp.text
 
 
 def test_manager_cannot_read_agent_of_unmanaged_group(env: _ScopedEnv) -> None:

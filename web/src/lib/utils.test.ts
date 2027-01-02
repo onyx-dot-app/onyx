@@ -9,6 +9,9 @@ import {
   SvgAudioFile,
   SvgVideoFile,
   SvgFileText,
+  SvgBrowser,
+  SvgCodeFile,
+  SvgPresentation,
 } from "@opal/icons";
 
 describe("ensureHrefProtocol", () => {
@@ -91,6 +94,15 @@ describe("file category icons", () => {
   it.each(["clip.mp4", "clip.mov", "clip.mkv", "clip.avi"])(
     "uses a video icon for %s",
     (name) => expect(getFileIcon(name)).toBe(SvgVideoFile)
+  );
+  it.each([
+    ["page.html", SvgBrowser],
+    ["page.HTM", SvgBrowser],
+    ["deck.pptx", SvgPresentation],
+    ["script.py", SvgCodeFile],
+    ["notes.md", SvgFileText],
+  ])("shows what kind of file %s is", (name, icon) =>
+    expect(getFileIcon(name)).toBe(icon)
   );
   it.each(["report.docx", "unknown.bin", "recording.mp3.txt", undefined])(
     "keeps the generic document icon for %s",

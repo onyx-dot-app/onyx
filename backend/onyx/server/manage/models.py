@@ -93,6 +93,8 @@ class AuthConfigResponse(BaseModel):
     # "Get a link by email" is on, an email sender is configured, and the
     # admin has not made SSO the only way in, so the sign-in page can offer it.
     magic_link_enabled: bool = False
+    # An email sender is configured, so the sign-in page can offer a password reset.
+    email_configured: bool = False
     # The playground deployment: the sign-in page shows the trial card.
     is_playground: bool = False
     # Multi-tenant: a new workspace needs the code from a sign-up link. UI hint
@@ -106,6 +108,12 @@ class AuthConfigResponse(BaseModel):
     # Workspace UI language for signed-out pages, which cannot read GET /settings
     # unless anonymous access is on. None on cloud, which has no tenant yet.
     default_language: SupportedLanguage | None = None
+
+
+class UserPlaceholderValues(BaseModel):
+    # Each `{{user.<key>}}` value in the caller's chats now, by key. A key
+    # with no value is left out.
+    values: dict[str, str]
 
 
 class UserSpecificAssistantPreference(BaseModel):
@@ -478,6 +486,7 @@ class SlackChannelConfigCreationRequest(BaseModel):
     channel_name: str
     respond_tag_only: bool = False
     respond_to_bots: bool = False
+    require_tag_in_threads: bool = False
     is_ephemeral: bool = False
     show_continue_in_web_ui: bool = False
     enable_auto_filters: bool = False
@@ -594,11 +603,6 @@ class AllUsersResponse(BaseModel):
     accepted_pages: int
     invited_pages: int
     slack_users_pages: int
-
-
-class SlackChannel(BaseModel):
-    id: str
-    name: str
 
 
 """
@@ -735,3 +739,41 @@ class VectorQuantizationSupport(BaseModel):
 
     opensearch_version: str | None
     levels: list[VectorQuantizationLevelSupport]
+
+
+class InviteRateLimitBucket(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    key: str
+    limit: int
+    ttl_seconds: int
+    scope: str
+    increment: int
+
+
+class InviteRateLimitRecord(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    bucket: InviteRateLimitBucket
+    # When the counter's window ends, on this process's monotonic clock. It
+    # identifies the window: the next one ends at least a full window later.
+    window_ends_at: float
+
+
+class InviteRateLimitReceipt(BaseModel):
+    """What one request added to the invite counters. Pass it to
+    ``refund_invite_rate_limit`` when the request fails after the check."""
+
+    model_config = ConfigDict(frozen=True, strict=True)
+
+    recorded: tuple[InviteRateLimitRecord, ...] = ()
+
+
+class ReorderPinnedAssistantsRequest(BaseModel):
+    ordered_assistant_ids: list[int]
+
+
+class PinnedAssistantsResponse(BaseModel):
+    """The saved pins: the request's ids less the ones the user cannot pin."""
+
+    ordered_assistant_ids: list[int]

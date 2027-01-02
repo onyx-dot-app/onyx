@@ -8,8 +8,7 @@ from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 
 TIER_RANK: dict[Tier, int] = {
     Tier.COMMUNITY: 0,
-    Tier.BUSINESS: 1,
-    Tier.ENTERPRISE: 2,
+    Tier.ENTERPRISE: 1,
 }
 
 

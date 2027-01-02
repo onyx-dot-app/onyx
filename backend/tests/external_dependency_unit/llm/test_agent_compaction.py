@@ -25,6 +25,7 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.multi_llm import LitellmLLM
+from onyx.prompts.chat_prompts import CONVERSATION_SUMMARY_REQUEST
 from onyx.prompts.compression_prompts import (
     AGENT_COMPACTION_BATCH_PROMPT,
     AGENT_COMPACTION_PROMPT,
@@ -257,8 +258,8 @@ def test_compaction_reads_the_prompt_cache_of_the_step_request(
     assert len(small.summaries) == 1
     assert checkpoint.summary == response.text.strip()
     assert request.tools == [search.definition]
-    assert request.messages[-1].text == AGENT_COMPACTION_PROMPT.format(
-        summary_tokens=budget.summary
+    assert request.messages[-1].text == CONVERSATION_SUMMARY_REQUEST.format(
+        request=AGENT_COMPACTION_PROMPT.format(summary_tokens=budget.summary)
     )
     # prompt_tokens includes the cached tokens that were read.
     assert response.usage.cache_read_input_tokens >= 0.8 * response.usage.prompt_tokens

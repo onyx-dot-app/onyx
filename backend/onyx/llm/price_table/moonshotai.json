@@ -194,6 +194,37 @@
       "structured_output": true,
       "temperature": false,
       "tool_call": true
+    },
+    "kimi-k3.2-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.006,
+        "cache_write": 0.3,
+        "input": 0.3,
+        "output": 1.2
+      },
+      "family": "kimi-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 1048576
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "video"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "name": "Kimi K3.2 Flash",
+      "open_weights": false,
+      "reasoning": true,
+      "release_date": "2026-12-22",
+      "structured_output": true,
+      "temperature": false,
+      "tool_call": true
     }
   },
   "models_dev_providers": [

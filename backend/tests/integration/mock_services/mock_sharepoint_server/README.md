@@ -150,6 +150,10 @@ Graph and REST call of that app with the time that is left in `Retry-After`. The
 calls in `calls_during_pause`. A client that obeys `Retry-After` has a count of 0. A download URL is
 not a Graph call: the Graph limits and the pause do not apply to it.
 
+A request can carry its own time in seconds in the `x-mock-time` header. The RU limits and the
+pauses then use that time and not the clock of the server. A test that runs on simulated time
+sends it on each request.
+
 ## Latency and faults
 
 | Setting | Default | Meaning |

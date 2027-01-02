@@ -251,6 +251,75 @@ describe("decorateMarks", () => {
     expect(caretOffset(el)).toBe(4);
   });
 
+  it.each([
+    [
+      "{{x}}",
+      "filled",
+      ["placeholder edge open", "placeholder", "placeholder edge close"],
+    ],
+    [
+      "*{{x}}*",
+      "unknown",
+      [
+        "delimiter",
+        "italic placeholder unknown edge open",
+        "italic placeholder unknown",
+        "italic placeholder unknown edge close",
+        "delimiter",
+      ],
+    ],
+    [
+      "{{x}}",
+      "empty",
+      [
+        "placeholder empty edge open",
+        "placeholder empty",
+        "placeholder empty edge close",
+      ],
+    ],
+    [
+      "{{\nx\n}}",
+      "filled",
+      ["placeholder edge open", "placeholder", "placeholder edge close"],
+    ],
+    [
+      "{{a}}{{b}}",
+      "filled",
+      [
+        "placeholder edge open",
+        "placeholder",
+        "placeholder edge close",
+        "placeholder edge open",
+        "placeholder",
+        "placeholder edge close",
+      ],
+    ],
+  ] as const)("marks the placeholders of %j as %s", (text, state, marks) => {
+    const el = mount(text);
+    select(el.firstChild, 3);
+    decorateMarks(el, () => state);
+    expect(
+      Array.from(el.querySelectorAll("[data-md]"), (mark) =>
+        mark.getAttribute("data-md")
+      )
+    ).toEqual(marks);
+    expect(caretOffset(el)).toBe(3);
+  });
+
+  it("marks a placeholder in a link destination", () => {
+    const el = mount("[Me](https://x.io/{{user.email}})");
+    decorateMarks(el, () => "filled");
+    expect(
+      el.querySelector('[data-md="delimiter placeholder"]')
+    ).toHaveTextContent("user.email");
+  });
+
+  it("leaves `{{name}}` as plain text without a check", () => {
+    const el = mount("Hi {{user.name}}");
+    decorateMarks(el);
+    expect(el.innerHTML).toBe("Hi {{user.name}}");
+  });
+
   it("removes a mark when its delimiter goes away", () => {
     const el = mount("**b**");
     decorateMarks(el);

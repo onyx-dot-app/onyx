@@ -13,9 +13,10 @@ import { Formik, Form } from "formik";
 import { mutate } from "swr";
 import { SWR_KEYS } from "@/lib/swr-keys";
 import { SettingsLayouts, toast, Section } from "@opal/layouts";
-import { Collapsible } from "@opal/components";
-import InputTextAreaField from "@/refresh-components/form/InputTextAreaField";
-import { InputTextArea, InputTypeIn } from "@opal/components";
+import { Collapsible, Hoverable } from "@opal/components";
+import PromptInput from "@/sections/input/PromptInput";
+import PromptInputField from "@/sections/input/PromptInputField";
+import { InputTypeIn } from "@opal/components";
 import { SvgAddLines, SvgExternalLink, SvgRefreshCw } from "@opal/icons";
 import { ADMIN_ROUTES } from "@/lib/admin-routes";
 import {
@@ -46,7 +47,6 @@ import {
 } from "@opal/components";
 import { Modal } from "@opal/components";
 import { InputSwitch } from "@opal/components";
-import { Hoverable } from "@opal/core";
 import { Tier } from "@/lib/tiers/types";
 
 import { useDefaultAssistantConfiguration } from "@/lib/agents/hooks";
@@ -244,7 +244,7 @@ export default function ChatPreferencesPage() {
   const navigation = useNavigation();
   const settings = useSettings();
   const s = settings;
-  const businessTier = useTierAtLeast(Tier.BUSINESS);
+  const enterpriseTier = useTierAtLeast(Tier.ENTERPRISE);
   const defaultChatDisabled = s.disable_default_assistant ?? false;
 
   const [companyName, setCompanyName] = useState(s.company_name ?? "");
@@ -404,18 +404,20 @@ export default function ChatPreferencesPage() {
               </InputHorizontal>
               <InputHorizontal
                 title={t("searchMode.title")}
-                tag={!businessTier ? plans[Tier.BUSINESS].tag : betaTag}
+                tag={!enterpriseTier ? plans[Tier.ENTERPRISE].tag : betaTag}
                 description={t("searchMode.description")}
                 withLabel
-                disabled={!businessTier || uniqueSources.length === 0}
+                disabled={!enterpriseTier || uniqueSources.length === 0}
                 disabledTooltip={
-                  !businessTier
-                    ? plans[Tier.BUSINESS].tooltip
+                  !enterpriseTier
+                    ? plans[Tier.ENTERPRISE].tooltip
                     : t("searchMode.noConnectorsTooltip")
                 }
               >
                 <InputSwitch
-                  checked={businessTier ? (s.search_ui_enabled ?? true) : false}
+                  checked={
+                    enterpriseTier ? (s.search_ui_enabled ?? true) : false
+                  }
                   onCheckedChange={(checked) => {
                     void saveSettings({ search_ui_enabled: checked });
                   }}
@@ -462,17 +464,16 @@ export default function ChatPreferencesPage() {
             <InputVertical
               title={t("teamContext.title")}
               subDescription={t("teamContext.description")}
-              withLabel
             >
-              <InputTextArea
+              <PromptInput
+                shared
                 placeholder={t("teamContext.placeholder", {
                   appName: settings.appName,
                 })}
                 rows={4}
                 maxRows={10}
-                autoResize
                 value={companyDescription}
-                onChange={(e) => setCompanyDescription(e.target.value)}
+                onChange={(text) => setCompanyDescription(text)}
                 onBlur={() => {
                   if (companyDescription !== savedCompanyDescription.current) {
                     void saveSettings({
@@ -831,12 +832,13 @@ export default function ChatPreferencesPage() {
                   <Modal.Body>
                     <Section gap={1} alignItems="start">
                       <Hoverable.Root group="systemPromptRestore" width="full">
-                        <InputTextAreaField
+                        <PromptInputField
                           name="system_prompt"
+                          shared
+                          placeholders="system"
                           placeholder={t("systemPrompt.modal.placeholder")}
                           rows={8}
                           maxRows={20}
-                          autoResize
                           rightSection={
                             <Hoverable.Item
                               group="systemPromptRestore"
@@ -871,6 +873,9 @@ export default function ChatPreferencesPage() {
                           t("systemPrompt.modal.placeholders.citationNote"),
                           t("systemPrompt.modal.placeholders.reminderTag", {
                             token: "{{REMINDER_TAG_DESCRIPTION}}",
+                          }),
+                          t("systemPrompt.modal.placeholders.diagramGuidance", {
+                            token: "{{DIAGRAM_GUIDANCE}}",
                           })
                         )}
                       </Text>

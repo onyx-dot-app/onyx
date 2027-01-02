@@ -69,7 +69,11 @@ The host agent, the root drive, and the template name follow the Onyx version. A
   </Step>
 </Steps>
 
-Running microVMs keep the old root drive until they stop. With [session saves](#session-saves), the API server saves and stops each idle microVM, and the next request starts a new microVM on the new template. Without session saves, for example with `FILE_STORE_BACKEND=postgres`, the API server never stops a microVM, so it keeps the old root drive. A feature that needs the new root drive, such as a new version of the browser, then gives the message "Session saves are off on this Onyx server, so the sandbox does not restart by itself. Ask an admin to restart it." To update such a microVM, find it with `agent List` and stop it with `agent Stop` and its `sandbox_id`, `attempt`, and `generation`. The next request starts a new microVM. Its session files and its browser profile are lost, because no save exists. Users must sign in to sites in the sandbox browser again, so tell them before you stop the microVM.
+Running microVMs keep the old root drive until they stop. With [session saves](#session-saves), the API server saves and stops each idle microVM, and the next request starts a new microVM on the new template.
+
+Without session saves, for example with `FILE_STORE_BACKEND=postgres`, the API server never stops a microVM, so it keeps the old root drive. A feature that needs the new root drive, such as a new version of the browser, then gives the message "Session saves are off on this Onyx server, so the sandbox does not restart by itself. Ask an admin to restart it."
+
+To update such a microVM, find it with `agent List` and stop it with `agent Stop` and its `sandbox_id`, `attempt`, and `generation`. The next request starts a new microVM. Its session files and its browser profile are lost, because no save exists. Users must sign in to sites in the sandbox browser again, so tell them before you stop the microVM.
 
 To roll back, use `helm rollback`. If the new release ran a database migration, follow the release notes for the downgrade first.
 
@@ -193,7 +197,11 @@ For your own certificates (`existingSecret`):
   </Step>
 </Steps>
 
-For your own relay certificates (`relayTls.existingSecret` and `relayTls.proxyExistingSecret`), do the same steps with the two relay Secrets. Skip the restarts: the host agents and the sandbox proxy read the new files at the next connection. The kubelet can take up to 2 minutes to update the files in the pods. Instead of each restart, wait until every host agent pod and sandbox proxy pod has the changed files. For example, wait 2 minutes, or compare `ca.crt` in the pods with the Secret. Do not replace the leaf certificates before all pods trust both CAs. In the leaf step, keep the relay names instead of the host agent names. The proxy certificate keeps a SAN for `craft.hostAgent.relayTls.serverName`, or for the sandbox proxy host when it is empty: a DNS SAN for a name, an IP SAN for an IP address. The relay certificate keeps a SAN that `craft.hostAgent.relayTls.clientAllowedSans` accepts.
+For your own relay certificates (`relayTls.existingSecret` and `relayTls.proxyExistingSecret`), do the same steps with the two relay Secrets. Skip the restarts: the host agents and the sandbox proxy read the new files at the next connection.
+
+The kubelet can take up to 2 minutes to update the files in the pods. Instead of each restart, wait until every host agent pod and sandbox proxy pod has the changed files. For example, wait 2 minutes, or compare `ca.crt` in the pods with the Secret.
+
+Do not replace the leaf certificates before all pods trust both CAs. In the leaf step, keep the relay names instead of the host agent names. The proxy certificate keeps a SAN for `craft.hostAgent.relayTls.serverName`, or for the sandbox proxy host when it is empty: a DNS SAN for a name, an IP SAN for an IP address. The relay certificate keeps a SAN that `craft.hostAgent.relayTls.clientAllowedSans` accepts.
 
 ## Rotate the registration value
 

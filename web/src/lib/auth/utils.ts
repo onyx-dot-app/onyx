@@ -4,7 +4,10 @@ import {
   PlaygroundSignupNotice,
   SessionEndReason,
 } from "@/lib/auth/types";
-import { NEXT_PUBLIC_CLOUD_ENABLED } from "@/lib/constants";
+import {
+  NEXT_PUBLIC_CLOUD_ENABLED,
+  NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED,
+} from "@/lib/constants";
 import { type ErrorResponseBody, FetchError } from "@/lib/fetcher";
 
 export function authTypeMetadataFromResponse(
@@ -24,6 +27,7 @@ export function authTypeMetadataFromResponse(
     oauthEnabled: data.oauth_enabled,
     passwordAuthEnabled: data.password_auth_enabled,
     magicLinkEnabled: data.magic_link_enabled,
+    emailConfigured: data.email_configured,
     isPlayground: data.is_playground,
     signupCodeRequired: data.signup_code_required,
     ssoProviders: data.sso_providers.map((provider) => ({
@@ -224,6 +228,17 @@ export function showsPlaygroundCard(
     authTypeMetadata?.multiTenant === true &&
     authTypeMetadata.isPlayground &&
     authTypeMetadata.magicLinkEnabled
+  );
+}
+
+/** A password reset arrives by email, so the sign-in page offers it only when
+ * the backend can send one. */
+export function showsForgotPassword(
+  authTypeMetadata: AuthTypeMetadata | null | undefined
+): boolean {
+  return (
+    NEXT_PUBLIC_FORGOT_PASSWORD_ENABLED &&
+    authTypeMetadata?.emailConfigured === true
   );
 }
 

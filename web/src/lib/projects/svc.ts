@@ -176,17 +176,6 @@ export async function deleteProject(projectId: number): Promise<void> {
   }
 }
 
-export async function getProjectInstructions(
-  projectId: number
-): Promise<string | null> {
-  const response = await fetch(`/api/user/projects/${projectId}/instructions`);
-  if (!response.ok) {
-    handleRequestError("Fetch project instructions", response);
-  }
-  const data: { instructions: string | null } = await response.json();
-  return data.instructions ?? null;
-}
-
 export async function upsertProjectInstructions(
   projectId: number,
   instructions: string
