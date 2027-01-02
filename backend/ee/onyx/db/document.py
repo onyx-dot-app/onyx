@@ -1,40 +1,101 @@
+from collections.abc import Mapping, Sequence
 from datetime import datetime, timezone
 
-from sqlalchemy import and_, exists, select
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, load_only
 
 from onyx.access.models import ExternalAccess
-from onyx.access.utils import build_ext_group_name_for_onyx
+from onyx.access.utils import build_ext_group_names_for_storage
 from onyx.configs.constants import DocumentSource
-from onyx.db.enums import AccessType
-from onyx.db.models import (
-    Connector,
-    ConnectorCredentialPair,
-    DocumentByConnectorCredentialPair,
-)
+from onyx.db.document import get_onedrive_permission_owned_doc_ids
 from onyx.db.models import Document as DbDocument
+from onyx.db.models import User
 
 
-def _has_indexed_permission_synced_onedrive_relationship(
+def _set_external_perms__no_commit(
     db_session: Session,
-    doc_id: str,
+    documents: Sequence[DbDocument],
+    access_by_doc_id: Mapping[str, ExternalAccess],
+    source_type: DocumentSource,
 ) -> bool:
-    stmt = select(
-        exists().where(
-            DocumentByConnectorCredentialPair.id == doc_id,
-            DocumentByConnectorCredentialPair.has_been_indexed.is_(True),
-            Connector.id == DocumentByConnectorCredentialPair.connector_id,
-            Connector.source == DocumentSource.ONEDRIVE,
-            and_(
-                ConnectorCredentialPair.connector_id
-                == DocumentByConnectorCredentialPair.connector_id,
-                ConnectorCredentialPair.credential_id
-                == DocumentByConnectorCredentialPair.credential_id,
-            ),
-            ConnectorCredentialPair.access_type.in_(AccessType.perm_synced_types()),
+    """Replaces the external access of these locked documents where it differs.
+    Returns whether a document changed."""
+    onedrive_owned_doc_ids = (
+        get_onedrive_permission_owned_doc_ids(db_session, [doc.id for doc in documents])
+        if source_type == DocumentSource.SHAREPOINT and documents
+        else set()
+    )
+
+    any_changed = False
+    for document in documents:
+        if document.id in onedrive_owned_doc_ids:
+            continue
+        access = access_by_doc_id[document.id]
+        group_ids = build_ext_group_names_for_storage(
+            access.external_user_group_ids, source_type
+        )
+        if (
+            access.external_user_emails == set(document.external_user_emails or [])
+            and group_ids == set(document.external_user_group_ids or [])
+            and access.is_public == document.is_public
+        ):
+            continue
+        document.external_user_emails = list(access.external_user_emails)
+        document.external_user_group_ids = list(group_ids)
+        document.is_public = access.is_public
+        document.last_modified = datetime.now(timezone.utc)
+        any_changed = True
+    return any_changed
+
+
+def update_ready_documents_external_perms(
+    db_session: Session,
+    access_by_doc_id: Mapping[str, ExternalAccess],
+    source_type: DocumentSource,
+) -> set[str]:
+    """Sets the permissions of many documents in one transaction, and returns
+    the ids of the documents it handled.
+
+    It leaves out a document that does not exist, that another transaction has
+    locked, or that names an email without a user. It never waits for a document
+    lock while it holds others, so it cannot deadlock with indexing, which locks
+    documents in the order of its own batch."""
+    emails = {
+        email.lower()
+        for access in access_by_doc_id.values()
+        for email in access.external_user_emails
+    }
+    # Stored emails are always lowercase (the ensure_lowercase_email check).
+    known_emails = set(
+        db_session.scalars(
+            select(User.email).where(  # ty: ignore[no-matching-overload]
+                User.email.in_(emails)  # ty: ignore[unresolved-attribute]
+            )
         )
     )
-    return bool(db_session.scalar(stmt))
+    ready_doc_ids = [
+        doc_id
+        for doc_id, access in access_by_doc_id.items()
+        if all(email.lower() in known_emails for email in access.external_user_emails)
+    ]
+    documents = db_session.scalars(
+        select(DbDocument)
+        .options(
+            load_only(
+                DbDocument.external_user_emails,
+                DbDocument.external_user_group_ids,
+                DbDocument.is_public,
+            )
+        )
+        .where(DbDocument.id.in_(ready_doc_ids))
+        .with_for_update(skip_locked=True)
+    ).all()
+
+    if _set_external_perms__no_commit(
+        db_session, documents, access_by_doc_id, source_type
+    ):
+        db_session.commit()
+    return {document.id for document in documents}
 
 
 def upsert_document_external_perms(
@@ -52,14 +113,6 @@ def upsert_document_external_perms(
         select(DbDocument).where(DbDocument.id == doc_id).with_for_update()
     )
 
-    prefixed_external_groups: set[str] = {
-        build_ext_group_name_for_onyx(
-            ext_group_name=group_id,
-            source=source_type,
-        )
-        for group_id in external_access.external_user_group_ids
-    }
-
     if not document:
         # If the document does not exist, still store the external access
         # So that if the document is added later, the external access is already stored
@@ -68,32 +121,18 @@ def upsert_document_external_perms(
             id=doc_id,
             semantic_id="",
             external_user_emails=external_access.external_user_emails,
-            external_user_group_ids=prefixed_external_groups,
+            external_user_group_ids=build_ext_group_names_for_storage(
+                external_access.external_user_group_ids, source_type
+            ),
             is_public=external_access.is_public,
         )
         db_session.add(document)
         db_session.commit()
         return True
 
-    if (
-        source_type == DocumentSource.SHAREPOINT
-        and _has_indexed_permission_synced_onedrive_relationship(
-            db_session,
-            doc_id,
-        )
+    if _set_external_perms__no_commit(
+        db_session, [document], {document.id: external_access}, source_type
     ):
-        return False
-
-    # If the document exists, we need to check if the external access has changed
-    if (
-        external_access.external_user_emails != set(document.external_user_emails or [])
-        or prefixed_external_groups != set(document.external_user_group_ids or [])
-        or external_access.is_public != document.is_public
-    ):
-        document.external_user_emails = list(external_access.external_user_emails)
-        document.external_user_group_ids = list(prefixed_external_groups)
-        document.is_public = external_access.is_public
-        document.last_modified = datetime.now(timezone.utc)
         db_session.commit()
 
     return False
