@@ -1,8 +1,8 @@
 import re
-import xml.etree.ElementTree as ET
 from typing import Set
 from urllib.parse import urljoin
 
+import defusedxml.ElementTree as ET
 from pydantic import BaseModel, ConfigDict, Field
 
 from onyx.utils.logger import setup_logger
@@ -72,11 +72,7 @@ def _extract_urls_from_sitemap(
         if resp.status_code != 200:
             return urls
 
-        # TODO(security): switch to defusedxml.ElementTree. Modern xml.etree
-        # disables DTD/external-entity processing by default, but element-
-        # expansion (billion-laughs) DoS is still possible on attacker-
-        # controlled sitemap content.
-        root = ET.fromstring(resp.content)  # noqa: S314
+        root = ET.fromstring(resp.content)
 
         namespace = re.match(r"\{.*\}", root.tag)
         ns = namespace.group(0) if namespace else ""

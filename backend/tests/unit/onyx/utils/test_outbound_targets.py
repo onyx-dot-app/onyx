@@ -184,6 +184,17 @@ def test_sitemap_limits_report_skipped_sitemaps(
     assert "skipped 12 sitemap(s)" in caplog.text
 
 
+def test_sitemap_rejects_xml_dtd_entities() -> None:
+    response = MagicMock(status_code=200, text="")
+    response.content = (
+        b'<?xml version="1.0"?>'
+        b"<!DOCTYPE urlset [<!ENTITY a 'https://example.com/page'>]>"
+        b"<urlset><url><loc>&a;</loc></url></urlset>"
+    )
+    with patch.object(sitemap, "ssrf_safe_get", return_value=response):
+        assert sitemap.list_pages_for_site("https://example.com") == []
+
+
 def test_playwright_rechecks_final_url_before_returning_content(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
