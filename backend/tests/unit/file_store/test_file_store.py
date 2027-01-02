@@ -1,4 +1,6 @@
+import base64
 import datetime
+import hashlib
 from collections.abc import Generator
 from contextlib import nullcontext
 from io import BytesIO
@@ -223,6 +225,38 @@ class TestExternalStorageFileStore:
                 assert call_args[1]["Bucket"] == "test-bucket"
                 assert call_args[1]["Key"] == "onyx-files/public/test-file.txt"
                 assert call_args[1]["ContentType"] == "text/plain"
+
+    @pytest.mark.parametrize("generate_checksum", [True, False])
+    @patch("boto3.client")
+    def test_s3_save_file_local_checksum(
+        self,
+        mock_boto3: MagicMock,
+        generate_checksum: bool,
+        sample_content: bytes,
+    ) -> None:
+        mock_s3_client = Mock()
+        mock_boto3.return_value = mock_s3_client
+
+        with patch(
+            "onyx.file_store.file_store.S3_GENERATE_LOCAL_CHECKSUM", generate_checksum
+        ):
+            S3BackedFileStore(bucket_name="test-bucket").save_file(
+                content=BytesIO(sample_content),
+                display_name="Test File",
+                file_origin=FileOrigin.OTHER,
+                file_type="text/plain",
+                db_session=Mock(),
+            )
+
+        put_kwargs = mock_s3_client.put_object.call_args.kwargs
+        if not generate_checksum:
+            assert "ChecksumSHA256" not in put_kwargs
+            return
+        # S3 takes the base64 of the raw 32-byte digest, not the hex digest.
+        digest = hashlib.sha256(sample_content)
+        expected = base64.b64encode(digest.digest()).decode("ascii")
+        assert put_kwargs["ChecksumSHA256"] == expected
+        assert put_kwargs["ChecksumSHA256"] != digest.hexdigest()
 
     def test_minio_client_initialization(self) -> None:
         """Test S3 client initialization with MinIO endpoint"""
