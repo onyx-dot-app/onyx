@@ -1,7 +1,9 @@
 import io
 import threading
-from collections.abc import Generator
+import tracemalloc
+from collections.abc import Generator, Iterator
 from datetime import datetime, timedelta, timezone
+from typing import IO
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
 
@@ -14,8 +16,9 @@ from ee.onyx.background.celery.tasks.cleanup.tasks import (
 )
 from ee.onyx.background.task_name_builders import QUERY_HISTORY_TASK_NAME_PREFIX
 from ee.onyx.db.query_history import get_all_query_history_export_tasks
+from ee.onyx.server.query_history.models import ChatSessionSnapshot, MessageSnapshot
 from onyx.background.task_utils import construct_query_history_report_name
-from onyx.configs.constants import FileOrigin, FileType
+from onyx.configs.constants import FileOrigin, FileType, MessageType, SessionType
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import TaskStatus
 from onyx.db.models import TaskQueueState
@@ -29,6 +32,7 @@ from onyx.db.tasks import (
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
+from onyx.utils.csv_utils import csv_reader
 
 
 @pytest.fixture
@@ -219,6 +223,66 @@ def test_upload_runs_without_an_open_transaction(
         )
         _run_export(row.task_id)
     assert open_during_upload == [0]
+
+
+def _long_chats(count: int, answer: str) -> Iterator[ChatSessionSnapshot]:
+    now = datetime.now(timezone.utc)
+    for _ in range(count):
+        yield ChatSessionSnapshot(
+            id=uuid4(),
+            user_email="user@example.com",
+            name=None,
+            messages=[
+                MessageSnapshot(
+                    id=1,
+                    message=answer,
+                    message_type=MessageType.ASSISTANT,
+                    documents=[],
+                    feedback_type=None,
+                    feedback_text=None,
+                    time_created=now,
+                )
+            ],
+            assistant_id=None,
+            assistant_name=None,
+            time_created=now,
+            flow_type=SessionType.CHAT,
+        )
+
+
+def test_export_does_not_hold_the_file_in_memory(
+    db_session: Session, export_rows: list[TaskQueueState]
+) -> None:
+    answer = 'line\r\nline\n"quoted", naïve ' * 40_000  # about 1 MB
+    held_bytes: list[int] = []
+    answers: list[str] = []
+
+    def save_file(content: IO, **_: object) -> None:
+        held_bytes.append(tracemalloc.get_traced_memory()[0])
+        written = content.read()
+        text = written.decode("utf-8") if isinstance(written, bytes) else written
+        lines = io.StringIO(text, newline="")
+        answers.extend(row[4] for row in csv_reader(lines))
+
+    db_session.commit()
+    with (
+        patch(
+            "ee.onyx.server.query_history.api.fetch_and_process_chat_session_history",
+            return_value=_long_chats(20, answer),
+        ),
+        patch(
+            "ee.onyx.background.celery.tasks.query_history.tasks.get_default_file_store"
+        ) as file_store,
+    ):
+        file_store.return_value.save_file.side_effect = save_file
+        tracemalloc.start()
+        try:
+            _run_export(export_rows[0].task_id)
+        finally:
+            tracemalloc.stop()
+
+    assert answers == ["ai_response", *[answer] * 20]
+    assert held_bytes[0] < 10 * len(answer)
 
 
 def _export_task_ids(db_session: Session) -> set[str]:
