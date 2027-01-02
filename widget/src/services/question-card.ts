@@ -170,7 +170,10 @@ export function renderQuestionCard(
                           // As in the chat input: the host page sees only
                           // Escape.
                           if (e.key !== "Escape") e.stopPropagation();
-                          if (e.key !== "Enter" || e.isComposing) return;
+                          // In Safari, the Enter that confirms the text of an
+                          // input method has `isComposing` false.
+                          if (e.isComposing || e.keyCode === 229) return;
+                          if (e.key !== "Enter") return;
                           e.preventDefault();
                           if (!last) onPage(request, page + 1);
                           else if (answers !== null) onSubmit(request);
