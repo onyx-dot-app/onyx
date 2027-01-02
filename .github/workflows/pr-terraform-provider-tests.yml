@@ -31,6 +31,8 @@ on:
   schedule:
     - cron: "0 8 * * *" # 08:00 UTC nightly
   pull_request:
+    # A draft skips the suite, so it runs again when the draft state changes.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths-ignore:
       - "documentation/**"
     # Not a required check, so docs-only PRs skip it entirely.
@@ -72,7 +74,9 @@ jobs:
       contents: read
       pull-requests: read
     outputs:
-      provider: ${{ steps.filter.outputs.provider || 'true' }}
+      # A lower stack PR is not skipped here: the merge queue does not check that
+      # a passing run of this suite covers it.
+      provider: ${{ github.event.pull_request.draft && 'false' || steps.filter.outputs.provider || 'true' }}
     steps:
       - name: Checkout code
         if: github.event_name == 'pull_request'
@@ -449,7 +453,7 @@ jobs:
             exit 1
           fi
           if [ "${RUN_TESTS}" != "true" ]; then
-            echo "No relevant paths changed -- required check passes."
+            echo "Draft PR, or no relevant paths changed -- required check passes."
             exit 0
           fi
           if [ "${DOCS_RESULT}" != "success" ] || [ "${BUILD_RESULT}" != "success" ]; then
