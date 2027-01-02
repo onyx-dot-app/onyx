@@ -205,27 +205,40 @@ def _hand_batch_to_reconciliation(
     credential_id: int,
     tenant_id: str,
     prune_cc_pair_id: int | None,
+    index_is_unreachable: bool,
 ) -> None:
     """Last-retry fallback: unlink every remaining doc from this cc_pair and mark it
-    modified, so stale-document reconciliation repairs the index out of band."""
+    modified, so stale-document reconciliation repairs the index out of band.
+
+    Reconciliation does not delete a doc that has no link. So when no delete can reach
+    the index, a doc that only this cc_pair holds keeps its link: the next pass of the
+    deletion or the prune finds it again."""
     task_logger.warning(
         "Max celery task retries reached. Marking docs as dirty for reconciliation: "
-        f"docs={len(document_ids)} first_doc={document_ids[0]}"
+        f"docs={len(document_ids)} first_doc={document_ids[0]} "
+        f"index_is_unreachable={index_is_unreachable}"
     )
     with get_session_with_current_tenant() as db_session:
         failed_ids = list(filter_existing_document_ids(db_session, document_ids))
+        unlink_ids = failed_ids
+        if index_is_unreachable:
+            unlink_ids = list(
+                get_document_ids_linked_to_other_cc_pairs(
+                    db_session, failed_ids, connector_id, credential_id
+                )
+            )
         delete_documents_by_connector_credential_pair__no_commit(
             db_session=db_session,
-            document_ids=failed_ids,
+            document_ids=unlink_ids,
             connector_credential_pair_identifier=ConnectorCredentialPairIdentifier(
                 connector_id=connector_id,
                 credential_id=credential_id,
             ),
         )
-        mark_documents_as_modified__no_commit(failed_ids, db_session)
+        mark_documents_as_modified__no_commit(unlink_ids, db_session)
         # helper keeps the candidate of a doc this removed the last link from
         _clear_port_orphan_candidates_for_live_docs(
-            db_session, connector_id, credential_id, failed_ids
+            db_session, connector_id, credential_id, unlink_ids
         )
         db_session.commit()
 
@@ -233,9 +246,12 @@ def _hand_batch_to_reconciliation(
         return
     # The count is advisory, so a Redis failure must not change the outcome.
     try:
-        RedisConnector(tenant_id, prune_cc_pair_id).prune.increment_failed_docs(
-            len(failed_ids)
-        )
+        prune = RedisConnector(tenant_id, prune_cc_pair_id).prune
+        prune.increment_failed_docs(len(failed_ids))
+        if index_is_unreachable:
+            # The prune ends as failed and starts again after its backoff.
+            prune.set_failure_backoff()
+            prune.set_generator_failed()
     except Exception:
         task_logger.exception(
             f"Could not count the failed prune docs: cc_pair={prune_cc_pair_id} "
@@ -342,8 +358,15 @@ def _cleanup_documents(
 
         completion_status = OnyxCeleryTaskCompletionStatus.RETRYABLE_EXCEPTION
         if task.max_retries is not None and task.request.retries >= task.max_retries:
+            from onyx.indexing.service_outage import ServiceOutage, get_service_outage
+
             _hand_batch_to_reconciliation(
-                document_ids, connector_id, credential_id, tenant_id, prune_cc_pair_id
+                document_ids,
+                connector_id,
+                credential_id,
+                tenant_id,
+                prune_cc_pair_id,
+                index_is_unreachable=get_service_outage(e) == ServiceOutage.UNREACHABLE,
             )
             completion_status = OnyxCeleryTaskCompletionStatus.NON_RETRYABLE_EXCEPTION
         else:
