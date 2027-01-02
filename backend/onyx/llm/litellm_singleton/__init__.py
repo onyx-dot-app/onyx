@@ -4,6 +4,8 @@ This ensures litellm is configured exactly once when first imported.
 All other modules should import litellm from here instead of directly.
 """
 
+# The settings come first, because they decide how LiteLLM loads its model list.
+import shared_configs.configs  # noqa: F401, I001
 import litellm
 
 from .config import initialize_litellm

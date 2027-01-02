@@ -29,7 +29,7 @@ Onyx sends anonymous fleet telemetry by default. It sends health, version, conne
 
 - **Connector Data**: Document content and metadata updates pulled from the applications you connect.
 - **Model Downloads**: If you configure a non-default embedding model, Onyx downloads it over the network. It still runs locally.
-- **LLM Catalog Updates**: Onyx fetches recommended model lists and model price tables from GitHub. Set `ONYX_AIRGAPPED=true` to stop these fetches.
+- **LLM Catalog Updates**: Onyx fetches recommended model lists, model price tables, and the LiteLLM model list from GitHub. Set `ONYX_AIRGAPPED=true` to stop these fetches.
 - **User Interactions**: Chat messages and actions taken in the UI.
 - **User Uploads**: Files that users upload in chat or in Projects. Onyx processes and stores them locally.
 

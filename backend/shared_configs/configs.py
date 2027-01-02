@@ -189,6 +189,10 @@ MULTI_TENANT = os.environ.get("MULTI_TENANT", "").lower() == "true"
 IS_PLAYGROUND = os.environ.get("IS_PLAYGROUND", "").lower() == "true"
 
 ONYX_AIRGAPPED = os.environ.get("ONYX_AIRGAPPED", "").lower() == "true"
+if ONYX_AIRGAPPED:
+    # LiteLLM downloads its model list from GitHub at import, in each process. Without
+    # network, it waits for the DNS server and then uses the copy in its package.
+    os.environ.setdefault("LITELLM_LOCAL_MODEL_COST_MAP", "True")
 
 AUTO_LLM_UPDATE_INTERVAL_SECONDS = int(
     os.environ.get("AUTO_LLM_UPDATE_INTERVAL_SECONDS", 1800)  # 30 minutes
