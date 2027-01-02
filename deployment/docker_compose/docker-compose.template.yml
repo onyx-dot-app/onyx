@@ -461,7 +461,9 @@ services:
   relational_db:
     image: ${BASE_IMAGE_REGISTRY:-docker.io}/library/postgres:15.2-alpine
     shm_size: 1g
-    command: -c 'max_connections=250'
+    # jit=off: the planner overestimates the access checks, so Postgres compiles
+    # code for longer than the query runs.
+    command: -c 'max_connections=250' -c 'jit=off'
     env_file:
       - path: .env
         required: false

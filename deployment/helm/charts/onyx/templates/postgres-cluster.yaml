@@ -38,6 +38,11 @@ spec:
       owner: postgres
       secret:
         name: {{ $pgSecretName }}
+  postgresql:
+    parameters:
+      # The planner overestimates the access checks, so Postgres compiles code
+      # for longer than the query runs.
+      jit: "off"
   {{- with .Values.postgresql.cluster.resources }}
   resources:
     {{- toYaml . | nindent 4 }}

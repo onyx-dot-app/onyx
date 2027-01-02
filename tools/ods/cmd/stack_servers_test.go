@@ -78,7 +78,7 @@ exit 0
 		t.Errorf("the servers run the object store only, but .vscode/.env keeps the legacy endpoint:\n%s", env)
 	}
 	override := devtoolReadFile(t, strings.TrimSuffix(calls["docker"], ".calls")+".override")
-	for _, want := range []string{"max_connections=1000", "--databases 256"} {
+	for _, want := range []string{"max_connections=1000", "jit=off", "--databases 256"} {
 		if !strings.Contains(override, want) {
 			t.Errorf("servers override lacks %q:\n%s", want, override)
 		}

@@ -5,7 +5,7 @@ home: https://www.onyx.app/
 sources:
   - "https://github.com/onyx-dot-app/onyx"
 type: application
-version: 0.18.2
+version: 0.18.3
 appVersion: latest
 annotations:
   category: Productivity
@@ -20,11 +20,11 @@ annotations:
     - name: background
       image: docker.io/onyxdotapp/onyx-backend:latest
   artifacthub.io/changes: |
-    - kind: security
-      description: The bundled ingress-nginx subchart moves from 4.13.3 to
-        4.13.9 (controller v1.13.9, the last 1.13 patch release). The
-        controller pods restart once. If you mirror images, mirror
-        controller v1.13.9 and kube-webhook-certgen v1.6.9 before you upgrade.
+    - kind: changed
+      description: The bundled PostgreSQL runs with jit off, because JIT compilation
+        took longer than the queries it compiled. The change is a configuration
+        reload, so the database pod does not restart. An external database keeps
+        its own setting.
 dependencies:
   # Helm uses the first condition path that exists: `postgresqlOperator.enabled`
   # is unset by default, so this falls through to `postgresql.enabled`. Set it

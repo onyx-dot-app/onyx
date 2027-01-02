@@ -511,7 +511,7 @@ func (p *stackProvider) ModelServerUp(_ context.Context, project string, port in
 // Redis databases of the shared servers, because they serve many stacks.
 var serversOverride = fmt.Sprintf(`services:
   relational_db:
-    command: -c max_connections=1000
+    command: -c max_connections=1000 -c jit=off
   cache:
     command: redis-server --save "" --appendonly no --databases %d
 `, devstack.ServersRedisDatabases)
