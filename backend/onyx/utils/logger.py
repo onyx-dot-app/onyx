@@ -177,7 +177,7 @@ class UvicornQueryStringRedactionFilter(logging.Filter):
 
 
 def _strip_query_string_from_path(arg: object) -> object:
-    # uvicorn URL-quotes the path, so a "?" after a "/" can only start the query.
+    # A request path has no bare "?", so a "?" after a "/" can only start the query.
     # This also covers absolute-form targets such as "http%3A//host/path?code=...".
     if isinstance(arg, str):
         query_start = arg.find("?")
