@@ -162,10 +162,12 @@ def test_list_for_source_returns_visible_rows_newest_first(
     rows = response.json()
     assert all(row["source"] == DocumentSource.SLACK.value for row in rows)
     assert other_source.id not in {row["credential_id"] for row in rows}
-    # Each new credential also gets a row without a connector from a background
-    # run, and the two runs can end in either order.
-    assert [
+    # Slack has named checks, so credential creation starts background
+    # credential-scoped (connector_id=None) runs whose completion order races
+    # with the seeded rows. Assert the order on the connector-scoped rows.
+    seeded_credential_ids = [
         row["credential_id"]
         for row in rows
         if row["connector_id"] == slack_connector.id
-    ] == [newer.id, older.id]
+    ]
+    assert seeded_credential_ids == [newer.id, older.id]

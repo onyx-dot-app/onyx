@@ -409,10 +409,10 @@ themself: `PUT` and `DELETE /chat/pages/{artifact_id}/pin` add and remove a
 row of `user__pinned_hosted_page` (`db/models.py:User__PinnedHostedPage`),
 and `GET /chat/pinned-pages` (`backend/onyx/db/hosted_page.py:list_pinned_hosted_pages`)
 lists the pins of artifacts that the user can still open, earliest pin
-first, for the Pinned section of the sidebar
-(`web/src/sections/sidebar/PinnedSection.tsx`). That section also holds the
-user's pinned chats ([[chat-frontend]]) and sorts both kinds together,
-newest pin first, whatever order the route gives. A pin stays when the access
+first, for the top of Recents in the sidebar
+(`web/src/sections/sidebar/PinnedRows.tsx`), where a row can also remove its
+pin. Those rows also hold the user's pinned chats ([[chat-frontend]]) and
+sort both kinds together, newest pin first, whatever order the route gives. A pin stays when the access
 goes, and the list leaves it out. `PUT /chat/pages/{artifact_id}/details`
 lets the owner set the title of the newest version
 (`db/chat.py:set_chat_artifact_title`), which leaves `updated_at` alone.

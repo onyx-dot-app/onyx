@@ -2,12 +2,48 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { InputSingleSelect, InputTypeIn } from "@opal/components";
+import {
+  IconContainer,
+  InputSingleSelect,
+  InputTypeIn,
+} from "@opal/components";
 import { InputHorizontal, toast } from "@opal/layouts";
 import { useUser } from "@/providers/UserProvider";
 import { useSettings } from "@/lib/settings/hooks";
+import { DEFAULT_AVATAR_SIZE_PX } from "@/lib/constants";
+import { buildUserProfileImageUrl, getUserInitials } from "@/lib/users/svc";
+import type { UserIdentity } from "@/lib/users/types";
 import { WORK_ROLE_OPTIONS, WORK_ROLE_VALUES } from "@/lib/users/workRoles";
 import useUserPersonalization from "@/hooks/useUserPersonalization";
+
+interface UserAvatarProps {
+  user: UserIdentity;
+  size?: number;
+  /** Show the initials even when the user has a photo. */
+  initialsOnly?: boolean;
+}
+
+/**
+ * A user's avatar: the profile photo, else the initials of the nickname, the
+ * name or the email's username, in that order. The initials also show when
+ * the photo fails to load.
+ */
+export function UserAvatar({
+  user,
+  size = DEFAULT_AVATAR_SIZE_PX,
+  initialsOnly = false,
+}: UserAvatarProps) {
+  return (
+    <div role="img" aria-label={`${user.email} avatar`}>
+      <IconContainer
+        avatar="user"
+        initials={getUserInitials(user)}
+        src={initialsOnly ? null : buildUserProfileImageUrl(user)}
+        diameter={size}
+      />
+    </div>
+  );
+}
 
 // Select value for "Other". It is never stored: the free-text role is.
 const OTHER_WORK_ROLE = "__other__";

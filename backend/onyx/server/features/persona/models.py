@@ -54,7 +54,7 @@ class PersonaOwnerGroupSnapshot(BaseModel):
 def _user_shares_from_model(persona: Persona) -> list[PersonaUserShare]:
     return [
         PersonaUserShare(
-            user=MinimalUserSnapshot(id=share.user.id, email=share.user.email),
+            user=MinimalUserSnapshot.from_user_model(share.user),
             permission=share.permission,
         )
         for share in persona.user_shares
@@ -462,15 +462,12 @@ class PersonaSnapshot(BaseModel):
                 for doc in persona.attached_documents
             ],
             owner=(
-                MinimalUserSnapshot(id=persona.user.id, email=persona.user.email)
+                MinimalUserSnapshot.from_user_model(persona.user)
                 if persona.user
                 else None
             ),
             owner_group=_owner_group_from_model(persona),
-            users=[
-                MinimalUserSnapshot(id=user.id, email=user.email)
-                for user in persona.users
-            ],
+            users=[MinimalUserSnapshot.from_user_model(user) for user in persona.users],
             groups=[user_group.id for user_group in persona.groups],
             user_shares=_user_shares_from_model(persona),
             group_shares=_group_shares_from_model(persona),
@@ -521,10 +518,7 @@ class FullPersonaSnapshot(PersonaSnapshot):
             installation_policy=persona.installation_policy,
             builtin_persona=persona.builtin_persona,
             starter_messages=persona.starter_messages,
-            users=[
-                MinimalUserSnapshot(id=user.id, email=user.email)
-                for user in persona.users
-            ],
+            users=[MinimalUserSnapshot.from_user_model(user) for user in persona.users],
             groups=[user_group.id for user_group in persona.groups],
             user_shares=_user_shares_from_model(persona),
             group_shares=_group_shares_from_model(persona),
@@ -545,7 +539,7 @@ class FullPersonaSnapshot(PersonaSnapshot):
                 for doc in persona.attached_documents
             ],
             owner=(
-                MinimalUserSnapshot(id=persona.user.id, email=persona.user.email)
+                MinimalUserSnapshot.from_user_model(persona.user)
                 if persona.user
                 else None
             ),

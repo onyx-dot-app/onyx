@@ -12,6 +12,7 @@ import LineItem from "@/refresh-components/buttons/LineItem";
 import { ShadowDiv } from "@opal/components";
 import { Tooltip } from "@opal/components";
 import useGroups from "@/hooks/useGroups";
+import { getUserName } from "@/lib/users/svc";
 import { addUserToGroup, removeUserFromGroup } from "./svc";
 import type { UserRow } from "./types";
 import { cn } from "@opal/utils";
@@ -123,7 +124,8 @@ export default function EditUserModal({
     }
   };
 
-  const displayName = user.personal_name ?? user.email;
+  const name = getUserName(user);
+  const displayName = name ?? user.email;
 
   return (
     <Modal
@@ -134,11 +136,7 @@ export default function EditUserModal({
         <Modal.Header
           icon={SvgUsers}
           title={t("editModal.title")}
-          description={
-            user.personal_name
-              ? `${user.personal_name} (${user.email})`
-              : user.email
-          }
+          description={name ? `${name} (${user.email})` : user.email}
           onClose={isSubmitting ? undefined : onClose}
         />
         <Modal.Body twoTone>

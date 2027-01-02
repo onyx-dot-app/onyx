@@ -6845,30 +6845,41 @@
           "label": "未帰属"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "すべてのモデル"
-        },
-        "allProviders": {
-          "label": "すべてのプロバイダー"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · システム使用状況とは、特定のユーザー向けではなく、{appName} がバックグラウンドで実行する LLM 処理です。例として、画像要約やコンテキスト RAG 処理があります。",
-        "emptyDescription": "システム使用状況とは、特定のユーザー向けではなく、{appName} がバックグラウンドで実行する LLM 処理です。例として、画像要約やコンテキスト RAG 処理があります。",
-        "error": {
-          "title": "この期間のシステム使用状況を読み込めませんでした。"
-        },
-        "title": "システム使用状況"
+        "description": "{appName} がバックグラウンドで実行する LLM 処理です。例として、画像要約やコンテキスト RAG 処理があります。",
+        "title": "システム"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "1日で最も支出が多い",
+          "label": "最も利用の多い日"
+        },
+        "cacheReads": {
+          "detail": "キャッシュから読み取ったトークン",
+          "label": "キャッシュ読み取り"
+        },
+        "cacheWrites": {
+          "detail": "キャッシュに書き込んだトークン",
+          "label": "キャッシュ書き込み"
+        },
         "spend": {
+          "detail": "バックグラウンドのLLMアクティビティ",
           "label": "システム費用"
         },
         "tokens": {
-          "label": "合計トークン"
+          "detail": "入力(キャッシュ読み取りを含む)と出力",
+          "label": "システムのトークン"
+        },
+        "topCategory": {
+          "detail": "カテゴリ別で最も支出が多い",
+          "label": "最多カテゴリ"
+        },
+        "topModel": {
+          "detail": "モデル別で最も支出が多い",
+          "label": "最多モデル"
         },
         "unattributed": {
+          "detail": "機能が記録されていない利用",
           "label": "未帰属の費用"
         }
       },
@@ -6876,57 +6887,47 @@
         "columns": {
           "category": {
             "header": "カテゴリー"
-          },
-          "input": {
-            "header": "入力"
-          },
-          "output": {
-            "header": "出力"
-          },
-          "spend": {
-            "header": "費用"
-          },
-          "tokens": {
-            "header": "トークン"
           }
-        },
-        "empty": {
-          "description": "現在のフィルターに一致するシステム使用状況はありません。"
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · コストは記録されたモデル使用量から算出されます。",
-        "emptyDescription": "選択した期間のユーザーごとの支出と token 使用量です。",
-        "error": {
-          "title": "この期間の使用状況を読み込めませんでした。"
-        },
-        "title": "使用状況の概要"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "記録のあるユーザー {count, number} 人",
+          "detail": "利用が記録されたユーザー",
           "label": "アクティブユーザー"
         },
+        "busiestDay": {
+          "detail": "1日で最も支出が多い",
+          "label": "最も利用の多い日"
+        },
+        "cacheReads": {
+          "detail": "キャッシュから読み取ったトークン",
+          "label": "キャッシュ読み取り"
+        },
+        "cacheWrites": {
+          "detail": "キャッシュに書き込んだトークン",
+          "label": "キャッシュ書き込み"
+        },
+        "topModel": {
+          "detail": "モデル別で最も支出が多い",
+          "label": "最多モデル"
+        },
         "topSpender": {
-          "label": "支出が最も多いユーザー",
-          "noSpend": "支出の記録はありません"
+          "detail": "この期間で最も支出が多い",
+          "label": "支出が最も多いユーザー"
         },
         "totalTokens": {
           "detail": "入力（キャッシュ読み取りを含む）と出力",
-          "label": "token 合計"
+          "label": "ユーザーのトークン"
         },
         "workspaceSpend": {
           "detail": "一覧のすべてのユーザーの合計",
-          "label": "ワークスペースの支出"
+          "label": "ユーザーの支出"
         }
       },
       "users": {
-        "description": "支出の多い順に並んでいます。一覧を絞り込み、ユーザーを選択すると詳細な内訳を表示します。",
-        "empty": {
-          "description": "この期間の使用状況の記録はありません。"
-        },
+        "description": "ユーザーが開始する LLM 処理です。例として、チャットメッセージやエージェントの実行があります。",
         "title": "ユーザー"
       }
     },
@@ -8873,26 +8874,8 @@
             "header": "ユーザー"
           }
         },
-        "empty": {
-          "description": "現在のフィルターに一致する使用状況はありません。"
-        },
-        "filters": {
-          "allFlows": {
-            "label": "すべてのフロー"
-          },
-          "allModels": {
-            "label": "すべてのモデル"
-          }
-        },
         "row": {
           "ariaLabel": "{email} の使用状況の詳細を表示"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# 人のユーザー} other {# 人のユーザー}}"
-        },
-        "search": {
-          "ariaLabel": "メールアドレスでユーザーを検索",
-          "placeholder": "メールアドレスでユーザーを検索…"
         }
       },
       "playgroundNote": {
@@ -16721,6 +16704,12 @@
         "label": "新しいセッション"
       },
       "pinnedAgents": {
+        "showLess": {
+          "label": "表示を減らす"
+        },
+        "showMore": {
+          "label": "さらに表示"
+        },
         "title": "ピン留めしたエージェント"
       },
       "projects": {
@@ -16743,9 +16732,6 @@
       },
       "shared": {
         "title": "共有"
-      },
-      "pinned": {
-        "title": "ピン留め"
       }
     },
     "chatButton": {
@@ -16781,6 +16767,9 @@
         "label": "チャットのオプション"
       },
       "pin": {
+        "label": "ピン留め"
+      },
+      "pinned": {
         "label": "ピン留め"
       },
       "pinError": {
