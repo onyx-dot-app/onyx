@@ -29,7 +29,7 @@ the form refuses it. A CQL query with its own `lastModified` filter or
 ## Scope
 
 This document holds the Confluence rules: the indexing modes, URL document
-ids, the site binding, the per-call credential lock and the hierarchy
+ids, the site binding, the credential renewal lock and the hierarchy
 breakdown. Its neighbours own:
 - [[connectors]]: the interfaces, typed config, binding and prune contracts.
 - [[connector-capability-checks]]: the check runner. Confluence registers named
@@ -54,10 +54,10 @@ indexing start, so a prune also removes pages last changed before it
 ([[connectors#honor-time-window]]).
 
 **Credentials.** Confluence is a `CredentialsConnector`. `load_credentials`
-raises `NotImplementedError`. Each API call runs inside
-`with self._credentials_provider`, renews the credential when it rotated, and
-rebuilds the client
-(`connectors/confluence/source_operations.py:_OnyxConfluence._call_with_retries`).
+raises `NotImplementedError`. Before each API call the client reads the current
+credential, renews it when that is due, and rebuilds itself when this or
+another process renewed the token
+(`connectors/confluence/source_operations.py:_OnyxConfluence._use_current_token`).
 
 **Hierarchy breakdown.** `ConfluenceConnectorConfig.hierarchy_breakdown_sections`
 lists every space plus the configured spaces and pages. Only fields of the mode
@@ -89,10 +89,13 @@ section allows a document to stand for a node (`nodes_can_be_documents`).
    credential records no `wiki_base`, so a token refresh must keep the site
    keys (`connectors/confluence/source_operations.py:_OAUTH_SITE_KEYS`): the
    refresh response does not return them.
-4. `one-call-per-credential` **Parallel calls on one credential run one at a
-   time.** Each call runs inside `with self._credentials_provider`. With the
-   DB-backed provider, that holds the lock for that credential. Capability checks on one gateway,
-   and pairs that share a credential, wait on each other.
+4. `lock-only-the-renewal` **The credential lock covers the token renewal, not
+   the calls.** `connectors/confluence/source_operations.py:_OnyxConfluence._current_credentials`
+   takes it only when an OAuth token is due, because a renewal spends the
+   refresh token. An API token never takes it. A call inside the lock stops
+   every pair that shares the credential, and a killed run leaves the lock
+   behind until its TTL ends. Runs that share a credential call Confluence at
+   the same time, so each one waits out its own 429 in `_call_with_retries`.
 5. `probe-builds-new-client` **`probe_site` builds a new client**
    (`connectors/confluence/source_operations.py:ConfluenceSourceOperations.probe_site`). The probe
    swaps the client's connection settings, and other threads may be using the

@@ -335,7 +335,8 @@ downloaded file with
    Slack do. Entering the provider takes its lock. When the provider's
    `is_dynamic()` is true, wrap each renewal in `with <provider>:`, or
    parallel attempts race on a refresh
-   (`connectors/interfaces.py:CredentialsProviderInterface`). The
+   (`connectors/interfaces.py:CredentialsProviderInterface`). Keep the calls to
+   the source outside it. The
    [[confluence]] gateway shows the pattern. EE permission sync does not call
    `instantiate_connector`, so a change to construction (the credential
    write-back, `set_allow_images`, the raw-file callback) does not reach it.

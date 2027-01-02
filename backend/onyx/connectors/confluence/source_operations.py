@@ -51,6 +51,7 @@ from onyx.connectors.confluence.utils import (
     confluence_refresh_tokens,
     get_start_param_from_url,
     is_dropped_connection,
+    is_read_timeout,
     update_param_in_path,
 )
 from onyx.connectors.cross_connector_utils.miscellaneous_utils import scoped_url
@@ -267,6 +268,9 @@ class _OnyxConfluence:
         )
 
         self._kwargs: Any = None
+        self._client_token: str | None = None
+        # Capability checks call one client from several threads.
+        self._rebuild_lock = threading.Lock()
 
         self.shared_base_kwargs: dict[str, str | int | bool] = {
             "api_version": "cloud" if is_cloud else "latest",
@@ -293,23 +297,14 @@ class _OnyxConfluence:
         # occur in most spaces. None means Confluence has no such principal.
         self._cloud_principals: dict[tuple[str, str], dict[str, Any] | None] = {}
 
-    def _renew_credentials(self) -> tuple[dict[str, Any], bool]:
-        """credential_json - the current json credentials
-        Returns a tuple
-        1. The up to date credentials
-        2. True if the credentials were updated
-
-        This method is intended to be used within a distributed lock.
-        Lock, call this, update credentials if the tokens were refreshed, then release
-        """
-        # static credentials are preloaded, so no locking/redis required
+    def _load_credentials(self) -> dict[str, Any]:
+        """The credentials as Redis or the DB holds them now."""
         if self.static_credentials:
-            return self.static_credentials, False
+            return self.static_credentials
 
         if not self.cache:
             raise RuntimeError("self.cache is None")
 
-        # dynamic credentials need locking
         # check redis first, then fallback to the DB
         credential_bytes = self.cache.get(self.credential_key)
         if credential_bytes is not None:
@@ -321,7 +316,7 @@ class _OnyxConfluence:
         if OAUTH_REFRESH_TOKEN_KEY not in credential_json:
             # static credentials ... cache them permanently and return
             self.static_credentials = credential_json
-            return credential_json, False
+            return credential_json
 
         if not OAUTH_CONFLUENCE_CLOUD_CLIENT_ID:
             raise RuntimeError("OAUTH_CONFLUENCE_CLOUD_CLIENT_ID must be set!")
@@ -329,17 +324,40 @@ class _OnyxConfluence:
         if not OAUTH_CONFLUENCE_CLOUD_CLIENT_SECRET:
             raise RuntimeError("OAUTH_CONFLUENCE_CLOUD_CLIENT_SECRET must be set!")
 
-        # check if we should refresh tokens. we're deciding to refresh halfway
-        # to expiration
-        now = datetime.now(timezone.utc)
-        created_at = datetime.fromisoformat(credential_json["created_at"])
-        expires_in: int = credential_json["expires_in"]
-        renew_at = created_at + timedelta(seconds=expires_in // 2)
-        if now <= renew_at:
-            # cached/current credentials are reasonably up to date
-            return credential_json, False
+        return credential_json
 
-        # we need to refresh
+    def _is_renewal_due(self, credentials: dict[str, Any]) -> bool:
+        if self.static_credentials:
+            return False
+        # we're deciding to refresh halfway to expiration
+        created_at = datetime.fromisoformat(credentials["created_at"])
+        expires_in: int = credentials["expires_in"]
+        renew_at = created_at + timedelta(seconds=expires_in // 2)
+        return datetime.now(timezone.utc) > renew_at
+
+    def _current_credentials(self) -> dict[str, Any]:
+        """The credentials to call with, renewed when that is due.
+
+        Only the renewal takes the lock of the credential, because it spends
+        the refresh token. A call to Confluence must not run inside the lock:
+        it would stop every other run on the credential."""
+        credentials = self._load_credentials()
+        if not self._is_renewal_due(credentials):
+            return credentials
+        with self._credentials_provider:
+            # Another process can have renewed them during the wait.
+            credentials = self._load_credentials()
+            if self._is_renewal_due(credentials):
+                credentials = self._renew_credentials__locked(credentials)
+        return credentials
+
+    def _renew_credentials__locked(
+        self, credential_json: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Call inside the lock of the credentials provider."""
+        if self.cache is None:
+            raise RuntimeError("self.cache is None")
+
         logger.info("Renewing Confluence Cloud credentials...")
         new_credentials = {
             # The refresh response has no site info; keep what the OAuth
@@ -368,7 +386,7 @@ class _OnyxConfluence:
         )
         self._credentials_provider.set_credentials(new_credentials)
 
-        return new_credentials, True
+        return new_credentials
 
     @staticmethod
     def _make_oauth2_dict(credentials: dict[str, Any]) -> dict[str, Any]:
@@ -664,15 +682,10 @@ class _OnyxConfluence:
         # add special timeout to make sure that we don't hang indefinitely
         merged_kwargs["timeout"] = self.PROBE_TIMEOUT
 
-        with self._credentials_provider:
-            credentials, _ = self._renew_credentials()
-
         # A scoped token probes the same way: its client already targets the
         # api.atlassian.com gateway URL.
         # Initialize connection with probe timeout settings
-        self._confluence = self._initialize_connection_helper(
-            credentials, **merged_kwargs
-        )
+        self._connect(self._current_credentials(), merged_kwargs)
 
         # Retrieve first space to validate connection
         spaces_iter = self.retrieve_confluence_spaces(limit=1)
@@ -689,23 +702,30 @@ class _OnyxConfluence:
         self,
         **kwargs: Any,
     ) -> None:
-        """Called externally to init the connection in a thread safe manner."""
+        """Called externally to init the connection."""
         merged_kwargs = {**self.shared_base_kwargs, **kwargs}
-        with self._credentials_provider:
-            credentials, _ = self._renew_credentials()
-            self._confluence = self._initialize_connection_helper(
-                credentials, **merged_kwargs
-            )
-            self._kwargs = merged_kwargs
+        self._connect(self._current_credentials(), merged_kwargs)
+
+    def _connect(self, credentials: dict[str, Any], kwargs: dict[str, Any]) -> None:
+        self._confluence = self._initialize_connection_helper(credentials, **kwargs)
+        self._kwargs = kwargs
+        self._client_token = credentials["confluence_access_token"]
+
+    def _use_current_token(self) -> None:
+        """Rebuilds the client when this or another process renewed the token."""
+        if self.static_credentials is not None:
+            return
+        with self._rebuild_lock:
+            credentials = self._current_credentials()
+            if credentials["confluence_access_token"] != self._client_token:
+                self._connect(credentials, self._kwargs)
 
     def _initialize_connection_helper(
         self,
         credentials: dict[str, Any],
         **kwargs: Any,
     ) -> Confluence:
-        """Called internally to init the connection. Distributed locking
-        to prevent multiple threads from modifying the credentials
-        must be handled around this function."""
+        """Called internally to init the connection."""
 
         confluence = None
 
@@ -757,7 +777,8 @@ class _OnyxConfluence:
         ``_handle_http_error`` allows, and a connection that Confluence drops.
         ``retry_forbidden=False`` raises a 403 at once. Raises
         ``ConfluenceRetriesExhaustedError`` when every attempt failed with a
-        retryable error.
+        retryable error, or the ``HTTPError`` of the last answer when that is
+        a 429 that the call returned.
         """
         MAX_RETRIES = 5
 
@@ -773,19 +794,26 @@ class _OnyxConfluence:
 
             # we're relying more on the client to rate limit itself
             # and applying our own retries in a more specific set of circumstances
+            returned_rate_limit = False
             try:
-                with self._credentials_provider:
-                    credentials, renewed = self._renew_credentials()
-                    if renewed:
-                        self._confluence = self._initialize_connection_helper(
-                            credentials, **self._kwargs
-                        )
-                    return call(self._confluence)
+                self._use_current_token()
+                result = call(self._confluence)
+                # An advanced_mode call returns its error response. The SDK
+                # waits only for a 429 with a Retry-After header.
+                if (
+                    isinstance(result, requests.Response)
+                    and result.status_code == _RATE_LIMITED_STATUS
+                ):
+                    returned_rate_limit = True
+                    result.raise_for_status()
+                return result
 
             except HTTPError as e:
                 if e.response is not None:
                     last_status_code = e.response.status_code
                 if not retry_forbidden and last_status_code == _FORBIDDEN_STATUS:
+                    raise
+                if returned_rate_limit and attempt == MAX_RETRIES - 1:
                     raise
                 delay_until = _handle_http_error(e, attempt, MAX_RETRIES)
                 logger.warning(
@@ -867,8 +895,9 @@ class _OnyxConfluence:
         Go through `limit` items, starting at `initial_start` one by one (e.g. using
         `limit=1` for each call).
 
-        If we encounter an error, we skip the item and try the next one. We will return
-        the items we were able to retrieve successfully.
+        If Confluence answers with an error for an item, or does not answer in time,
+        we skip it and try the next one. A rate limit, a lost connection, or a read
+        timeout of every item raises.
 
         Returns the expected next url_suffix. Returns None if it thinks we've hit the end.
 
@@ -879,6 +908,8 @@ class _OnyxConfluence:
             raise RuntimeError("This method is not implemented for Confluence Cloud.")
 
         found_empty_page = False
+        got_answer = False
+        read_timeout: Exception | None = None
         temp_url_suffix = url_suffix
 
         for ind in range(limit):
@@ -889,6 +920,7 @@ class _OnyxConfluence:
                 temp_url_suffix = update_param_in_path(temp_url_suffix, "limit", "1")
                 logger.info("Making recovery confluence call to %s", temp_url_suffix)
                 raw_response = self.get(path=temp_url_suffix, advanced_mode=True)
+                got_answer = True
                 raw_response.raise_for_status()
 
                 latest_results = raw_response.json().get("results", [])
@@ -902,13 +934,33 @@ class _OnyxConfluence:
                     )
                     found_empty_page = True
                     break
-            except SSRFException:
+            except (SSRFException, TimeoutError):
                 raise
-            except Exception:
+            except Exception as e:
+                if is_read_timeout(e):
+                    read_timeout = e
+                # These say nothing about this item. A skip makes the listing
+                # short, and a prune deletes what a listing lacks.
+                elif isinstance(
+                    e,
+                    (
+                        requests.ConnectionError,
+                        requests.exceptions.ChunkedEncodingError,
+                    ),
+                ) or (
+                    isinstance(e, HTTPError)
+                    and e.response is not None
+                    and e.response.status_code == _RATE_LIMITED_STATUS
+                ):
+                    raise
                 logger.exception(
                     "Error in confluence call to %s. Continuing.",
                     temp_url_suffix,
                 )
+
+        if read_timeout is not None and not got_answer:
+            # The server is slow, not one item.
+            raise read_timeout
 
         if found_empty_page:
             return None

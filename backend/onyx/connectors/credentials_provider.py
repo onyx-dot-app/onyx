@@ -23,7 +23,12 @@ class OnyxDBCredentialsProvider(
     Required in cases where credentials can rotate while the connector is running.
     """
 
-    LOCK_TTL = 900  # TTL of the lock
+    # A killed process leaves the lock behind for this long. It must outlast a
+    # token renewal, and end within the 10 minutes in which Atlassian still
+    # accepts a spent refresh token, so that the next process can recover.
+    LOCK_TTL_SECONDS = 300
+    # Workers of older versions take the lock for 900 seconds.
+    LOCK_WAIT_SECONDS = 900
 
     def __init__(self, tenant_id: str, source: DocumentSource, credential_id: int):
         """``source`` is the source of the connector using the credential. It
@@ -37,11 +42,11 @@ class OnyxDBCredentialsProvider(
         # family credential, and their renewals must not overlap either.
         self.lock_key = f"da_lock:credential_{credential_id}"
         self._lock: CacheLock = get_cache_backend(tenant_id=tenant_id).lock(
-            self.lock_key, timeout=self.LOCK_TTL
+            self.lock_key, timeout=self.LOCK_TTL_SECONDS
         )
 
     def __enter__(self) -> "OnyxDBCredentialsProvider":
-        acquired = self._lock.acquire(blocking_timeout=self.LOCK_TTL)
+        acquired = self._lock.acquire(blocking_timeout=self.LOCK_WAIT_SECONDS)
         if not acquired:
             raise RuntimeError(f"Could not acquire lock for key: {self.lock_key}")
 

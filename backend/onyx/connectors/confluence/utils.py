@@ -9,7 +9,7 @@ from urllib.parse import parse_qs, quote, urljoin, urlparse
 import bs4
 import requests
 from pydantic import BaseModel
-from urllib3.exceptions import ProtocolError
+from urllib3.exceptions import ProtocolError, ReadTimeoutError
 
 from onyx.configs.app_configs import (
     CONFLUENCE_CONNECTOR_ATTACHMENT_CHAR_COUNT_THRESHOLD,
@@ -293,6 +293,16 @@ def is_dropped_connection(error: requests.RequestException) -> bool:
         isinstance(error, requests.ConnectionError)
         and bool(error.args)
         and isinstance(error.args[0], ProtocolError)
+    )
+
+
+def is_read_timeout(error: Exception) -> bool:
+    """Whether the server took the request and did not finish its answer in
+    time. requests reports a body that stops midway as a ``ConnectionError``."""
+    return isinstance(error, requests.ReadTimeout) or (
+        isinstance(error, requests.ConnectionError)
+        and bool(error.args)
+        and isinstance(error.args[0], ReadTimeoutError)
     )
 
 

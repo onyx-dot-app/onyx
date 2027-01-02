@@ -356,7 +356,8 @@ runs.
 - [[connectors]]: the permission-fetching connector interfaces.
 - [[google-drive]]: the Drive perm-sync listing does not raise on unreachable
   targets and can resume from a checkpoint.
-- [[confluence]]: every Confluence call holds the credential provider's lock.
+- [[confluence]]: a sync and an indexing run on one credential call Confluence
+  at the same time and share its rate limit.
 - [[cc-pairs-and-creds]]: the access type and the sync timestamps on the pair.
 - [[document-index]]: the metadata sync that makes a Postgres ACL searchable.
 - [[background-jobs]]: beat and the heavy worker.

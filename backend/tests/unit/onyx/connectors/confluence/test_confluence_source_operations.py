@@ -1,14 +1,18 @@
 import json
 import threading
+from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from typing import Any
 from unittest import mock
+from urllib.parse import parse_qs, urlparse
 
 import pytest
 import requests
 from atlassian.errors import ApiError
 from urllib3.exceptions import ProtocolError
 
+from onyx.connectors import outbound_http
 from onyx.connectors.confluence import source_operations
 from onyx.connectors.confluence import utils as confluence_utils
 from onyx.connectors.confluence.connector import ConfluenceConnector
@@ -28,6 +32,7 @@ from onyx.connectors.exceptions import (
     InsufficientPermissionsError,
 )
 from onyx.connectors.interfaces import CredentialsProviderInterface
+from onyx.server.security.models import SSRFProtectionLevel
 from tests.unit.onyx.connectors.confluence.confluence_gateway_fakes import (
     gateway_with_client,
 )
@@ -110,11 +115,15 @@ def test_download_attachment_uses_the_refreshed_client() -> None:
     stale_sdk = _sdk_client(_response(200, b"stale"))
     fresh_sdk = _sdk_client(_response(200, b"fresh"))
     client = _transport(stale_sdk)
+    client.static_credentials = None
+    client._client_token = "stale"
     gateway = gateway_with_client(client, wiki_base=_WIKI_BASE)
 
     with (
         mock.patch.object(
-            client, "_renew_credentials", return_value=({"new": "creds"}, True)
+            client,
+            "_current_credentials",
+            return_value={"confluence_access_token": "fresh"},
         ),
         mock.patch.object(
             client, "_initialize_connection_helper", return_value=fresh_sdk
@@ -160,6 +169,192 @@ def test_exhausted_retries_raise_with_the_last_status() -> None:
     with pytest.raises(ConfluenceRetriesExhaustedError) as raised:
         client._call_with_retries(always_rate_limited)
     assert raised.value.last_status_code == 429
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_page_listing_waits_out_a_rate_limit_without_retry_after() -> None:
+    """The SDK returns such a 429 as a normal response. Without a wait the
+    listing swaps the body format, asks again at once and ends the run."""
+    page = _response(200, json.dumps({"results": [{"id": "1"}], "_links": {}}).encode())
+    sdk = _sdk_client()
+    sdk.get.side_effect = [_response(429), _response(429), page]
+    client = _transport(sdk)
+
+    results = list(client.paginated_cql_retrieval("type=page", "body.storage.value"))
+
+    assert results == [{"id": "1"}]
+    paths = [call.kwargs["path"] for call in sdk.get.call_args_list]
+    assert len(paths) == 3
+    assert len(set(paths)) == 1
+    assert "body.storage.value" in paths[0]
+    # 5 s after the first answer, 10 s after the second.
+    assert source_operations.time.monotonic() >= 15
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_page_listing_that_stays_rate_limited_raises_the_429() -> None:
+    """The capability checks read the status from the ``HTTPError``."""
+    sdk = _sdk_client()
+    sdk.get.return_value = _response(429)
+    client = _transport(sdk)
+
+    with pytest.raises(requests.HTTPError) as raised:
+        list(client.paginated_cql_retrieval("type=page", "body.storage.value"))
+
+    assert raised.value.response is not None
+    assert raised.value.response.status_code == 429
+    assert sdk.get.call_count == 5
+
+
+@pytest.mark.usefixtures("fake_clock")
+def test_one_by_one_listing_does_not_skip_a_rate_limited_item() -> None:
+    end_of_list = _response(200, b'{"results": [], "_links": {}}')
+    item_answers = iter([_response(429)] * 5)
+    sdk = _sdk_client()
+
+    def get(path: str, **_: Any) -> requests.Response:
+        is_single_item = "limit=1&" in path
+        return next(item_answers, end_of_list) if is_single_item else _response(500)
+
+    sdk.get.side_effect = get
+    client = _transport(sdk)
+
+    with pytest.raises(requests.HTTPError) as raised:
+        list(client.paginated_cql_retrieval("type=page", limit=5))
+
+    assert raised.value.response is not None
+    assert raised.value.response.status_code == 429
+
+
+@pytest.mark.usefixtures("fake_clock")
+@pytest.mark.parametrize(
+    "error",
+    [
+        TimeoutError,
+        requests.ConnectTimeout,
+        requests.ConnectionError,
+        requests.exceptions.ChunkedEncodingError,
+    ],
+)
+def test_one_by_one_listing_does_not_skip_an_item_for_a_server_failure(
+    error: type[Exception],
+) -> None:
+    """A prune deletes the documents that a listing lacks."""
+    sdk = _sdk_client()
+    items = [b'{"results": [{"id": "1"}]}', b'{"results": [{"id": "3"}]}']
+    answers = iter([_response(200, item) for item in items])
+
+    def get(path: str, **_: Any) -> requests.Response:
+        if "limit=1&" not in path:
+            return _response(500)
+        if "start=1" in path:
+            if error is not TimeoutError:
+                raise error("no answer")
+            # The call outlives the time budget, so the retry raises.
+            source_operations.time.sleep(601)
+            return _response(429)
+        return next(answers, _response(200, b'{"results": []}'))
+
+    sdk.get.side_effect = get
+    client = _transport(sdk)
+
+    with pytest.raises(error):
+        list(client.paginated_cql_retrieval("type=page", limit=5))
+
+
+class _HangingSite(ThreadingHTTPServer):
+    """Fails on a page of items. Of the single items 0 to 3, item 1 gets no
+    answer, or headers and then no body."""
+
+    daemon_threads = True
+
+    def __init__(self, *, send_headers: bool) -> None:
+        super().__init__(("127.0.0.1", 0), _HangingSiteHandler)
+        self.send_headers = send_headers
+        self.stopped = threading.Event()
+        self.item_requests: list[int] = []
+
+
+class _HangingSiteHandler(BaseHTTPRequestHandler):
+    server: _HangingSite
+
+    def do_GET(self) -> None:  # noqa: N802
+        query = parse_qs(urlparse(self.path).query)
+        if query["limit"] != ["1"]:
+            self._answer(500, b"{}")
+            return
+        item = int(query["start"][0])
+        self.server.item_requests.append(item)
+        if item == 1:
+            if self.server.send_headers:
+                self.send_response(200)
+                self.send_header("Content-Length", "100")
+                self.end_headers()
+            self.server.stopped.wait()
+            return
+        results = [{"id": str(item)}] if item < 4 else []
+        self._answer(200, json.dumps({"results": results}).encode())
+
+    def _answer(self, status: int, body: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: object) -> None:  # noqa: A002, ARG002
+        return
+
+
+@pytest.fixture(params=[False, True], ids=["no-answer", "headers-only"])
+def hanging_site(request: pytest.FixtureRequest) -> Iterator[_HangingSite]:
+    server = _HangingSite(send_headers=request.param)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    yield server
+    server.stopped.set()
+    server.shutdown()
+    server.server_close()
+
+
+def test_one_by_one_listing_skips_the_item_that_times_out(
+    hanging_site: _HangingSite, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The real SDK and session, so the timeout arrives as in production."""
+    monkeypatch.setenv("NO_PROXY", "*")
+    monkeypatch.setattr(
+        outbound_http,
+        "get_security_settings",
+        lambda: SimpleNamespace(ssrf_protection_level=SSRFProtectionLevel.VALIDATE_LLM),
+    )
+    client = _OnyxConfluence(
+        is_cloud=False,
+        url=f"http://127.0.0.1:{hanging_site.server_address[1]}",
+        credentials_provider=_provider(),
+        timeout=1,
+    )
+    client._initialize_connection(**source_operations._FINAL_KWARGS)
+
+    results = list(client.paginated_cql_retrieval("type=page", limit=5))
+
+    assert [result["id"] for result in results] == ["0", "2", "3"]
+    # One request for the item: a read timeout is not retried.
+    assert hanging_site.item_requests == [0, 1, 2, 3, 4]
+
+
+def test_one_by_one_listing_raises_when_no_item_gets_an_answer() -> None:
+    sdk = _sdk_client()
+
+    def get(path: str, **_: Any) -> requests.Response:
+        if "limit=1&" in path:
+            raise requests.ReadTimeout("Read timed out.")
+        return _response(500)
+
+    sdk.get.side_effect = get
+    client = _transport(sdk)
+
+    with pytest.raises(requests.ReadTimeout):
+        list(client.paginated_cql_retrieval("type=page", limit=5))
+    # The page of 5 items, then each item one time.
+    assert sdk.get.call_count == 6
 
 
 def test_download_attachment_cloud_needs_parent_id() -> None:
