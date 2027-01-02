@@ -208,6 +208,10 @@
       "value": "{onyx-ink-100}",
       "type": "color"
     },
+    "logo-onyx": {
+      "value": "#1c1c1c",
+      "type": "color"
+    },
     "theme-primary-05": {
       "value": "{onyx-ink-95}",
       "type": "color"

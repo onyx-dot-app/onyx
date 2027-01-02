@@ -17,12 +17,8 @@ import {
   useCreateModal,
 } from "@opal/components";
 import { useUser } from "@/providers/UserProvider";
-import {
-  buildUserProfileImageUrl,
-  getUserAddressedName,
-  getUserEmail,
-} from "@/lib/users/svc";
-import UserAvatar from "@/refresh-components/avatars/UserAvatar";
+import { buildUserProfileImageUrl, userIdentity } from "@/lib/users/svc";
+import { UserAvatar } from "@/lib/users/components";
 import { ProfileFields } from "@/lib/users/components";
 import useChatSessions from "@/hooks/useChatSessions";
 import { useUnseenRuns } from "@/lib/chat/runStatus";
@@ -126,9 +122,8 @@ export default function AccountSettings() {
               }
               placeholder={
                 <UserAvatar
-                  name={getUserAddressedName(user)}
-                  email={getUserEmail(user)}
-                  imageUrl={null}
+                  user={userIdentity(user)}
+                  initialsOnly
                   size={PROFILE_PHOTO_SIZE_PX}
                 />
               }

@@ -6845,30 +6845,41 @@
           "label": "Sin atribuir"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "Todos los modelos"
-        },
-        "allProviders": {
-          "label": "Todos los proveedores"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · El uso del sistema es actividad del LLM que {appName} ejecuta en segundo plano, no para un usuario específico. Algunos ejemplos son los resúmenes de imágenes y el procesamiento RAG contextual.",
-        "emptyDescription": "El uso del sistema es actividad del LLM que {appName} ejecuta en segundo plano, no para un usuario específico. Algunos ejemplos son los resúmenes de imágenes y el procesamiento RAG contextual.",
-        "error": {
-          "title": "No se pudo cargar el uso del sistema de este periodo."
-        },
-        "title": "Uso del sistema"
+        "description": "Actividad del LLM que {appName} ejecuta en segundo plano. Algunos ejemplos son los resúmenes de imágenes y el procesamiento RAG contextual.",
+        "title": "Sistema"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "Mayor gasto en un día",
+          "label": "Día de mayor uso"
+        },
+        "cacheReads": {
+          "detail": "Tokens leídos de la caché",
+          "label": "Lecturas de caché"
+        },
+        "cacheWrites": {
+          "detail": "Tokens escritos en la caché",
+          "label": "Escrituras de caché"
+        },
         "spend": {
+          "detail": "Actividad de LLM en segundo plano",
           "label": "Gasto del sistema"
         },
         "tokens": {
-          "label": "Tokens totales"
+          "detail": "Entrada (incluidas las lecturas de caché) y salida",
+          "label": "Tokens del sistema"
+        },
+        "topCategory": {
+          "detail": "Mayor gasto por categoría",
+          "label": "Categoría principal"
+        },
+        "topModel": {
+          "detail": "Mayor gasto por modelo",
+          "label": "Modelo principal"
         },
         "unattributed": {
+          "detail": "Uso sin función registrada",
           "label": "Gasto sin atribuir"
         }
       },
@@ -6876,57 +6887,47 @@
         "columns": {
           "category": {
             "header": "Categoría"
-          },
-          "input": {
-            "header": "Entrada"
-          },
-          "output": {
-            "header": "Salida"
-          },
-          "spend": {
-            "header": "Gasto"
-          },
-          "tokens": {
-            "header": "Tokens"
           }
-        },
-        "empty": {
-          "description": "Ningún uso del sistema coincide con los filtros actuales."
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · Los costes se calculan a partir del uso registrado de los modelos.",
-        "emptyDescription": "Gasto y uso de tokens por usuario en el periodo seleccionado.",
-        "error": {
-          "title": "No se pudo cargar el uso de este periodo."
-        },
-        "title": "Resumen de uso"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} usuarios con registros",
+          "detail": "Usuarios con uso registrado",
           "label": "Usuarios activos"
         },
+        "busiestDay": {
+          "detail": "Mayor gasto en un día",
+          "label": "Día de mayor uso"
+        },
+        "cacheReads": {
+          "detail": "Tokens leídos de la caché",
+          "label": "Lecturas de caché"
+        },
+        "cacheWrites": {
+          "detail": "Tokens escritos en la caché",
+          "label": "Escrituras de caché"
+        },
+        "topModel": {
+          "detail": "Mayor gasto por modelo",
+          "label": "Modelo principal"
+        },
         "topSpender": {
-          "label": "Mayor gasto",
-          "noSpend": "No hay gasto registrado"
+          "detail": "Mayor gasto en este período",
+          "label": "Mayor gasto"
         },
         "totalTokens": {
           "detail": "Entrada (incluidas las lecturas de caché) y salida",
-          "label": "Tokens totales"
+          "label": "Tokens de usuarios"
         },
         "workspaceSpend": {
           "detail": "De todos los usuarios de la lista",
-          "label": "Gasto del espacio de trabajo"
+          "label": "Gasto de usuarios"
         }
       },
       "users": {
-        "description": "El gasto se ordena de mayor a menor. Filtra la lista y luego selecciona un usuario para ver el desglose completo.",
-        "empty": {
-          "description": "No hay uso registrado en este periodo."
-        },
+        "description": "Actividad del LLM que inician los usuarios. Algunos ejemplos son los mensajes de chat y las ejecuciones de agentes.",
         "title": "Usuarios"
       }
     },
@@ -8873,26 +8874,8 @@
             "header": "Usuario"
           }
         },
-        "empty": {
-          "description": "No hay uso que coincida con los filtros actuales."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "Todos los flujos"
-          },
-          "allModels": {
-            "label": "Todos los modelos"
-          }
-        },
         "row": {
           "ariaLabel": "Ver los detalles de uso de {email}"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# usuario} other {# usuarios}}"
-        },
-        "search": {
-          "ariaLabel": "Buscar usuarios por correo",
-          "placeholder": "Buscar usuarios por correo…"
         }
       },
       "playgroundNote": {

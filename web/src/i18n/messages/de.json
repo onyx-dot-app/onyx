@@ -6845,30 +6845,41 @@
           "label": "Nicht zugeordnet"
         }
       },
-      "filters": {
-        "allModels": {
-          "label": "Alle Modelle"
-        },
-        "allProviders": {
-          "label": "Alle Anbieter"
-        }
-      },
       "panel": {
-        "description": "{start} – {end} · Systemnutzung ist LLM-Aktivität, die {appName} im Hintergrund statt für einen bestimmten Benutzer ausführt. Beispiele sind Bildzusammenfassungen und kontextbezogene RAG-Verarbeitung.",
-        "emptyDescription": "Systemnutzung ist LLM-Aktivität, die {appName} im Hintergrund statt für einen bestimmten Benutzer ausführt. Beispiele sind Bildzusammenfassungen und kontextbezogene RAG-Verarbeitung.",
-        "error": {
-          "title": "Die Systemnutzung für diesen Zeitraum konnte nicht geladen werden."
-        },
-        "title": "Systemnutzung"
+        "description": "LLM-Aktivität, die {appName} im Hintergrund ausführt. Beispiele sind Bildzusammenfassungen und kontextbezogene RAG-Verarbeitung.",
+        "title": "System"
       },
       "summary": {
+        "busiestDay": {
+          "detail": "Höchste Ausgaben an einem Tag",
+          "label": "Aktivster Tag"
+        },
+        "cacheReads": {
+          "detail": "Aus dem Cache gelesene Tokens",
+          "label": "Cache-Lesezugriffe"
+        },
+        "cacheWrites": {
+          "detail": "In den Cache geschriebene Tokens",
+          "label": "Cache-Schreibzugriffe"
+        },
         "spend": {
+          "detail": "LLM-Aktivität im Hintergrund",
           "label": "Systemausgaben"
         },
         "tokens": {
-          "label": "Token insgesamt"
+          "detail": "Eingabe (einschließlich Cache-Lesezugriffe) und Ausgabe",
+          "label": "System-Token"
+        },
+        "topCategory": {
+          "detail": "Höchste Ausgaben nach Kategorie",
+          "label": "Top-Kategorie"
+        },
+        "topModel": {
+          "detail": "Höchste Ausgaben nach Modell",
+          "label": "Top-Modell"
         },
         "unattributed": {
+          "detail": "Nutzung ohne erfasste Funktion",
           "label": "Nicht zugeordnete Ausgaben"
         }
       },
@@ -6876,57 +6887,47 @@
         "columns": {
           "category": {
             "header": "Kategorie"
-          },
-          "input": {
-            "header": "Eingabe"
-          },
-          "output": {
-            "header": "Ausgabe"
-          },
-          "spend": {
-            "header": "Ausgaben"
-          },
-          "tokens": {
-            "header": "Token"
           }
-        },
-        "empty": {
-          "description": "Keine Systemnutzung entspricht den aktuellen Filtern."
         }
       }
     },
     "perUserUsage": {
-      "panel": {
-        "description": "{start} – {end} · Die Kosten werden aus der erfassten Modellnutzung berechnet.",
-        "emptyDescription": "Ausgaben und Token-Nutzung pro Benutzer für den ausgewählten Zeitraum.",
-        "error": {
-          "title": "Die Nutzung für diesen Zeitraum konnte nicht geladen werden."
-        },
-        "title": "Nutzungsübersicht"
-      },
       "summary": {
         "activeUsers": {
-          "detail": "{count, number} Benutzer mit Einträgen",
+          "detail": "Nutzer mit erfasster Nutzung",
           "label": "Aktive Benutzer"
         },
+        "busiestDay": {
+          "detail": "Höchste Ausgaben an einem Tag",
+          "label": "Aktivster Tag"
+        },
+        "cacheReads": {
+          "detail": "Aus dem Cache gelesene Tokens",
+          "label": "Cache-Lesezugriffe"
+        },
+        "cacheWrites": {
+          "detail": "In den Cache geschriebene Tokens",
+          "label": "Cache-Schreibzugriffe"
+        },
+        "topModel": {
+          "detail": "Höchste Ausgaben nach Modell",
+          "label": "Top-Modell"
+        },
         "topSpender": {
-          "label": "Höchste Ausgaben",
-          "noSpend": "Keine Ausgaben erfasst"
+          "detail": "Höchste Ausgaben in diesem Zeitraum",
+          "label": "Top-Ausgeber"
         },
         "totalTokens": {
           "detail": "Eingabe (einschließlich Cache-Lesevorgängen) und Ausgabe",
-          "label": "Token gesamt"
+          "label": "Benutzer-Token"
         },
         "workspaceSpend": {
           "detail": "Über alle aufgeführten Benutzer",
-          "label": "Ausgaben des Arbeitsbereichs"
+          "label": "Benutzerausgaben"
         }
       },
       "users": {
-        "description": "Die Ausgaben sind absteigend sortiert. Filtern Sie die Liste und wählen Sie dann einen Benutzer für eine vollständige Aufschlüsselung.",
-        "empty": {
-          "description": "Für diesen Zeitraum wurde keine Nutzung erfasst."
-        },
+        "description": "LLM-Aktivität, die Benutzer auslösen. Beispiele sind Chatnachrichten und Agentenläufe.",
         "title": "Benutzer"
       }
     },
@@ -8873,26 +8874,8 @@
             "header": "Benutzer"
           }
         },
-        "empty": {
-          "description": "Keine Nutzung entspricht den aktuellen Filtern."
-        },
-        "filters": {
-          "allFlows": {
-            "label": "Alle Flows"
-          },
-          "allModels": {
-            "label": "Alle Modelle"
-          }
-        },
         "row": {
           "ariaLabel": "Nutzungsdetails für {email} anzeigen"
-        },
-        "rowCount": {
-          "label": "{count, plural, one {# Benutzer} other {# Benutzer}}"
-        },
-        "search": {
-          "ariaLabel": "Benutzer nach E-Mail-Adresse suchen",
-          "placeholder": "Benutzer nach E-Mail-Adresse suchen…"
         }
       },
       "playgroundNote": {

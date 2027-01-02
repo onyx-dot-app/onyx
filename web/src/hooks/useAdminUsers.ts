@@ -20,6 +20,7 @@ function toUserRow(snapshot: FullUserSnapshot): UserRow {
     is_active: snapshot.is_active,
     is_scim_synced: snapshot.is_scim_synced,
     personal_name: snapshot.personal_name,
+    preferred_name: snapshot.preferred_name,
     profile_image_file_id: snapshot.profile_image_file_id,
     created_at: snapshot.created_at,
     updated_at: snapshot.updated_at,

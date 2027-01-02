@@ -471,6 +471,14 @@ export default function UsageReports() {
     itemSelector: "[data-usage-report] a",
   });
   const { gridRef } = search;
+  // The field focuses itself when it mounts, but a click loses that focus:
+  // the tab opens on mouse down, and the browser then moves focus to the
+  // tab. A frame later the click is over.
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => search.focusSearch());
+    return () => cancelAnimationFrame(frame);
+    // Once, when the tab mounts.
+  }, []);
   const [requesting, setRequesting] = useState(false);
   const [requestedReportId, setRequestedReportId] = useState<string | null>(
     null
@@ -660,7 +668,7 @@ export default function UsageReports() {
             hasMatches={matchingReports.length > 0 || shownJobs.length > 0}
             item={t("reports.search.item")}
             emptyDescription={t("reports.empty.description")}
-            quiet
+            fillPage={false}
           >
             <Section
               ref={gridRef}
