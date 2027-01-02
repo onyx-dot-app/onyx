@@ -74,7 +74,7 @@ interface AuthCheckResult {
 }
 
 /** With `signedIn`, an anonymous user also goes to the login page: the page
- * holds the user's own settings, which an anonymous user does not have. */
+ * holds what only a signed-in user has, such as settings or hosted pages. */
 export async function requireAuth({
   signedIn = false,
 }: { signedIn?: boolean } = {}): Promise<AuthCheckResult> {

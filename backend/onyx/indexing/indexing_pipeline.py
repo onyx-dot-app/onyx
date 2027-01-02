@@ -2,7 +2,7 @@ import time
 from collections import defaultdict
 from collections.abc import Callable, Generator, Iterator
 from contextlib import ExitStack, contextmanager
-from typing import NamedTuple, Protocol
+from typing import NamedTuple
 
 import sentry_sdk
 from pydantic import BaseModel, ConfigDict
@@ -51,7 +51,7 @@ from onyx.db.document import (
     without_connector_owned_files,
 )
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
-from onyx.db.enums import AccessType, HookPoint
+from onyx.db.enums import AccessType, CCPairRole, HookPoint
 from onyx.db.hierarchy import link_hierarchy_nodes_to_documents
 from onyx.db.index_attempt_metrics import (
     IndexAttemptStage,
@@ -133,6 +133,7 @@ from onyx.utils.logger import setup_logger
 from onyx.utils.postgres_sanitization import sanitize_documents_for_postgres
 from onyx.utils.threadpool_concurrency import run_functions_tuples_in_parallel
 from onyx.utils.timing import log_function_time
+from onyx.utils.variable_functionality import fetch_ee_implementation_or_noop
 from shared_configs.configs import MULTI_TENANT
 
 logger = setup_logger()
@@ -211,14 +212,6 @@ class ChunkEmbeddingResult(BaseModel):
     connector_failures: list[ConnectorFailure]
 
 
-class IndexingPipelineProtocol(Protocol):
-    def __call__(
-        self,
-        document_batch: list[Document],
-        index_attempt_metadata: IndexAttemptMetadata,
-    ) -> IndexingPipelineResult: ...
-
-
 def _upsert_documents_in_db(
     documents: list[Document],
     index_attempt_metadata: IndexAttemptMetadata,
@@ -260,6 +253,7 @@ def _upsert_documents_in_db(
         db_session,
         document_metadata_list,
         source=documents[0].source if documents else None,
+        keep_existing_parent=cc_pair is not None and cc_pair.role == CCPairRole.USER,
     )
 
     upsert_document_tags_batch(
@@ -804,11 +798,21 @@ def index_doc_batch_prepare(
         len(documents),
     )
 
-    upsert_document_by_connector_credential_pair(
+    new_row_ids = upsert_document_by_connector_credential_pair(
         db_session,
         index_attempt_metadata.connector_id,
         index_attempt_metadata.credential_id,
         document_ids,
+    )
+    # Personal index: a user pair that holds a document again (a re-grant)
+    # loses the REVOKED answer that would hide it for the rest of its TTL.
+    fetch_ee_implementation_or_noop(
+        "onyx.personal_index.revocation", "forget_revoked_answers_for_new_rows"
+    )(
+        db_session,
+        index_attempt_metadata.connector_id,
+        index_attempt_metadata.credential_id,
+        new_row_ids,
     )
 
     # Link hierarchy nodes to documents for sources where pages can be both

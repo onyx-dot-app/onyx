@@ -17,7 +17,7 @@ const mockRouter = {
   replace: jest.fn() as jest.Mock,
   refresh: jest.fn() as jest.Mock,
 };
-const MOCK_QUERY_KEYS = ["session_id", "portal_return", "retry_upgrade"];
+const MOCK_QUERY_KEYS = ["session_id", "portal_return"];
 const mockSearchParams = {
   get: jest.fn() as jest.Mock,
   toString: (): string =>
@@ -112,6 +112,7 @@ jest.mock("@/lib/billing", () => ({
   useBillingInformation: jest.fn(),
   useLicense: jest.fn(),
   hasActiveSubscription: jest.fn().mockReturnValue(false),
+  canRenewSubscription: jest.fn().mockReturnValue(false),
   claimLicense: (...args: unknown[]) => mockClaimLicense(...args),
 }));
 
@@ -124,6 +125,9 @@ import BillingPage from "./page";
 import { useBillingInformation, useLicense } from "@/lib/billing";
 
 function setupHooks() {
+  // The real refresh is an SWR mutate, which returns a promise.
+  mockRefreshBilling.mockResolvedValue(undefined);
+  mockRefreshLicense.mockResolvedValue(undefined);
   (useBillingInformation as jest.Mock).mockReturnValue({
     data: null,
     isLoading: false,

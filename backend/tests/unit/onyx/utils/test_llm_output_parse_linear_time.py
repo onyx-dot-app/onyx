@@ -193,6 +193,40 @@ def test_overlapping_braces_keep_the_nested_call() -> None:
     assert [c.arguments for c in calls] == [{"queries": ["ok"]}]
 
 
+def test_call_after_many_quoted_closing_braces() -> None:
+    call = '{"name":"internal_search","arguments":{"queries":["ok"]}}'
+    text = '{"x":"}"' * 200 + call + "}" * 200
+    assert [c.arguments for c in _recover(text)] == [{"queries": ["ok"]}]
+
+
+def test_call_between_deep_wrappers_and_nested_arguments() -> None:
+    metadata = '{"x":' * 100 + "0" + "}" * 100
+    call = (
+        '{"name":"internal_search","arguments":{"queries":["ok"],"metadata":'
+        + metadata
+        + "}}"
+    )
+    text = '{"wrapped":' * 8 + call + "}" * 8
+    with patch("onyx.utils.text_processing.json.loads", wraps=json.loads) as loads:
+        calls = _recover(text)
+
+    assert [c.arguments["queries"] for c in calls] == [["ok"]]
+    assert sum(len(c.args[0]) for c in loads.call_args_list) <= 16 * len(text)
+
+
+def test_arguments_beyond_model_depth_do_not_drop_a_later_call() -> None:
+    metadata = '{"x":' * 400 + "0" + "}" * 400
+    first = (
+        '{"name":"internal_search","arguments":{"queries":["deep"],"metadata":'
+        + metadata
+        + "}}"
+    )
+    second = '{"name":"internal_search","arguments":{"queries":["ok"]}}'
+    text = '{"wrapped":' * 8 + first + "}" * 8 + " " + second
+
+    assert [c.arguments for c in _recover(text)] == [{"queries": ["ok"]}]
+
+
 @pytest.mark.parametrize("depth", [40, 400, 4_000])
 def test_deeply_nested_call_has_bounded_decode_work(depth: int) -> None:
     call = '{"name":"internal_search","arguments":{"queries":["ok"]}}'

@@ -568,7 +568,7 @@ class TestChannelChecksWithOrgAdmin:
         The check helper raises that failure as a validation error."""
         bot_auth = gateway.check_auth.return_value
 
-        def check_auth() -> SlackAuthTestResponse:
+        def check_auth(fast: bool = False) -> SlackAuthTestResponse:  # noqa: ARG001
             if gateway.check_org_admin_auth.called:
                 raise slack_error(error)
             return bot_auth

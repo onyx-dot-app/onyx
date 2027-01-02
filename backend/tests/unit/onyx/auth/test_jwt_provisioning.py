@@ -76,6 +76,9 @@ async def test_get_or_create_user_updates_expiry(
             assert email_arg == email
             return existing_user
 
+        async def claim_unverified_account(self, user: MagicMock) -> MagicMock:
+            return user
+
     monkeypatch.setattr(users_module, "UserManager", StubUserManager)
     monkeypatch.setattr(
         users_module,
@@ -216,6 +219,9 @@ async def test_get_or_create_user_provisions_new_user(
 
         async def get_by_email(self, _email: str) -> MagicMock:
             raise users_module.exceptions.UserNotExists()
+
+        async def claim_unverified_account(self, user: MagicMock) -> MagicMock:
+            return user
 
         async def create(self, user_create, safe=False, request=None):  # noqa: ARG002
             recorded["user_create"] = user_create

@@ -33,6 +33,7 @@ from sqlalchemy import (
     or_,
     select,
     text,
+    tuple_,
     update,
 )
 from sqlalchemy.dialects.postgresql import insert
@@ -45,7 +46,11 @@ from onyx.db.enums import (
     CapabilityCheckTrigger,
     CapabilityReportRunStatus,
 )
-from onyx.db.models import CapabilityCheckRun, CredentialCapabilityReportRow
+from onyx.db.models import (
+    CapabilityCheckRun,
+    Connector,
+    CredentialCapabilityReportRow,
+)
 
 STALE_RUN_ERROR = "The run did not finish before its time ran out."
 
@@ -551,6 +556,43 @@ def get_capability_report_row(
     else:
         stmt = stmt.where(CredentialCapabilityReportRow.connector_id == connector_id)
     return db_session.scalars(stmt).one_or_none()
+
+
+def get_capability_report_rows_by_pair_keys(
+    db_session: Session,
+    keys: list[tuple[int, int]],
+) -> dict[tuple[int, int], CredentialCapabilityReportRow]:
+    """Returns connector-scoped report rows keyed by ``(credential_id, connector_id)``."""
+    if not keys:
+        return {}
+    rows = db_session.scalars(
+        select(CredentialCapabilityReportRow).where(
+            tuple_(
+                CredentialCapabilityReportRow.credential_id,
+                CredentialCapabilityReportRow.connector_id,
+            ).in_(keys)
+        )
+    ).all()
+    return {
+        (row.credential_id, row.connector_id): row
+        for row in rows
+        if row.connector_id is not None
+    }
+
+
+def get_connector_configs_by_ids(
+    db_session: Session,
+    connector_ids: list[int],
+) -> dict[int, dict[str, Any]]:
+    """Returns ``connector_specific_config`` per connector ID in one query."""
+    if not connector_ids:
+        return {}
+    rows = db_session.execute(
+        select(Connector.id, Connector.connector_specific_config).where(
+            Connector.id.in_(connector_ids)
+        )
+    )
+    return dict(rows.tuples().all())
 
 
 def get_capability_report_rows_for_source(

@@ -392,6 +392,18 @@ function InputPadder({ ref, ...props }: InputPadderProps) {
   return <div ref={ref} {...props} className="p-2 w-full" />;
 }
 
+type InputColumnsProps = WithoutStyles<React.HTMLAttributes<HTMLDivElement>> & {
+  ref?: React.Ref<HTMLDivElement>;
+};
+
+/**
+ * Vertical inputs side by side: each child is a column of equal width, 0.25rem
+ * from the next, with the titles on one line.
+ */
+function InputColumns({ ref, ...props }: InputColumnsProps) {
+  return <div ref={ref} {...props} className="opal-input-columns" />;
+}
+
 export {
   Label,
   type LabelProps,
@@ -407,4 +419,6 @@ export {
   InputDivider,
   InputPadder,
   type InputPadderProps,
+  InputColumns,
+  type InputColumnsProps,
 };

@@ -16,38 +16,37 @@ _STARTUP_SECONDS = 60
 _POLL_SECONDS = 0.2
 
 
-def _free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return int(sock.getsockname()[1])
-
-
 def start_mock_server(
     config: dict[str, Any] | None = None,
 ) -> tuple[subprocess.Popen[bytes], str]:
     """Starts the mock server on a free port and waits until it answers.
     The caller stops the process."""
-    port = _free_port()
     env = dict(os.environ)
     if config:
         env["MOCK_SHAREPOINT_CONFIG"] = json.dumps(config)
-    process = subprocess.Popen(
-        [
-            sys.executable,
-            "-m",
-            "uvicorn",
-            "mock_sharepoint.app:app",
-            "--app-dir",
-            str(_APP_DIR),
-            "--port",
-            str(port),
-            "--log-level",
-            "warning",
-            "--timeout-keep-alive",
-            "120",
-        ],
-        env=env,
-    )
+    # The server gets a bound socket. If it got only a port number, a server of
+    # another test process could take the port first and answer in its place.
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "uvicorn",
+                "mock_sharepoint.app:app",
+                "--app-dir",
+                str(_APP_DIR),
+                "--fd",
+                str(sock.fileno()),
+                "--log-level",
+                "warning",
+                "--timeout-keep-alive",
+                "120",
+            ],
+            env=env,
+            pass_fds=[sock.fileno()],
+        )
     url = f"http://127.0.0.1:{port}"
     deadline = time.monotonic() + _STARTUP_SECONDS
     while time.monotonic() < deadline:

@@ -111,10 +111,6 @@ def harness() -> Generator[_SignupHarness, None, None]:
         ):
             stack.enter_context(patch(target, value))
         stack.enter_context(patch(f"{_MODULE}.run_alembic_migrations", MagicMock()))
-        # Stripe seat billing is not under test.
-        stack.enter_context(
-            patch("ee.onyx.server.tenants.billing.enforce_cloud_seat_limit")
-        )
         try:
             yield harness
         finally:
@@ -156,7 +152,7 @@ def _create_path(
     tenant_id = harness.new_tenant()
 
     async def fake_create_tenant(email: str, referral_source: str | None) -> str:  # noqa: ARG001
-        add_users_to_tenant([email], tenant_id)
+        add_users_to_tenant([email], tenant_id, is_new_tenant=True)
         return tenant_id
 
     patches: list[AbstractContextManager[object]] = [

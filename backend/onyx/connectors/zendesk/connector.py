@@ -31,10 +31,12 @@ from onyx.connectors.models import (
 )
 from onyx.connectors.zendesk.access import (
     access_enabled,
+    email_in_domains,
     get_article_access,
     get_ticket_access,
     grants_end_users,
     has_internal_note,
+    normalize_email_domains,
     read_brand_members,
 )
 from onyx.connectors.zendesk.models import (
@@ -311,9 +313,13 @@ class ZendeskConnector(
         content_type: str = "articles",
         calls_per_minute: int | None = None,
         grant_end_users: bool = False,
+        permission_email_domains: list[str] | None = None,
     ) -> None:
         self.content_type = content_type
         self.grant_end_users = grant_end_users
+        self.permission_email_domains: frozenset[str] | None = normalize_email_domains(
+            permission_email_domains
+        )
         self.subdomain = ""
         self.content_tags: dict[str, str] = {}
         self.calls_per_minute = calls_per_minute
@@ -388,7 +394,7 @@ class ZendeskConnector(
                         raise
                     comments = None
             internal_note = comments is None or has_internal_note(comments)
-        return get_ticket_access(
+        access: ExternalAccess | None = get_ticket_access(
             self.subdomain,
             ticket,
             users,
@@ -396,6 +402,17 @@ class ZendeskConnector(
             organizations,
             self._brand_members(),
             internal_note,
+        )
+        if access is None or self.permission_email_domains is None:
+            return access
+        return access.model_copy(
+            update={
+                "external_user_emails": {
+                    email
+                    for email in access.external_user_emails
+                    if email_in_domains(email, self.permission_email_domains)
+                }
+            }
         )
 
     @override

@@ -87,7 +87,9 @@ def _run(
 
 def _grid_gateway() -> MagicMock:
     gateway = coherent_gateway()
-    gateway.check_auth.return_value = SlackAuthTestResponse(ok=True, enterprise_id="E1")
+    gateway.check_auth.return_value = SlackAuthTestResponse(
+        ok=True, enterprise_id="E1", is_enterprise_install=True
+    )
     gateway.list_teams.side_effect = page_side_effect(
         SlackTeamsPage(
             teams=[{"id": "T1", "name": "Acme"}, {"id": "T2", "name": "Labs"}]

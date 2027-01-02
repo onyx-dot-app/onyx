@@ -80,7 +80,6 @@ Required:
 
 Optional:
 
-- `custom_display_name` (String, Deprecated) Deprecated: use `display_name`. Sets the same name.
 - `display_name` (String) The name the model shows. Unset, Onyx keeps the saved name, or gives a new model its suggested name.
 - `is_enabled` (Boolean) Whether the model is enabled on this provider, so model pickers show it. Each picker also filters by capability. Defaults to `true`.
 - `is_visible` (Boolean, Deprecated) Deprecated: use `is_enabled`. Sets the same value.

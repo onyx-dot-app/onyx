@@ -1,20 +1,5 @@
 import { fetchErrorWithDetail } from "@/lib/fetcher";
-import type {
-  Connector,
-  ConnectorBase,
-  ConnectorSnapshot,
-} from "@/lib/connectors/types";
-export async function fetchConnectors(
-  credential_id: number
-): Promise<ConnectorSnapshot[]> {
-  const url = `/api/manage/admin/connector?credential=${credential_id}`;
-  const response = await fetch(url);
-  if (!response.ok) {
-    throw new Error(`Failed to fetch connectors: ${await response.text()}`);
-  }
-  const connectors: ConnectorSnapshot[] = await response.json();
-  return connectors;
-}
+import type { Connector, ConnectorBase } from "@/lib/connectors/types";
 
 /** Creates a connector. A refused create throws a `FetchError` whose message
  * is the server's reason. */
@@ -69,19 +54,6 @@ export async function updateConnectorCredentialPairProperty(
       value: value,
     }),
   });
-}
-
-export async function updateConnector<T>(
-  connector: Connector<T>
-): Promise<Connector<T>> {
-  const response = await fetch(`/api/manage/admin/connector/${connector.id}`, {
-    method: "PATCH",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(connector),
-  });
-  return await response.json();
 }
 
 export async function runConnector(

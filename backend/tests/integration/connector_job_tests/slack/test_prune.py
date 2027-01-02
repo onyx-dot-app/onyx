@@ -22,26 +22,34 @@ from tests.integration.common_utils.test_models import (
     DATestCredential,
     DATestUser,
 )
+from tests.integration.connector_job_tests.slack.conftest import (
+    SLACK_ADMIN_EMAIL,
+    SLACK_TEST_USER_1_EMAIL,
+)
 from tests.integration.connector_job_tests.slack.slack_api_utils import SlackManager
 
 
-@pytest.mark.xfail(reason="flaky - see DAN-986 for details", strict=False)
+@pytest.mark.skipif(
+    os.environ.get("RUN_EE_TESTS", "").lower() != "true",
+    reason="Permission sync is enterprise only",
+)
 def test_slack_prune(
     reset: None,  # noqa: ARG001
-    slack_test_setup: tuple[ChannelType, ChannelType],
+    slack_perm_sync_test_setup: tuple[ChannelType, ChannelType],
 ) -> None:
-    public_channel, private_channel = slack_test_setup
+    public_channel, private_channel = slack_perm_sync_test_setup
 
     # Creating an admin user (first user created is automatically an admin)
     admin_user: DATestUser = UserManager.create(
-        email="admin@example.com",
+        email=SLACK_ADMIN_EMAIL,
     )
 
     test_user_1: DATestUser = UserManager.create(
-        email="test_user_1@example.com",
+        email=SLACK_TEST_USER_1_EMAIL,
     )
 
-    slack_client = SlackManager.get_slack_client(os.environ["SLACK_BOT_TOKEN"])
+    bot_token = os.environ["SLACK_BOT_TOKEN_TEST_SPACE"]
+    slack_client = SlackManager.get_slack_client(bot_token)
     email_id_map = SlackManager.build_slack_user_email_id_map(slack_client)
     admin_user_id = email_id_map[admin_user.email]
 
@@ -51,7 +59,7 @@ def test_slack_prune(
     credential: DATestCredential = CredentialManager.create(
         source=DocumentSource.SLACK,
         credential_json={
-            "slack_bot_token": os.environ["SLACK_BOT_TOKEN"],
+            "slack_bot_token": bot_token,
         },
         user_performing_action=admin_user,
     )
@@ -61,8 +69,9 @@ def test_slack_prune(
         source=DocumentSource.SLACK,
         connector_specific_config={
             "channels": [public_channel["name"], private_channel["name"]],
+            "include_bot_messages": True,
         },
-        access_type=AccessType.PUBLIC,
+        access_type=AccessType.SYNC,
         groups=[],
         user_performing_action=admin_user,
     )
@@ -128,6 +137,8 @@ def test_slack_prune(
         cc_pair=cc_pair,
         after=before,
         user_performing_action=admin_user,
+        should_wait_for_group_sync=False,
+        should_wait_for_index_sync=False,
     )
 
     onyx_doc_message_strings = DocumentSearchManager.search_documents(

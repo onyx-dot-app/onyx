@@ -15,7 +15,7 @@ Multiline text field on the shared `.opal-input` chrome. Accepts standard textar
 | `autoResize`   | `boolean`           | `false`     | Grow with content between `rows` and `maxRows`, disables manual resizing                                                                                                                                  |
 | `maxRows`      | `number`            | —           | Row cap for `autoResize`, content beyond it scrolls                                                                                                                                                       |
 | `resizable`    | `boolean`           | `true`      | Manual vertical resize handle, ignored with `autoResize`                                                                                                                                                  |
-| `rightSection` | `ReactNode`         | —           | Slot pinned to the top-right inside the field                                                                                                                                                             |
+| `rightSection` | `ReactNode`         | —           | Slot over the top-right corner of the field; the text keeps clear of it                                                                                                                                                          |
 | `mono`         | `boolean`           | `false`     | Monospace text (`font-main-ui-mono`), for code or queries                                                                                                                                                 |
 
 Inside `InputHorizontal` or `InputVertical`, the row's `disabled` sets the

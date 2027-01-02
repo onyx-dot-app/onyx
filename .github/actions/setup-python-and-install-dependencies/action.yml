@@ -8,6 +8,17 @@ inputs:
     description: "Python version to install. Defaults to 3.13; consumers still on an older runtime (e.g. services pinned to 3.11) can override."
     required: false
     default: "3.13"
+  cache:
+    description: >-
+      "shared": the RunsOn S3 cache, which all runs of the repository share (the GitHub cache on
+      GitHub-hosted runners). "branch": the branch-scoped GitHub cache. Jobs with secrets or
+      `id-token: write` use "branch".
+    required: false
+    default: "shared"
+  save-branch-cache:
+    description: "Save the venv to the branch cache on main. Only python-cache.yml sets it: the GitHub cache holds 10 GB."
+    required: false
+    default: "false"
 runs:
   using: "composite"
   steps:
@@ -52,7 +63,16 @@ runs:
     # restores a venv built for the same architecture and requirement files.
     - name: Restore venv
       id: venv-cache
+      if: inputs.cache == 'shared'
       uses: runs-on/cache/restore@a5f51d6f3fece787d03b7b4e981c82538a0654ed
+      with:
+        path: ${{ runner.temp }}/venv
+        key: ${{ runner.os }}-${{ runner.arch }}-venv-v2-${{ steps.python.outputs.python-version }}-${{ steps.req-hash.outputs.set_id }}-${{ steps.req-hash.outputs.hash }}
+
+    - name: Restore venv from the branch cache
+      id: branch-venv-cache
+      if: inputs.cache == 'branch'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
       with:
         path: ${{ runner.temp }}/venv
         key: ${{ runner.os }}-${{ runner.arch }}-venv-v2-${{ steps.python.outputs.python-version }}-${{ steps.req-hash.outputs.set_id }}-${{ steps.req-hash.outputs.hash }}
@@ -65,7 +85,7 @@ runs:
     # the cache and forces a full re-download from PyPI on the next run.
     - name: Restore uv cache
       id: uv-cache
-      if: steps.venv-cache.outputs.cache-hit != 'true'
+      if: inputs.cache == 'shared' && steps.venv-cache.outputs.cache-hit != 'true'
       uses: runs-on/cache/restore@a5f51d6f3fece787d03b7b4e981c82538a0654ed
       with:
         path: ~/.cache/uv
@@ -76,7 +96,7 @@ runs:
     - name: Create virtual environment
       shell: bash
       env:
-        VENV_CACHE_HIT: ${{ steps.venv-cache.outputs.cache-hit }}
+        VENV_CACHE_HIT: ${{ steps.venv-cache.outputs.cache-hit || steps.branch-venv-cache.outputs.cache-hit }}
         VENV_DIR: ${{ runner.temp }}/venv
       run: | # zizmor: ignore[github-env]
         if [[ "$VENV_CACHE_HIT" == "true" ]]; then
@@ -98,7 +118,9 @@ runs:
       env:
         REQUIREMENTS: ${{ inputs.requirements }}
         # Compile only when this job saves the venv to the cache.
-        UV_COMPILE_BYTECODE: ${{ steps.venv-cache.outputs.cache-hit != 'true' && '1' || '0' }}
+        UV_COMPILE_BYTECODE: >-
+          ${{ (inputs.cache == 'shared' && steps.venv-cache.outputs.cache-hit != 'true' ||
+          inputs.save-branch-cache == 'true' && steps.branch-venv-cache.outputs.cache-hit != 'true') && '1' || '0' }}
       run: |
         # --require-hashes refuses to install any artifact whose hash isn't
         # listed in the requirements file, so installs can only land on the
@@ -122,14 +144,23 @@ runs:
         "${cmd[@]}"
 
     - name: Save venv
-      if: steps.venv-cache.outputs.cache-hit != 'true'
+      if: inputs.cache == 'shared' && steps.venv-cache.outputs.cache-hit != 'true'
       uses: runs-on/cache/save@a5f51d6f3fece787d03b7b4e981c82538a0654ed
       with:
         path: ${{ runner.temp }}/venv
         key: ${{ steps.venv-cache.outputs.cache-primary-key }}
 
+    - name: Save venv to the branch cache
+      if: >-
+        inputs.cache == 'branch' && inputs.save-branch-cache == 'true' &&
+        github.ref == 'refs/heads/main' && steps.branch-venv-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+      with:
+        path: ${{ runner.temp }}/venv
+        key: ${{ steps.branch-venv-cache.outputs.cache-primary-key }}
+
     - name: Save uv cache
-      if: steps.venv-cache.outputs.cache-hit != 'true' && steps.uv-cache.outputs.cache-hit != 'true'
+      if: inputs.cache == 'shared' && steps.venv-cache.outputs.cache-hit != 'true' && steps.uv-cache.outputs.cache-hit != 'true'
       uses: runs-on/cache/save@a5f51d6f3fece787d03b7b4e981c82538a0654ed
       with:
         path: ~/.cache/uv

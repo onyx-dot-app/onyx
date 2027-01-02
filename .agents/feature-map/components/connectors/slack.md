@@ -82,8 +82,13 @@ older messages still need a Full Re-index.
 
 **Org Admin adds.** With an Org Admin token, the first step of an attempt
 that starts a new channel list searches the private channels of the bot's Grid
-workspaces (`admin.conversations.search`). There is no search when the Org
-Admin sign-in gives no bot user id or Slack lists no workspace for the bot
+workspaces (`admin.conversations.search`). The bot's Grid workspaces come from
+`connectors/slack/connector.py:list_token_teams`: `auth.teams.list` for an
+install on the whole org, and the bot's own workspace from `auth.test` for an
+app installed to one workspace of the org, for which `auth.teams.list` lists
+none. Every Grid workspace lookup (validation, checks, metadata, doc sync) goes
+through it. There is no search when the Org Admin sign-in gives no bot user id
+or the bot has no Grid workspace
 (`connectors/slack/connector.py:SlackConnector._org_private_channels_to_join`).
 There is also none when **Channels** has only ids and the bot lists each one:
 an id names one channel, so no private channel is missing. The search gets 20
@@ -228,3 +233,10 @@ response body, so a failed check shows them as Error Details.
 
 - Unit tests: `backend/tests/unit/onyx/connectors/slack/`.
 - Daily tests against a live workspace: `backend/tests/daily/connectors/slack/`.
+- Tests against the live Enterprise Grid test org, in four setups (a workspace
+  install and an org install, each with and without an Org Admin token):
+  `backend/tests/daily/connectors/slack_grid/`. The read-only tests run when the
+  Slack connector changes.
+  `backend/tests/daily/connectors/slack_grid/test_slack_grid_org_admin_adds.py`
+  adds a bot to a private channel and removes it again, so it runs on the daily
+  schedule only.

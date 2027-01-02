@@ -7,6 +7,8 @@ const DEFAULT_TIMEOUT_MS = 15_000;
 const MAX_SNAPSHOT_CHARS = 20_000;
 const MAX_TABS = 8;
 const POLL_MS = 100;
+// Time that a child frame has to answer one text check
+const FRAME_ANSWER_MS = 1_000;
 // User input in a tab holds it this long after the last input.
 const HUMAN_HOLD_MS = 3_000;
 // Input events up to this long after an agent dispatch are the agent's.
@@ -662,11 +664,8 @@ const mouse = (ctx, type, { x, y }, extra = {}) => input(ctx, "Input.dispatchMou
 
 // ---- the agent's cursor ----
 
-// The cursor's glide takes longer for longer moves; a click waits a moment
-// after it lands, so the user sees where it clicks.
 const CURSOR_MIN_GLIDE_MS = 250;
 const CURSOR_MAX_GLIDE_MS = 650;
-const CURSOR_CLICK_LEAD_MS = 120;
 // A visible scroll goes out in steps of about this size, this far apart.
 const SCROLL_STEP_PX = 40;
 const SCROLL_MAX_STEPS = 16;
@@ -693,9 +692,7 @@ const CURSOR_WORLD = "onyx-cursor";
 // Draws the agent's cursor in the page's top document, in a closed shadow
 // root that the page's styles do not reach. It takes no pointer input, so
 // hit tests and input pass through it, and it is aria-hidden, so snapshots
-// leave it out. Returns whether the page shows and the cursor glides, so the
-// driver waits for the glide only then. "remove" only acts on a cursor that
-// exists.
+// leave it out. "remove" only acts on an existing cursor.
 const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   let cursor = globalThis.__onyxCursor;
   const alive = !!cursor && cursor.host.isConnected;
@@ -844,7 +841,7 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   clearTimeout(cursor.idle);
   cursor.idle = setTimeout(remove, ${GLOW_TTL_MS});
   // "glow" shows the frame only: the agent works in the page without the pointer
-  if (phase === "glow") return { visible: document.visibilityState === "visible", wait: 0 };
+  if (phase === "glow") return { visible: document.visibilityState === "visible" };
   mark.setAttribute("fill", edge);
   ring.style.borderColor = fill;
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -858,7 +855,6 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
   }
   const from = cursor.at ?? { x, y };
   const distance = Math.hypot(x - from.x, y - from.y);
-  // "jump" moves without a glide: the input does not wait for one
   const glides = cursor.placed && !still && phase === "move" && distance > 1;
   // Longer moves take longer, within ${CURSOR_MIN_GLIDE_MS} to ${CURSOR_MAX_GLIDE_MS} ms.
   const glideMs = glides
@@ -890,8 +886,7 @@ const CURSOR_SCRIPT = `function (phase, x, y, fromX, fromY) {
       { duration: 220, easing: "ease-out" }
     );
   }
-  if (document.visibilityState !== "visible") return { visible: false, wait: 0 };
-  return { visible: true, wait: phase === "click" ? ${CURSOR_CLICK_LEAD_MS} : glideMs };
+  return { visible: document.visibilityState === "visible" };
 }`;
 
 /** Run the cursor script in its own world of the tab's top document, for
@@ -986,13 +981,11 @@ function refreshGlows() {
   }
 }
 
-/** Show the agent's cursor at the point. When the user can see the tab and
- * `glide` is set, wait for the glide, so they can follow it to the input.
- * Returns whether the user can see the tab. */
+/** Show the cursor without waiting for animation. Return whether the tab is visible. */
 async function showCursor(ctx, point, phase, { glide: wantGlide = true } = {}) {
   const state = stateOf(ctx.tabId);
   // Focus emulation makes a tab behind another one report itself visible:
-  // only the active tab gets the glide wait.
+  // only the active tab gets the glide.
   const front = (await chrome.tabs.get(ctx.tabId).catch(() => null))?.active === true;
   const glide = wantGlide && front;
   const from = state.cursorAt;
@@ -1006,8 +999,6 @@ async function showCursor(ctx, point, phase, { glide: wantGlide = true } = {}) {
     limit
   );
   if (typeof shown !== "object" || !shown) return false;
-  if (glide && shown.wait > 0)
-    await sleep(Math.min(shown.wait, Math.max(ctx.deadline - Date.now() - CURSOR_INPUT_RESERVE_MS, 0)));
   return front && shown.visible === true;
 }
 
@@ -1109,9 +1100,65 @@ async function navigateTab(grant, tabId, target, readiness, deadline) {
   await waitForReady(tabId, readiness, deadline);
 }
 
+// Keep page text inside the isolated world. A navigation destroys the handle.
+const WATCH_CHANGE = `(() => {
+  const read = () => (document.body?.innerText ?? "").slice(0, 20000);
+  const before = read();
+  return (budget) => new Promise(resolve => {
+    const changed = () => {
+      const text = read();
+      if (text === before || document.querySelector('[aria-busy="true"], progress:not([value])')) return false;
+      return !text.split("\\n").some(line => /^(loading|processing|saving|please wait)[.… ]*$/i.test(line.trim()));
+    };
+    if (changed()) return resolve();
+    const observer = new MutationObserver(() => { if (changed()) finish(); });
+    const finish = () => { observer.disconnect(); clearTimeout(timer); resolve(); };
+    const timer = setTimeout(finish, budget);
+    observer.observe(document, { subtree: true, childList: true, characterData: true,
+      attributes: true, attributeFilter: ["aria-busy", "hidden", "open"] });
+  });
+})()`;
+
+async function startWatch(tabId) {
+  const frameId = stateOf(tabId).mainFrameId;
+  if (!frameId) return;
+  const world = await send(tabId, "Page.createIsolatedWorld", { frameId, worldName: WORLD });
+  const { result } = await send(tabId, "Runtime.evaluate", { expression: WATCH_CHANGE, contextId: world.executionContextId });
+  return result.objectId;
+}
+
+async function watchChange(tabId, deadline) {
+  const setup = startWatch(tabId).catch(() => null);
+  const handle = await Promise.race([setup, sleep(Math.min(100, (deadline - Date.now()) / 4))]);
+  if (!handle) void setup.then((objectId) => {
+    if (objectId) void send(tabId, "Runtime.releaseObject", { objectId }).catch(() => null);
+  });
+  return handle;
+}
+
+/** A quoted tree value without its quotes. `quote` escapes only quote marks. */
+const unquote = (text) => (/^"(?:[^"\\]|\\.)*"$/.test(text) ? text.slice(1, -1).replace(/\\"/g, '"') : text);
+
+/** The names and text of a snapshot's page tree, without its header, roles, attributes and properties. */
+const pageTreeText = (snapshot) =>
+  snapshot
+    .slice(snapshot.indexOf("\n\n") + 2)
+    .split("\n")
+    .filter((line) => !/^\s*- \//.test(line))
+    .map((line) => {
+      // A line is "- role", an optional quoted name, [attributes], then ": text".
+      const rest = line.replace(/^\s*- [^\s:"]+/, "");
+      const parts = /^\s*("(?:[^"\\]|\\.)*")?(?:\s*\[[^\]]*\])*\s*(?::\s?(.*))?$/.exec(rest);
+      return parts ? `${unquote(parts[1] ?? "")} ${unquote(parts[2] ?? "")}` : rest;
+    })
+    .join("\n");
+
 // ---- methods ----
 
 const optString = (params, key) => (typeof params[key] === "string" ? params[key] : undefined);
+// Time that an observed action keeps to return its result before the command deadline.
+const OBSERVATION_RETURN_MS = 250;
+
 const optNumber = (params, key) => (typeof params[key] === "number" ? params[key] : undefined);
 
 /**
@@ -1123,7 +1170,74 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
   const timeoutMs = Math.min(optNumber(params, "timeoutMs") ?? DEFAULT_TIMEOUT_MS, 60_000);
   // The server stops waiting at the command's deadline; so does the call.
   const deadline = Math.min(Date.now() + timeoutMs, commandDeadline, grant.expires_at * 1000);
-  const result = async (tabId, extra = {}) => ({ tab: await tabJson(grant, tabId), ...extra });
+  const result = async (tabId, extra = {}) => {
+    const observed = method !== "snapshot" && (params.observe || params.waitForText != null);
+    let tab;
+    try {
+      tab = await tabJson(grant, tabId);
+    } catch (error) {
+      if (!observed) throw error;
+      // The action can close its own tab after its write ran.
+      return { ...extra, observationError: "Action completed. Check the page with browser_snapshot before acting again." };
+    }
+    if (!observed) return { tab, ...extra };
+    const reply = { tab, ...extra, actionCompleted: true };
+    // A newly opened tab has joined the grant in storage. This call still has the original copy.
+    const target = { ...grant, current: tabId };
+    // The action selected its tab. A read that ends after the reply must not select it again.
+    const observeHooks = { ...hooks, setCurrent: async () => {} };
+    // The relay ends the command at `deadline`; the result must reach it first.
+    const observeBy = deadline - OBSERVATION_RETURN_MS;
+    const observe = async () => {
+      let timedOut = false;
+      if (params.waitForText != null) {
+        // Keep part of the action's budget for evidence when the text never appears.
+        const remaining = observeBy - Date.now();
+        const waitUntil = observeBy - Math.min(500, Math.floor(remaining / 5));
+        try {
+          await call(
+            target,
+            "waitFor",
+            { text: params.waitForText, timeoutMs: Math.max(1, waitUntil - Date.now()) },
+            observeHooks,
+            waitUntil
+          );
+        } catch (error) {
+          if (error?.code !== "timeout") throw error;
+          timedOut = true;
+        }
+      }
+      const snapshot = await call(target, "snapshot", {}, observeHooks, observeBy);
+      // A text wait reads innerText, which leaves out shadow roots; the page tree is what the agent gets.
+      if (!timedOut || pageTreeText(String(snapshot.text ?? "")).includes(params.waitForText))
+        return {
+          ...reply,
+          ...snapshot,
+          observationStatus: "observed",
+          ...(params.waitForText == null ? {} : { expectedTextFound: true }),
+        };
+      return {
+        ...reply,
+        ...snapshot,
+        observationStatus: "condition_timeout",
+        expectedTextFound: false,
+        observationError:
+          "Action completed. The wait expired. Check the current page below before acting. Do not repeat a write to get confirmation.",
+      };
+    };
+    // A page that stops answering must not turn the completed action into an error.
+    let timer;
+    const expired = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new OperationError("timeout", "")), Math.max(0, observeBy - Date.now()));
+    });
+    try {
+      return await Promise.race([observe(), expired]);
+    } catch {
+      return { ...reply, observationError: "Action completed. Check the page with browser_snapshot before acting again." };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
   switch (method) {
     case "status": {
       const tabs = await Promise.all(grant.tabs.map((tabId) => tabJson(grant, tabId).catch(() => null)));
@@ -1243,7 +1357,25 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
       await sharedTab(grant, tabId, { writable: true });
       await hooks.setCurrent(tabId);
       glowTab(grant, tabId);
-      const message = await act({ grant, tabId, deadline }, params);
+      const watch = params.observe && params.waitForText == null &&
+        (params.action === "click" || (params.action === "press" && params.key === "Enter"))
+        ? await watchChange(tabId, deadline) : null;
+      let message;
+      try {
+        message = await act({ grant, tabId, deadline }, params);
+        const budget = Math.min(900, Math.floor((deadline - Date.now()) / 2));
+        if (watch && budget > 0 && !stateOf(tabId).dialog) {
+          await Promise.race([
+            send(tabId, "Runtime.callFunctionOn", {
+              objectId: watch, functionDeclaration: "function(ms) { return this(ms); }",
+              arguments: [{ value: budget }], awaitPromise: true,
+            }).catch(() => null),
+            sleep(budget),
+          ]);
+        }
+      } finally {
+        if (watch) void send(tabId, "Runtime.releaseObject", { objectId: watch }).catch(() => null);
+      }
       return result(tabId, message === undefined ? {} : { message });
     }
     case "waitFor": {
@@ -1263,38 +1395,83 @@ export async function call(grant, method, params, hooks, commandDeadline = Infin
           : String(target.ref).trim().replace(/^\[?(?:aria-)?ref=/, "").replace(/\]$/, "");
       const refFrame = refKey === undefined ? null : (stateOf(tabId).refs.get(refKey)?.frameId ?? null);
       const inChildFrame = refFrame !== null && refFrame !== stateOf(tabId).mainFrameId;
-      const version = () => (inChildFrame ? stateOf(tabId).commits : stateOf(tabId).pageCommits);
+      // Text can match in a child frame, so a commit in any frame counts.
+      const version = () =>
+        inChildFrame || text !== undefined ? stateOf(tabId).commits : stateOf(tabId).pageCommits;
+      const textCheck = `(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`;
       // Only the conditions that the call passed: a body text read is costly
-      const pageCheck =
+      const pageCheck = (withText) =>
         [
           urlIncludes === undefined ? null : `location.href.includes(${JSON.stringify(urlIncludes)})`,
-          text === undefined ? null : `(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`,
+          text === undefined || !withText ? null : textCheck,
         ]
           .filter(Boolean)
           .join(" && ") || "true";
+      // The snapshot shows shared child frames, so the text can appear there.
+      const childFrameHasText = async () => {
+        const frames = await frameUrls(tabId).catch(() => new Map());
+        const probe = async (frameId) => {
+          const world = await send(tabId, "Page.createIsolatedWorld", { frameId, worldName: WORLD }).catch(() => null);
+          const answer =
+            world &&
+            (await send(tabId, "Runtime.evaluate", {
+              expression: textCheck,
+              contextId: world.executionContextId,
+              returnByValue: true,
+            }).catch(() => null));
+          return answer?.result?.value === true;
+        };
+        const children = [...frames.keys()].filter(
+          (frameId) => frameId !== stateOf(tabId).mainFrameId && frameShared(grant, frames, frameId)
+        );
+        // A frame that does not answer counts as no match for this attempt; the next one asks again.
+        const hits = children.map((frameId) => Promise.race([probe(frameId), sleep(FRAME_ANSWER_MS).then(() => false)]));
+        return new Promise((resolve) => {
+          let left = hits.length;
+          if (left === 0) resolve(false);
+          for (const hit of hits)
+            void hit.then((yes) => {
+              if (yes) resolve(true);
+              else if (--left === 0) resolve(false);
+            });
+        });
+      };
       const tabClosed = async () => !(await chrome.tabs.get(tabId).catch(() => null));
       const found = async () => {
         // Every check of one attempt reads the same document.
         const before = version();
+        // Read the page with the text, then without it when a child frame has the text.
+        const check = async (read) => {
+          if ((await read(true)) === true) return true;
+          if (text === undefined) return false;
+          return (await childFrameHasText()) && (await read(false)) === true;
+        };
         if (target.ref === undefined && target.selector !== undefined) {
           // One evaluation checks the selector with the text and the URL, so
           // a match means that all of them held at the same moment.
-          const expression =
-            `(() => { let element; try { element = document.querySelector(${JSON.stringify(target.selector)}); }` +
-            ` catch { return "bad"; } return !!element && ${pageCheck}; })()`;
-          const answer = await send(tabId, "Runtime.evaluate", { expression, returnByValue: true }).catch(() => null);
-          if (!answer && (await tabClosed())) throw fail("The tab closed.");
-          if (answer?.result?.value === "bad") throw invalid(`Bad selector: ${String(target.selector).slice(0, 200)}`);
-          if (answer?.result?.value !== true) return false;
+          const read = async (withText) => {
+            const expression =
+              `(() => { let element; try { element = document.querySelector(${JSON.stringify(target.selector)}); }` +
+              ` catch { return "bad"; } return !!element && ${pageCheck(withText)}; })()`;
+            const answer = await send(tabId, "Runtime.evaluate", { expression, returnByValue: true }).catch(() => null);
+            if (!answer && (await tabClosed())) throw fail("The tab closed.");
+            if (answer?.result?.value === "bad") throw invalid(`Bad selector: ${String(target.selector).slice(0, 200)}`);
+            return answer?.result?.value;
+          };
+          if (!(await check(read))) return false;
           return version() === before;
         }
         if (urlIncludes !== undefined || text !== undefined) {
           // One read of one document checks both.
-          const answer = await send(tabId, "Runtime.evaluate", { expression: pageCheck, returnByValue: true }).catch(
-            () => null
-          );
-          if (!answer && (await tabClosed())) throw fail("The tab closed.");
-          if (answer?.result?.value !== true) return false;
+          const read = async (withText) => {
+            const answer = await send(tabId, "Runtime.evaluate", {
+              expression: pageCheck(withText),
+              returnByValue: true,
+            }).catch(() => null);
+            if (!answer && (await tabClosed())) throw fail("The tab closed.");
+            return answer?.result?.value;
+          };
+          if (!(await check(read))) return false;
         }
         if (!hasTarget) return version() === before;
         try {

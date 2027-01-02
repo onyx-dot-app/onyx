@@ -1,6 +1,5 @@
 import { toast } from "@opal/layouts";
 import { refreshPlaygroundCaps } from "@/lib/playground/hooks";
-import { DeletionAttemptSnapshot } from "./types";
 
 export async function scheduleDeletionJobForConnector(
   connectorId: number,
@@ -41,16 +40,4 @@ export async function deleteCCPair(
   // A pair being deleted no longer counts toward the playground's cap.
   void refreshPlaygroundCaps();
   onCompletion?.();
-}
-
-export function isCurrentlyDeleting(
-  deletionAttempt: DeletionAttemptSnapshot | null
-) {
-  if (!deletionAttempt) {
-    return false;
-  }
-
-  return (
-    deletionAttempt.status === "PENDING" || deletionAttempt.status === "STARTED"
-  );
 }

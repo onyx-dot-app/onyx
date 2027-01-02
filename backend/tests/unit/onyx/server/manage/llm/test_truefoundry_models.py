@@ -18,7 +18,7 @@ _SAMPLE = {
     "object": "list",
     "data": [
         {"id": "openai-main/gpt-6-luna", "object": "model", "owned_by": "openai-main"},
-        {"id": "anthropic-main/claude-sonnet-4-5", "object": "model"},
+        {"id": "anthropic-main/claude-sonnet-4-6", "object": "model"},
         {"id": "openai-main/text-embedding-3-small", "object": "model"},
         {"id": "", "object": "model"},
     ],
@@ -67,7 +67,7 @@ def test_self_hosted_base_keeps_its_path() -> None:
 def test_namespaced_ids_pass_through_and_non_chat_ids_are_dropped() -> None:
     results, _ = _fetch()
     assert [m.name for m in results] == [
-        "anthropic-main/claude-sonnet-4-5",
+        "anthropic-main/claude-sonnet-4-6",
         "openai-main/gpt-6-luna",
     ]
     assert all(m.display_name == m.name for m in results)
@@ -77,7 +77,7 @@ def test_capabilities_come_from_the_catalog() -> None:
     by_name = {m.name: m for m in _fetch()[0]}
     assert by_name["openai-main/gpt-6-luna"].supports_image_input is True
     assert by_name["openai-main/gpt-6-luna"].supports_reasoning is False
-    assert by_name["anthropic-main/claude-sonnet-4-5"].supports_reasoning is True
+    assert by_name["anthropic-main/claude-sonnet-4-6"].supports_reasoning is True
     # The listing carries no context length, so it resolves from the catalog later.
     assert all(m.max_input_tokens is None for m in by_name.values())
 

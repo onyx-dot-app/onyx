@@ -68,7 +68,7 @@ def validate_pairing_access(
 
     fetch_ee_implementation_or_noop(
         "onyx.utils.tier",
-        "require_business_tier_for_personal_access",
+        "require_enterprise_tier_for_personal_access",
         noop_return_value=None,
     )(access_type)
 
@@ -92,7 +92,7 @@ def validate_pairing_access(
         return
     fetch_ee_implementation_or_noop(
         "onyx.utils.tier",
-        "require_business_tier_for_sync_access",
+        "require_enterprise_tier_for_sync_access",
         noop_return_value=None,
     )(access_type)
     if not fetch_ee_implementation_or_noop(

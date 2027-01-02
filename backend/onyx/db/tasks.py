@@ -1,5 +1,6 @@
 from collections.abc import Collection
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import and_, desc, func, or_, select, update
 from sqlalchemy.orm import Session
@@ -166,35 +167,20 @@ def get_latest_task(
     return latest_task
 
 
-def get_latest_task_by_type(
-    task_name: str,
-    db_session: Session,
-) -> TaskQueueState | None:
-    stmt = (
-        select(TaskQueueState)
-        .where(TaskQueueState.task_name.like(f"%{task_name}%"))
-        .order_by(desc(TaskQueueState.id))
-        .limit(1)
-    )
-
-    result = db_session.execute(stmt)
-    latest_task = result.scalars().first()
-
-    return latest_task
-
-
 def register_task(
     task_name: str,
     db_session: Session,
     task_id: str = "",
     status: TaskStatus = TaskStatus.PENDING,
     start_time: datetime | None = None,
+    details: dict[str, Any] | None = None,
 ) -> TaskQueueState:
     new_task = TaskQueueState(
         task_id=task_id,
         task_name=task_name,
         status=status,
         start_time=start_time,
+        details=details,
     )
 
     db_session.add(new_task)
@@ -220,6 +206,21 @@ def delete_task_with_id(
     db_session.commit()
 
 
+def delete_open_task(db_session: Session, task_name: str) -> bool:
+    """Deletes a job that waits or runs. A worker that publishes holds a lock
+    on its job row, so the delete waits and then finds the row gone."""
+    deleted = db_session.scalar(
+        delete(TaskQueueState)
+        .where(
+            TaskQueueState.task_name == task_name,
+            TaskQueueState.status.in_([TaskStatus.PENDING, TaskStatus.STARTED]),
+        )
+        .returning(TaskQueueState.id)
+    )
+    db_session.commit()
+    return deleted is not None
+
+
 def get_all_tasks_with_prefix(
     db_session: Session, task_name_prefix: str
 ) -> list[TaskQueueState]:
@@ -230,31 +231,6 @@ def get_all_tasks_with_prefix(
             )
         )
     )
-
-
-def mark_task_start(
-    task_name: str,
-    db_session: Session,
-) -> None:
-    task = get_latest_task(task_name, db_session)
-    if not task:
-        raise ValueError(f"No task found with name {task_name}")
-
-    task.start_time = func.now()
-    db_session.commit()
-
-
-def mark_task_finished(
-    task_name: str,
-    db_session: Session,
-    success: bool = True,
-) -> None:
-    latest_task = get_latest_task(task_name, db_session)
-    if latest_task is None:
-        raise ValueError(f"tasks for {task_name} do not exist")
-
-    latest_task.status = TaskStatus.SUCCESS if success else TaskStatus.FAILURE
-    db_session.commit()
 
 
 def check_task_is_live_and_not_timed_out(

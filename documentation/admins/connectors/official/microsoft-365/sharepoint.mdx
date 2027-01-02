@@ -57,7 +57,7 @@ Complete [Microsoft 365 Setup](/admins/connectors/official/microsoft-365/setup) 
   <Step title="Choose the document access">
     Under **Document Access**, **Everyone in Your Organization** shows every indexed document to all Onyx users. **Specific Groups** limits them to selected Onyx user groups.
 
-    **Sync with SharePoint** mirrors SharePoint's own permissions and needs a certificate account. See [Permission sync](#permission-sync). **Specific Groups** and **Sync with SharePoint** are paid features: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted.
+    **Sync with SharePoint** mirrors SharePoint's own permissions and needs a certificate account. See [Permission sync](#permission-sync). **Specific Groups** and **Sync with SharePoint** are available on Onyx Cloud and Enterprise Edition.
   </Step>
   <Step title="Set an indexing start date">
     Under **Schedule**, set **Index Documents After** unless you need every file, whatever its age. Without one, the first indexing attempt reads every file and page in every listed site, and a tenant with millions of files takes days to become searchable. With a start date, Onyx indexes the files and pages created or last modified on or after it and skips the rest. See [Schedule](/admins/connectors/overview#schedule).
@@ -117,7 +117,7 @@ Existing SharePoint connectors that list personal-site URLs continue to work. Yo
 With permission sync on, each document keeps its SharePoint access. An Onyx user finds a document in search only if they can open it in SharePoint.
 
 <Note>
-  Permission sync is a paid feature: the Business and Enterprise tiers on Onyx Cloud, and the Enterprise Edition when self-hosted. It also requires a [certificate credential](/admins/connectors/official/microsoft-365/setup#certificate).
+  Permission sync is available on Onyx Cloud and Enterprise Edition. It also requires a [certificate credential](/admins/connectors/official/microsoft-365/setup#certificate).
 </Note>
 
 Onyx runs two syncs on their own schedules, separate from indexing:

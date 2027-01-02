@@ -14,7 +14,6 @@ import {
   Code,
   CopyButton,
   Dropdown,
-  MessageCard,
   Modal,
   Table,
   Badge,
@@ -38,8 +37,6 @@ import AdminListHeader from "@/sections/admin/AdminListHeader";
 import { ConfirmationModalLayout } from "@opal/layouts";
 import { escapeMarkdown, markdown } from "@opal/utils";
 
-import { useBillingInformation } from "@/hooks/useBillingInformation";
-import { BillingStatus, hasActiveSubscription } from "@/lib/billing/types";
 import {
   deleteApiKey,
   regenerateApiKey,
@@ -62,12 +59,6 @@ export default function ServiceAccountsPage() {
     isLoading,
     error,
   } = useSWR<ApiKeyDescriptor[]>(API_KEY_SWR_KEY, errorHandlingFetcher);
-
-  const { data: billingData } = useBillingInformation();
-  const isTrialing =
-    billingData !== undefined &&
-    hasActiveSubscription(billingData) &&
-    billingData.status === BillingStatus.TRIALING;
 
   const [fullApiKey, setFullApiKey] = useState<string | null>(null);
   const formModal = useCreateModal();
@@ -283,14 +274,6 @@ export default function ServiceAccountsPage() {
       />
 
       <SettingsLayouts.Body>
-        {isTrialing && (
-          <MessageCard
-            variant="warning"
-            title={t("trialNotice.title")}
-            description={t("trialNotice.description")}
-          />
-        )}
-
         <div className="flex flex-col">
           <AdminListHeader
             hasItems={hasKeys}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Generator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from itertools import pairwise
 from typing import Any
 from uuid import UUID, uuid4
@@ -24,7 +24,15 @@ from onyx.db.scheduled_task import insert_run, mark_run_status
 from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.integration_rows import action_ids
+from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.scheduled_task import (
+    ScheduledTaskManager,
+)
 from tests.integration.common_utils.test_models import DATestUser
+from tests.integration.mock_services.mock_llm_server.models import (
+    Reply,
+    RequestConditions,
+)
 
 _created_task_ids: list[UUID] = []
 
@@ -61,6 +69,7 @@ def _create_task(
     run_immediately: bool = False,
     integrations: list[dict[str, Any]] | None = None,
     timezone: str | None = None,
+    mentions: list[dict[str, Any]] | None = None,
 ) -> httpx2.Response:
     body: dict[str, Any] = {
         "name": name or f"task-{uuid4().hex[:8]}",
@@ -74,6 +83,8 @@ def _create_task(
         body["integrations"] = integrations
     if timezone is not None:
         body["timezone"] = timezone
+    if mentions is not None:
+        body["mentions"] = mentions
     response = client.post(
         _url(),
         json=body,
@@ -475,6 +486,9 @@ def test_patch_task_recomputes_next_run_at_on_schedule_change(
     before = _get_task_row(task_id)
     assert before is not None
     before_next = before.next_run_at
+    assert before_next is not None
+    # Far from the hourly run, which any fixed time equals at one minute a day.
+    new_time = (before_next + timedelta(hours=12)).astimezone(UTC)
 
     patch = _patch_task(
         admin_user,
@@ -484,7 +498,7 @@ def test_patch_task_recomputes_next_run_at_on_schedule_change(
             "editor_payload": {
                 "unit": "days",
                 "every": 1,
-                "time_of_day": "03:17",
+                "time_of_day": f"{new_time:%H:%M}",
             },
         },
     )
@@ -556,6 +570,33 @@ def test_a_task_saved_with_a_longer_prompt_can_still_be_edited(
 
     assert kept.status_code == 200
     assert changed.status_code == 400
+
+
+def test_a_task_keeps_the_picks_whose_name_its_prompt_holds(
+    admin_user: DATestUser,
+) -> None:
+    skill = {"type": "skill", "name": "pptx"}
+    response = _create_task(
+        admin_user,
+        prompt="Make the deck with /pptx.",
+        mentions=[skill, {"type": "skill", "name": "docx"}],
+    )
+    response.raise_for_status()
+    task_id = UUID(response.json()["id"])
+
+    created = response.json()["mentions"]
+    renamed = _patch_task(admin_user, task_id, {"name": "Deck"}).json()["mentions"]
+    kept = _patch_task(
+        admin_user, task_id, {"prompt": "Make the slides with /pptx."}
+    ).json()["mentions"]
+    removed = _patch_task(admin_user, task_id, {"prompt": "Make the slides."}).json()[
+        "mentions"
+    ]
+
+    assert created == [skill]
+    assert renamed == [skill]
+    assert kept == [skill]
+    assert removed == []
 
 
 def test_delete_of_a_missing_task_is_not_found(admin_user: DATestUser) -> None:
@@ -969,3 +1010,25 @@ def test_a_schedule_preview_rejects_an_unknown_mode_or_timezone(
         ).status_code
         == 422
     )
+
+
+def test_a_run_approves_with_the_auto_approve_model(
+    admin_user: DATestUser, mock_llm: MockLLMScript
+) -> None:
+    """Each run's chat uses Auto approvals; the automation has no setting."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="Done."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    task_id = ScheduledTaskManager.create_paused(f"Check it. {nonce}", admin_user)
+    _created_task_ids.append(UUID(task_id))
+    run = ScheduledTaskManager.run_and_wait(task_id, admin_user)
+    assert run["status"] == ScheduledTaskRunStatus.SUCCEEDED.value, run
+    chat = client.get(
+        f"{API_SERVER_URL}/chat/get-chat-session/{run['chat_session_id']}",
+        headers=admin_user.headers,
+    )
+    chat.raise_for_status()
+    assert chat.json()["tool_options"]["approval_mode"] == "auto"

@@ -1,3 +1,5 @@
+import { chatWithSavedAgent } from "@tests/e2e/utils/agentUtils";
+import { AgentEditorPage } from "@tests/e2e/pages/AgentEditorPage";
 import { test } from "@tests/e2e/fixtures/base";
 import { loginAsRandomUser } from "@tests/e2e/utils/auth";
 import {
@@ -10,6 +12,7 @@ import {
   verifyAgentIsChosen,
   verifyDefaultAgentIsChosen,
 } from "@tests/e2e/utils/chatActions";
+import { CustomizePage } from "@tests/e2e/pages/CustomizePage";
 import { AppShellPage } from "@tests/e2e/pages/AppShellPage";
 
 test.describe("Live Agent Tests", () => {
@@ -34,19 +37,20 @@ test.describe("Live Agent Tests", () => {
 
     await verifyDefaultAgentIsChosen(page);
 
-    await new AppShellPage(page).clickRailTab("agents");
-    await page.getByLabel("AgentsPage/new-agent-button").click();
+    await new AppShellPage(page).openAgents();
+    await new CustomizePage(page).newAgentButton.click();
     await page.locator('input[name="name"]').click();
     await page.locator('input[name="name"]').fill("Test Assistant");
     await page.locator('textarea[name="description"]').click();
     await page
       .locator('textarea[name="description"]')
       .fill("Test Assistant Description");
-    await page.locator('textarea[name="instructions"]').click();
-    await page
-      .locator('textarea[name="instructions"]')
-      .fill("Test Assistant Instructions");
+    await new AgentEditorPage(page).instructionsInput.click();
+    await new AgentEditorPage(page).instructionsInput.fill(
+      "Test Assistant Instructions"
+    );
     await page.getByRole("button", { name: "Create" }).click();
+    await chatWithSavedAgent(page);
 
     await verifyAgentIsChosen(page, "Test Assistant");
 

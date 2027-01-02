@@ -28,9 +28,8 @@ from tests.integration.common_utils.test_models import (
 from tests.integration.tests.permissions._access_matrix import (
     USER_KINDS,
     Endpoint,
-    assert_response,
+    assert_access_case,
     call_endpoint,
-    resolve_credentials,
 )
 
 pytestmark = pytest.mark.skipif(
@@ -86,9 +85,7 @@ def test_access_matrix(
     request: pytest.FixtureRequest,
     permission_admin_user: DATestUser,  # noqa: ARG001 -- ensures module_reset ran
 ) -> None:
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)
 
 
 # PUT /manage/admin/user-group/{id}/permissions is admin-only (not
@@ -117,9 +114,7 @@ def test_set_permissions_requires_full_admin(
     method = "PUT"
     path = "/manage/admin/user-group/999999/permissions"
     body: dict[str, Any] = {"permissions": []}
-    headers, cookies = resolve_credentials(user_kind, request)
-    resp = call_endpoint(method, path, body, headers, cookies)
-    assert_response(resp, method, path, user_kind, expected)
+    assert_access_case(method, path, body, user_kind, expected, request)
 
 
 # ---------------------------------------------------------------------------

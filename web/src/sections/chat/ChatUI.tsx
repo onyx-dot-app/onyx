@@ -17,7 +17,14 @@ import type { ComposedMessage, MessageEdit } from "@/lib/chat/types";
 import { OnyxDocument, MinimalOnyxDocument } from "@/lib/search/types";
 import HumanMessage from "@/lib/timeline/chat/message/HumanMessage";
 import { ErrorBanner } from "@/lib/timeline/chat/message/ErrorBanner";
-import { MinimalAgent } from "@/lib/agents/types";
+import type { MinimalAgent } from "@/lib/agents/types";
+import AnswerAgentLabel, {
+  withLoadableImage,
+} from "@/sections/chat/AnswerAgentLabel";
+import {
+  chatNeedsAgentLabels,
+  namesOtherAgents,
+} from "@/lib/timeline/chat/renderers/agent/mentionAnswers";
 import { LlmManager } from "@/lib/hooks";
 import AgentMessage from "@/lib/timeline/chat/message/messageComponents/AgentMessage";
 import MultiModelResponseView from "@/lib/timeline/chat/message/MultiModelResponseView";
@@ -102,13 +109,22 @@ export function useStoreChatViewSource(): ChatViewSource {
   };
 }
 
+const NO_AGENTS: readonly MinimalAgent[] = [];
+
 /**
  * The one message list of `/app` and of a shared chat. Under
  * `SharedChatContext` the list and its controls are read-only, and a shared
  * chat passes no owner actions.
  */
 export interface ChatUIProps {
+  /** The chat session's agent: an answer with no known agent shows it. */
   activeAgent: MinimalAgent;
+  /** The page's title names the chat's agent, so answers that only that
+   * agent wrote need no label. Shared chats and the extension have no such
+   * title. */
+  agentInTitle?: boolean;
+  /** The agents the viewer can load, whose images the labels show. */
+  agents?: readonly MinimalAgent[];
   /** The chat to show. Without it, the open chat's store entry. */
   source?: ChatViewSource;
   llmManager?: LlmManager;
@@ -171,6 +187,8 @@ function AnswerSwap({ swapKey, index, children }: AnswerSwapProps) {
 
 const ChatUI = React.memo(function ChatUI({
   activeAgent,
+  agentInTitle = false,
+  agents = NO_AGENTS,
   source,
   llmManager,
   llmProviders,
@@ -331,6 +349,8 @@ const ChatUI = React.memo(function ChatUI({
   // The latest answer shows its actions without hover: the last row, or
   // every response of a multi-model turn after the last question.
   const latestUserIndex = messages.findLastIndex((m) => m.type === "user");
+  const agentLabels =
+    !agentInTitle || chatNeedsAgentLabels(messages, activeAgent.id);
 
   const renderRow = (
     message: Message,
@@ -355,6 +375,12 @@ const ChatUI = React.memo(function ChatUI({
       : null;
     if (message.type === "user") {
       const nextMessage = messages.length > i + 1 ? messages[i + 1] : null;
+      const answeringAgent = withLoadableImage(
+        multiModelResponses
+          ?.map((response) => messageTree?.get(response.nodeId)?.agent)
+          .find((agent) => agent !== undefined) ?? activeAgent,
+        agents
+      );
 
       return (
         <WindowedRow
@@ -389,12 +415,17 @@ const ChatUI = React.memo(function ChatUI({
             />
           </div>
 
+          {multiModelResponses && agentLabels && (
+            <div className={cn("w-full self-center -mbe-6", msgWidth)}>
+              <AnswerAgentLabel agent={answeringAgent} />
+            </div>
+          )}
           {multiModelResponses && (
             <MultiModelResponseView
               replay={replay}
               responses={multiModelResponses}
               chatState={{
-                agent: activeAgent,
+                agent: answeringAgent,
 
                 docs: EMPTY_DOCS,
                 citations: undefined,
@@ -444,9 +475,14 @@ const ChatUI = React.memo(function ChatUI({
       // A shared chat has no selected model: the footer shows the answer's
       // own model, read-only.
       const ownModel = shared ? message.modelDisplayName : undefined;
+      // A live answer has no saved agent yet: the chat's agent writes it.
+      const answeringAgent = withLoadableImage(
+        message.agent ?? activeAgent,
+        agents
+      );
       const chatStateData = {
         isReplay: replaying,
-        agent: activeAgent,
+        agent: answeringAgent,
         docs: message.documents ?? EMPTY_DOCS,
         citations: message.citations,
         setPresentingDocument,
@@ -477,6 +513,12 @@ const ChatUI = React.memo(function ChatUI({
         // keeps the instance, and one answer's local state must not show
         // in the next.
         <React.Fragment key={replaying ? replay.run : messageReactComponentKey}>
+          {/* An answer that opens with named agents' answers labels each
+              part itself. */}
+          {agentLabels &&
+            !namesOtherAgents(parentMessage?.mentions, answeringAgent.id) && (
+              <AnswerAgentLabel agent={answeringAgent} />
+            )}
           {(message.type !== "error" || message.packets.length > 0) && (
             <AgentMessage
               activeWait={isLatest ? (activeWait ?? undefined) : undefined}
@@ -510,6 +552,7 @@ const ChatUI = React.memo(function ChatUI({
               followedByNotice={message.type === "error"}
               alwaysShowFooter={isLatest}
               disableTTS={message.type === "error"}
+              contextCompacted={message.contextCompacted}
             />
           )}
           {message.type === "error" && (

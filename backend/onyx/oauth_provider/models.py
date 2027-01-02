@@ -1,9 +1,15 @@
+from enum import StrEnum
 from uuid import UUID
 
 from mcp.server.auth.provider import AuthorizationCode, AuthorizationParams
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from onyx.auth.oauth_provider import OAuthProviderTokenKind
+
+
+class OAuthClientRegistration(StrEnum):
+    DYNAMIC_REGISTRATION = "dynamic_registration"
+    CLIENT_ID_METADATA_DOCUMENT = "client_id_metadata_document"
 
 
 class OAuthProviderGrantInfo(BaseModel):
@@ -13,6 +19,7 @@ class OAuthProviderGrantInfo(BaseModel):
     user_id: UUID
     client_id: str
     client_name: str
+    redirect_host: str | None
     resource: str
     scopes: tuple[str, ...]
     created_at: AwareDatetime

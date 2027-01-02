@@ -421,7 +421,7 @@ def test_listed_folders_that_link_to_a_large_folder_stop_at_the_entry_limit(
         "kit",
         listed_skills_only=True,
     )
-    assert lookups() <= 3 * ingest_from_github._ARCHIVE_MAX_MEMBERS
+    assert lookups() <= 3 * ingest_from_github._ARCHIVE_MAX_FILES
     assert isinstance(result, BlockedPlugin)
     assert "more than 10,000 entries" in result.reason
 

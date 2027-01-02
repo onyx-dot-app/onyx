@@ -6,6 +6,7 @@ import pytest
 
 from onyx.agents.models import RunHooks, RunState, StepResult
 from onyx.agents.runtime import Agent, RunFailed
+from onyx.chat.agent import ended_normally
 from onyx.chat.errors import (
     _REFUSAL_FINISH_REASONS,
     EmptyLLMResponseError,
@@ -19,6 +20,7 @@ from onyx.llm.models import (
     AssistantMessage,
     ThinkingContent,
     ToolChoiceOptions,
+    Usage,
 )
 from onyx.tracing.flows import LLMFlow
 from tests.unit.onyx.agents.fakes import FakeModelClient
@@ -68,6 +70,30 @@ class TestEmptyLlmResponseClassification:
         assert err.error_code == "EMPTY_LLM_RESPONSE"
         assert err.is_retryable is True
         assert "quota" not in err.client_error_msg.lower()
+
+    def test_an_openai_empty_stop_that_used_output_tokens_is_not_a_quota_stop(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """A reasoning model that thought and then chose to write nothing was
+        billed, so its empty stop is no quota stop."""
+        monkeypatch.setattr("onyx.chat.errors.is_true_openai_model", lambda *_: True)
+
+        err = build_empty_llm_response_error(
+            llm=self._make_llm(),
+            message=AssistantMessage(
+                stop_reason="stop",
+                usage=Usage(
+                    completion_tokens=120,
+                    prompt_tokens=900,
+                    total_tokens=1020,
+                    cache_creation_input_tokens=0,
+                    cache_read_input_tokens=0,
+                ),
+            ),
+            tool_choice=ToolChoiceOptions.AUTO,
+        )
+
+        assert err.error_code == "EMPTY_LLM_RESPONSE"
 
     def test_refusal_finish_reason_is_classified_as_model_refusal(self) -> None:
         """Anthropic refusal: HTTP 200, stop_reason="refusal" (normalized by
@@ -173,3 +199,26 @@ def test_rate_limit_payload_survives_a_mid_turn_error() -> None:
         "scope": "global",
         "reset_at": "2026-11-01T00:00:00+00:00",
     }
+
+
+@pytest.mark.parametrize(
+    ("stop_reason", "error_message", "normal"),
+    [
+        ("stop", None, True),
+        ("length", None, False),
+        ("content_filter", None, False),
+        ("stop", "provider failed", False),
+        (None, None, False),
+    ],
+)
+def test_only_a_normal_stop_ends_a_reply_with_nothing_to_add(
+    stop_reason: str | None, error_message: str | None, normal: bool
+) -> None:
+    """After named agents answer, the root may add nothing only when the
+    model ended its reply itself; any other empty end still fails."""
+    assert (
+        ended_normally(
+            AssistantMessage(stop_reason=stop_reason, error_message=error_message)
+        )
+        is normal
+    )

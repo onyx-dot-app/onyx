@@ -203,8 +203,9 @@ A tool whose calls can wait for the user's approval sets `approval`
 asks for (`integration_id` and `integration_action_id`), or a built-in tool's
 `onyx:<operation>` key (`builtin_action`) with no integration.
 `approval_details(arguments)` gives each call's card (headline and payload), or
-None for a call that runs without asking; it runs before any database work and
-must not raise. The default shows the display name and the arguments. See
+None for a call that runs without asking; the run calls it with no database
+session open, so a tool that reads for its card opens a short session of its
+own, and it must not raise. The default shows the display name and the arguments. See
 [[mcp-and-custom-tools#chat-approval-durable-wait]].
 
 When the run completes normally, every call gets a result: `ToolBatch` answers
@@ -473,8 +474,10 @@ or the text that the user typed, after the query hook and with nothing added
 (`chat/tool_questions.py:question_answer`).
 
 **Subagents.** A tool that starts a foreground child returns `ChildRunWait`,
-and the runtime calls `result_from_children` when the child ends. No product
-tool does. Saved deep research responses hold calls of control functions, such
+and the runtime calls `result_from_children` when the child ends. One product
+tool does:
+`tools/tool_implementations/subagents/mention_tools.py:AskMentionedAgentTool`,
+which runs a named agent's answer. Saved deep research responses hold calls of control functions, such
 as `generate_report`, that have no `Tool` row, and
 `chat/renderer.py:HIDDEN_TOOLS` keeps them out of the replay.
 
@@ -708,8 +711,6 @@ as `generate_report`, that have no `Tool` row, and
   `MAX_TOOL_CALLS_PER_STEP`, `agents/tool_execution.py:ToolBatch` gives each
   call an error result that states the limit, and the run continues. A step
   that repeats a call ID still fails the run with `ValueError`.
-- **`tools/utils.py:is_image_generation_available` has no caller,** and its
-  rule differs from the image tool's ([[image-generation]]).
 
 ---
 

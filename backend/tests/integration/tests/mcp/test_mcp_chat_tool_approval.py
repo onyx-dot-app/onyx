@@ -15,6 +15,7 @@ from sqlalchemy import select
 
 from onyx.agents.models import RunStatus
 from onyx.cache.factory import get_cache_backend
+from onyx.chat.mention_models import AgentMention
 from onyx.chat.models import ChatFullResponse, ResponseCheckpoint
 from onyx.chat.process_message import run_chat_turn
 from onyx.chat.run_store import RESUME_UPDATED_MESSAGE, ownerless_response_ids
@@ -44,6 +45,7 @@ from onyx.db.models import (
 from onyx.file_store.file_store import get_default_file_store
 from onyx.integrations.models import ActionSettings, ApprovalMode
 from onyx.llm.override_models import LLMOverride
+from onyx.prompts.chat_prompts import MENTION_ANSWERED_MARK, MENTION_RESULT_NOTE
 from onyx.server.api_key.models import APIKeyArgs
 from onyx.server.query_and_chat.models import (
     ChatSessionCreationRequest,
@@ -1038,8 +1040,8 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
     streaming_api: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """In code mode, a program's gated call shows its card on the program's
-    card; the program parks, its dump is saved with the run, and after the
+    """In code mode, a program's gated call shows its card on that call in the
+    program's card; the program parks, its dump is saved with the run, and after the
     decision it continues with its earlier output and both results."""
     monkeypatch.setattr("onyx.chat.agent.CODE_MODE_ENABLED", True)
     _set_policies(
@@ -1091,10 +1093,13 @@ def test_a_program_that_waits_for_approval_pauses_and_continues(
     [(request_packet, request)] = _waiting(first)
     assert request.tool_name == hello
     assert request.tool_call_id == "program:1"
-    starts = [
+    [program_placement] = [
         packet.placement for packet in first if packet.obj.type == "code_mode_start"
     ]
-    assert request_packet.placement in starts
+    # `hello` is the program's second call, so its card has index 1.
+    assert request_packet.placement == program_placement.model_copy(
+        update={"sub_turn_index": 1}
+    )
     assert dumps == [1]
     result = mock_llm.requests_in("chat")[-1].tool_result("program")
     assert result is not None
@@ -2554,3 +2559,190 @@ def test_the_decisions_mcp_headers_reach_the_continued_call(
     assert len(streams) == 2
     tool_result = mock_llm.requests_in("chat")[-1].tool_result(CALL_ID)
     assert tool_result is not None and "x-approval-test=from-decision" in tool_result
+
+
+MentionChat = tuple[UUID, DATestPersona]
+
+
+@pytest.fixture
+def mention_chat(
+    connected_mcp_server: ConnectedMCPServer, admin_user: DATestUser
+) -> Generator[MentionChat, None, None]:
+    """A chat whose agent has no link to the server's integration, and an
+    agent with its hello action. Teardown deletes the chat and both agents."""
+    chat_agent = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
+    mentioned = PersonaManager.create(tool_ids=[], user_performing_action=admin_user)
+    link_persona(
+        mentioned.id,
+        connected_mcp_server.integration_id,
+        only_actions(connected_mcp_server.integration_id, ["hello"]),
+    )
+    chat = ChatSessionManager.create(
+        persona_id=chat_agent.id, user_performing_action=admin_user
+    )
+    try:
+        yield chat.id, mentioned
+    finally:
+        ChatSessionManager.delete(chat, admin_user)
+        PersonaManager.delete(mentioned, admin_user)
+        PersonaManager.delete(chat_agent, admin_user)
+
+
+@pytest.mark.parametrize("chat_allows_no_integration", [False, True])
+def test_an_approval_uses_the_integrations_of_the_mentioned_agent(
+    connected_mcp_server: ConnectedMCPServer,
+    mention_chat: MentionChat,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+    streaming_api: str,
+    chat_allows_no_integration: bool,
+) -> None:
+    """The agent that the message names runs as a subagent, and the approval
+    of its call checks its integrations, not those of the chat's agent. The
+    chat's saved tool choices are its own agent's, so an allow list without
+    the integration does not refuse the named agent's call."""
+    chat_session_id, mentioned = mention_chat
+    if chat_allows_no_integration:
+        client.patch(
+            f"{API_SERVER_URL}/chat/chat-session/{chat_session_id}/tool-options",
+            json={"allowed": []},
+            headers=admin_user.headers,
+            cookies=admin_user.cookies,
+        ).raise_for_status()
+    nonce = uuid4().hex
+    hello = _hello(connected_mcp_server, CALL_ID, "team")
+    mock_llm.conversation(
+        nonce,
+        Reply(tool_calls=[hello], conditions=RequestConditions(offers=[hello.name])),
+        Reply(text="Done.", conditions=RequestConditions(has_results_for=[CALL_ID])),
+        # The chat's agent adds nothing to the named agent's answer.
+        Reply(text=""),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    decisions: list[dict[str, str]] = []
+    asked_by: list[str | None] = []
+
+    def on_request(
+        _packet: Packet, request: ToolApprovalRequest
+    ) -> httpx2.Response | None:
+        asked_by.append(request.agent_name)
+        decided = _decide(admin_user, request.approval_id, "approve_once")
+        decided.raise_for_status()
+        decisions.append(decided.json())
+        return decided
+
+    _converse(
+        streaming_api,
+        admin_user,
+        _request(chat_session_id, f"@{mentioned.name} say hello. {nonce}").model_copy(
+            update={"mentions": [AgentMention(persona_id=mentioned.id)]}
+        ),
+        on_request,
+    )
+
+    assert [
+        (decision["decision"], decision["decided_via"]) for decision in decisions
+    ] == [("APPROVED", "USER")]
+    # The named agent's wait on the user parks the turn; the decision
+    # resumes it.
+    _until(
+        lambda: (
+            len(mock_llm.requests_in(nonce)) == 3
+            and not _status(admin_user, chat_session_id)["is_processing"]
+        ),
+        "the resumed turn ends",
+    )
+    tool_result = mock_llm.requests_in(nonce)[1].tool_result(CALL_ID)
+    assert tool_result is not None and "Hello, team!" in tool_result
+    # The resumed root reads the same marked input as on the direct path:
+    # the question says that the agent answered, and its answer comes once
+    # after the note.
+    resumed_root = mock_llm.requests_in(nonce)[2]
+    assert (
+        resumed_root.prompt_text.count(
+            MENTION_ANSWERED_MARK.format(name=mentioned.name)
+        )
+        == 1
+    )
+    assert (
+        resumed_root.prompt_text.count(MENTION_RESULT_NOTE.format(name=mentioned.name))
+        == 1
+    )
+    # The card names the named agent, live and after a reload.
+    assert asked_by == [mentioned.name]
+    replayed = [
+        packet["agent_name"]
+        for packet in ChatSessionManager.get_replay_packets(chat_session_id, admin_user)
+        if packet["type"] == "tool_approval_request"
+    ]
+    assert replayed == [mentioned.name]
+
+
+def test_a_mentioned_agents_parked_subagent_resumes_with_that_agents_tools(
+    connected_mcp_server: ConnectedMCPServer,
+    mention_chat: MentionChat,
+    admin_user: DATestUser,
+    mock_llm: MockLLMScript,
+) -> None:
+    """A subagent that a named agent starts parks on an approval, and the
+    turn waits for it. The approval checks the named agent's integrations,
+    and the subagent resumes with that agent's tools."""
+    chat_session_id, mentioned = mention_chat
+    nonce = uuid4().hex
+    task = f"Greet the team. {uuid4().hex}"
+    hello = _hello(connected_mcp_server, AGENT_CALL_ID, "team")
+    mock_llm.conversation(
+        nonce,
+        Reply(
+            tool_calls=[_spawn("spawn-mailer", "mailer", task)],
+            conditions=RequestConditions(offers=[SPAWN_AGENT_TOOL_NAME]),
+        ),
+        Reply(
+            text="Started the mailer.",
+            conditions=RequestConditions(has_results_for=["spawn-mailer"]),
+        ),
+        # The named agent's report on its result, and the chat's agent,
+        # which may add nothing.
+        Reply(text="The mailer reported.", required=False),
+        Reply(text="", required=False),
+        Reply(text="", required=False),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    mock_llm.conversation(
+        task,
+        Reply(tool_calls=[hello], conditions=RequestConditions(offers=[hello.name])),
+        Reply(
+            text="Mailer report.",
+            conditions=RequestConditions(has_results_for=[AGENT_CALL_ID]),
+        ),
+        conditions=RequestConditions(prompt_contains=[task]),
+    )
+    started = ChatSessionManager.send_message(
+        chat_session_id,
+        f"Greet them. {nonce}",
+        admin_user,
+        accepts_follow_ups=True,
+        mentions=[AgentMention(persona_id=mentioned.id)],
+    )
+    assert started.error is None and "Started the mailer." in started.full_message
+    approval_id = _waiting_agent_request(admin_user, chat_session_id)
+
+    decided = _decide(admin_user, approval_id, "approve_once")
+    decided.raise_for_status()
+    assert (decided.json()["decision"], decided.json()["decided_via"]) == (
+        "APPROVED",
+        "USER",
+    )
+
+    def resumed() -> bool:
+        requests = mock_llm.requests_in(task)
+        status = _status(admin_user, chat_session_id)
+        return (
+            len(requests) == 2
+            and not status["is_processing"]
+            and not status["has_active_subagents"]
+        )
+
+    _until(resumed, "the subagent resumes and the turn ends")
+    tool_result = mock_llm.requests_in(task)[1].tool_result(AGENT_CALL_ID)
+    assert tool_result is not None and "Hello, team!" in tool_result

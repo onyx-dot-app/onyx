@@ -82,7 +82,7 @@ Nonempty `force_tools` inputs are rejected. Use `preferred_tool` for model guida
 
 #### Model Configuration
 
-- `model`: Model version to use (e.g., "gpt-6-sol", "claude-3-5-sonnet")
+- `model`: Model version to use (e.g., "gpt-6-sol", "claude-sonnet-5-6")
 - `model_provider`: Model provider (e.g., "openai", "anthropic")
 - `temperature`: Temperature for the model (default: 0.0)
 
@@ -102,7 +102,7 @@ Example with tool and model configuration:
       "message": "Search the web for recent news about AI"
     },
     "expected_tools": ["WebSearchTool"],
-    "model": "claude-3-5-sonnet",
+    "model": "claude-sonnet-5-6",
     "model_provider": "anthropic"
   },
   {

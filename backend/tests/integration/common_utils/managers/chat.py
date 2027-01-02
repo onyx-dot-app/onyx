@@ -378,8 +378,26 @@ class ChatSessionManager:
                 files=msg.get("files"),
                 mentions=msg.get("mentions", []),
                 reasoning_tokens=msg.get("reasoning_tokens"),
+                persona_id=msg.get("persona_id"),
             )
             for msg in response.json()["messages"]
+        ]
+
+    @staticmethod
+    def get_replay_packets(
+        chat_session_id: UUID, user_performing_action: DATestUser
+    ) -> list[dict[str, Any]]:
+        """The packet objects of the session's saved responses, as a reload
+        replays them, in order."""
+        response = client.get(
+            f"{API_SERVER_URL}/chat/get-chat-session/{chat_session_id}",
+            headers=user_performing_action.headers,
+        )
+        response.raise_for_status()
+        return [
+            packet["obj"]
+            for message_packets in response.json()["packets"]
+            for packet in message_packets
         ]
 
     @staticmethod
@@ -505,4 +523,4 @@ class ChatSessionManager:
         )
 
         # For hard delete, even with include_deleted=true, the record should not exist
-        return response.status_code != 200
+        return response.status_code == 404

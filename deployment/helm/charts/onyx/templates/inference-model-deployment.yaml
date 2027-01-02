@@ -30,6 +30,9 @@ spec:
         {{ .key }}: {{ .value }}
         {{- end }}
     spec:
+      {{- with include "onyx.automountServiceAccountToken" (list . "inferenceCapability" .Values.inferenceCapability) }}
+      {{- . | nindent 6 }}
+      {{- end }}
       {{- if .Values.inferenceCapability.podSecurityContext }}
       securityContext:
         {{- toYaml .Values.inferenceCapability.podSecurityContext | nindent 8 }}
@@ -62,20 +65,27 @@ spec:
         envFrom:
         - configMapRef:
             name: {{ .Values.config.envConfigMapName }}
+        {{- $envSecrets := include "onyx.envSecretsNonBackend" . | trim }}
+        {{- $caEnv := include "onyx.customCACerts.modelServerEnv" . }}
+        {{- $limits := (.Values.inferenceCapability.resources | default dict).limits | default dict }}
+        {{- $numThreads := int (.Values.inferenceCapability.numThreads | default 0) }}
+        {{- $setThreads := and (gt $numThreads 0) (not $limits.cpu) }}
+        {{- if or $envSecrets $caEnv $setThreads .Values.inferenceCapability.extraEnv }}
         env:
-          {{- include "onyx.envSecrets" . | nindent 12}}
-          {{- with include "onyx.customCACerts.modelServerEnv" . }}
+          {{- with $envSecrets }}
           {{- . | nindent 12 }}
           {{- end }}
-          {{- $limits := (.Values.inferenceCapability.resources | default dict).limits | default dict }}
-          {{- $numThreads := int (.Values.inferenceCapability.numThreads | default 0) }}
-          {{- if and (gt $numThreads 0) (not $limits.cpu) }}
+          {{- with $caEnv }}
+          {{- . | nindent 12 }}
+          {{- end }}
+          {{- if $setThreads }}
             - name: OMP_NUM_THREADS
               value: {{ $numThreads | quote }}
           {{- end }}
           {{- with .Values.inferenceCapability.extraEnv }}
           {{- toYaml . | nindent 12 }}
           {{- end }}
+        {{- end }}
         {{- if .Values.inferenceCapability.securityContext }}
         securityContext:
           {{- include "onyx.containerSecurityContext" .Values.inferenceCapability.securityContext | nindent 10 }}

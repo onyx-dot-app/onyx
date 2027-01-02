@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from onyx.auth import oauth_refresher
+from onyx.auth import oauth_refresher, users
 from onyx.db.models import OAuthAccount, User
 from tests.unit.fakes import FakeCache
 
@@ -33,6 +33,18 @@ def oauth_refresh_cache(monkeypatch: pytest.MonkeyPatch) -> FakeCache:
     cache = FakeCache()
     monkeypatch.setattr(oauth_refresher, "get_cache_backend", lambda: cache)
     return cache
+
+
+@pytest.fixture(autouse=True)
+def _no_sign_in_method_writes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A sign-in records its method in the database. These tests have none."""
+    for name in (
+        "record_sign_in_method",
+        "record_password_sign_in",
+        "set_password_sign_in__no_commit",
+    ):
+        monkeypatch.setattr(users, name, AsyncMock())
+    monkeypatch.setattr(users, "record_sign_in_method__no_commit", MagicMock())
 
 
 @pytest.fixture

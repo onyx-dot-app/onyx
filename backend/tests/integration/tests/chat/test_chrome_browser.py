@@ -6,7 +6,7 @@ integration test client.
 import json
 import time
 from collections.abc import Callable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from concurrent.futures import TimeoutError as FutureTimeout
 from contextlib import contextmanager
 from typing import cast
@@ -25,6 +25,9 @@ from tests.integration.common_utils.constants import API_SERVER_URL
 from tests.integration.common_utils.http_client import client
 from tests.integration.common_utils.managers.chat import ChatSessionManager
 from tests.integration.common_utils.managers.mock_llm import MockLLMScript
+from tests.integration.common_utils.managers.scheduled_task import (
+    ScheduledTaskManager,
+)
 from tests.integration.common_utils.managers.settings import SettingsManager
 from tests.integration.common_utils.test_models import DATestUser
 from tests.integration.mock_services.mock_llm_server.models import (
@@ -373,6 +376,48 @@ def test_a_new_chat_takes_the_default_browser_without_a_connected_chrome(
     assert _state(user, chat_id)["use_chrome"] is None
     ChatSessionManager.send_message(UUID(chat_id), f"Say hi. {nonce}", user)
     assert _state(user, chat_id)["use_chrome"] is True
+
+
+def test_an_automation_run_does_not_use_the_owners_chrome(
+    user_factory: Callable[[], DATestUser], mock_llm: MockLLMScript
+) -> None:
+    """Nobody watches an automation run, so it never takes the owner's
+    Chrome, also when Chrome is the default browser and is connected."""
+    nonce = uuid4().hex
+    mock_llm.conversation(
+        nonce,
+        Reply(text="Done."),
+        conditions=RequestConditions(prompt_contains=[nonce]),
+    )
+    user = user_factory()
+    client.patch(
+        f"{API_SERVER_URL}/user/default-browser",
+        json={"default_browser": "CHROME"},
+        headers=user.headers,
+    ).raise_for_status()
+    task_id = ScheduledTaskManager.create_paused(f"Check the dashboard. {nonce}", user)
+    try:
+        with _extension(user) as socket, ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(ScheduledTaskManager.run_and_wait, task_id, user)
+            # Pings keep the extension present while the worker runs; a bind
+            # among the replies fails the test.
+            while not wait([pending], timeout=10).done:
+                _send(socket, type="ping")
+                _next(socket, "pong")
+            run = pending.result()
+        assert run["status"] == "SUCCEEDED", run
+        # A bind saves a grant, whatever order the socket sent it in.
+        state = _state(user, run["chat_session_id"])
+        assert state["grant"] is None and state["use_chrome"] is not True
+        # The run's chat cannot turn Chrome on later either.
+        refused = client.put(
+            f"{API_SERVER_URL}/chat/sessions/{run['chat_session_id']}/browser/chrome",
+            json={"use_chrome": True},
+            headers=user.headers,
+        )
+        assert refused.status_code == 400
+    finally:
+        ScheduledTaskManager.delete(task_id, user)
 
 
 def test_the_extensions_new_tab_page_sets_the_switch(

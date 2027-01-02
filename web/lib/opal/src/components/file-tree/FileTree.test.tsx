@@ -212,7 +212,7 @@ test("keyboard focus on the open file draws a ring over its highlight", async ()
   // outline that a rule in the row's styles gives the focused row.
   const style = document.createElement("style");
   style.textContent = readFileSync(
-    join(__dirname, "../../core/interactive/stateful/styles.css"),
+    join(__dirname, "../../core/interactive/surface/select.css"),
     "utf8"
   );
   document.head.appendChild(style);

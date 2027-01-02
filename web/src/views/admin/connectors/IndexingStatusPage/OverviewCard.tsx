@@ -97,6 +97,7 @@ export default function OverviewCard({
             // The 36 px cell with D's end padding. Stacked, the panel sits under the list with its own toggle, so the button goes.
             <div className={cn(BESIDE.hiddenStacked, "ps-1 py-1")}>
               <SelectButton
+                variant="select-heavy"
                 icon={SvgPanelRight}
                 size="md"
                 state={panelOpen ? "selected" : "empty"}

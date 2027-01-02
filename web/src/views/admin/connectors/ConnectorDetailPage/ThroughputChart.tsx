@@ -385,7 +385,12 @@ export function ThroughputWindowPicker<W extends PickerWindow>({
     <Dropdown>
       <Dropdown.Trigger asChild>
         {selection === null || onClearSelection === undefined ? (
-          <SelectButton chevron icon={SvgClock} state="empty">
+          <SelectButton
+            variant="select-heavy"
+            chevron
+            icon={SvgClock}
+            state="empty"
+          >
             {label ?? tWindow(windowLabelKey(value))}
           </SelectButton>
         ) : (

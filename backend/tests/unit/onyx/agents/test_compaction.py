@@ -1,7 +1,7 @@
 """Context pressure preserves the task, tool effects, and recorded history."""
 
 import threading
-from collections.abc import Callable, Generator, Sequence
+from collections.abc import Callable, Generator, Mapping, Sequence
 from functools import partial
 from unittest.mock import Mock, patch
 from uuid import uuid4
@@ -23,10 +23,11 @@ from onyx.agents.compaction import (
     count_tokens,
     history_boundaries,
     message_tokens,
+    messages_after_compaction,
     request_tokens,
     working_messages,
 )
-from onyx.agents.events import AgentEvent
+from onyx.agents.events import AgentEvent, AgentEventType
 from onyx.agents.models import (
     AgentState,
     CompactionCheckpoint,
@@ -43,6 +44,7 @@ from onyx.agents.models import (
 )
 from onyx.agents.runtime import (
     Agent,
+    AgentFeature,
     Run,
     RunFailed,
     _compact_context,
@@ -62,11 +64,13 @@ from onyx.chat.mention_models import PickedSkillMessage, RecordedSkillMention
 from onyx.chat.models import (
     ChatHistoryMessage,
     CheckpointBinding,
+    PromptMetadata,
     mention_messages,
 )
 from onyx.chat.prompt_formatting import prompt_metadata
 from onyx.chat.prompt_utils import prepare_prompt
 from onyx.configs.constants import MessageType
+from onyx.configs.model_configs import GEN_AI_INPUT_TOKEN_SAFETY_MARGIN
 from onyx.file_store.models import ChatFileType, ChatLoadedFile
 from onyx.llm.cancellation import AgentCancelled, CancellationSignal
 from onyx.llm.exceptions import LLMContextLimitError, LLMTimeoutError
@@ -97,7 +101,14 @@ from onyx.llm.models import (
     UserMessage,
 )
 from onyx.llm.token_budget import TokenBudget, resolve_token_budget
-from onyx.prompts.compression_prompts import AGENT_COMPACTION_PROMPT
+from onyx.prompts.chat_prompts import (
+    CONVERSATION_SUMMARY,
+    CONVERSATION_SUMMARY_REQUEST,
+    CUSTOM_INSTRUCTIONS,
+)
+from onyx.prompts.compression_prompts import (
+    AGENT_COMPACTION_PROMPT,
+)
 from onyx.tracing.flows import LLMFlow
 from onyx.tracing.framework.traces import TraceContentMode
 from tests.unit.onyx.agents.checkpoint_storage import CheckpointStorage, SavedCheckpoint
@@ -466,7 +477,7 @@ def test_summary_cutoff_survives_next_user_turn(long_question: bool) -> None:
         checkpoint.model_dump_json()
     )
     remaining = working_messages(reloaded, restored_checkpoint)
-    assert remaining[0].text == f"Conversation summary:\n{checkpoint.summary}"
+    assert remaining[0].text == CONVERSATION_SUMMARY.format(summary=checkpoint.summary)
     assert remaining[-1].text == "Next question"
     assert [message.id for message in remaining[1:]] == ["chat:2", "chat:3"]
 
@@ -583,7 +594,7 @@ def test_compaction_within_task_preserves_tool_effects_and_prepared_steps() -> N
     reloaded_run.result()
     assert reloaded_run.wait_for_idle(2)
     assert any(
-        "Conversation summary:" in message.text
+        "<conversation_summary>" in message.text
         for message in model.generations[-1].messages
     )
 
@@ -695,6 +706,8 @@ def test_provider_context_rejection_preserves_execution_settings(
     starts = [event for event in events if event.type == "message_start"]
     ends = [event for event in events if event.type == "message_end"]
     assert len(starts) == len(ends) == 1
+    # The chat shows the compaction that let the rejected request fit.
+    assert [event.type for event in events].count(AgentEventType.CONTEXT_COMPACTED) == 1
     assert starts[0].message_id == ends[0].message_id == result.output.id
     assert ends[0].status == ExecutionStatus.COMPLETE
     assert ends[0].message.error_message is None
@@ -798,7 +811,8 @@ def test_context_fitting_reuses_checkpoint_after_content_changes() -> None:
         GenerationContext(flow=LLMFlow.UNTAGGED_INVOKE),
     )
     assert any(
-        message.text == "Conversation summary:\nSummary" for message in request.messages
+        message.text == CONVERSATION_SUMMARY.format(summary="Summary")
+        for message in request.messages
     )
     assert run.snapshot().checkpoint == checkpoint
 
@@ -1144,8 +1158,10 @@ def test_summary_request_is_the_cacheable_prefix_with_one_instruction(
                 "messages": [
                     *step_request.messages[: len(source)],
                     UserMessage(
-                        content=AGENT_COMPACTION_PROMPT.format(
-                            summary_tokens=budget.summary
+                        content=CONVERSATION_SUMMARY_REQUEST.format(
+                            request=AGENT_COMPACTION_PROMPT.format(
+                                summary_tokens=budget.summary
+                            )
                         )
                     ),
                 ]
@@ -1223,6 +1239,14 @@ def test_unusable_cached_prefix_summary_falls_back_to_batches(
     assert checkpoint.covered_through_message_id == "result"
 
 
+def test_custom_instructions_exempt_the_summary_request() -> None:
+    """Without the exemption, an agent that refuses other topics refuses the
+    summary, and the refusal replaces the history."""
+    opening_tag = CONVERSATION_SUMMARY_REQUEST.split("\n", 1)[0]
+    rules, _, _ = CUSTOM_INSTRUCTIONS.partition("{text}")
+    assert f"The one exception is a message in {opening_tag} tags" in rules
+
+
 def test_cached_prefix_summary_that_keeps_the_context_size_falls_back_to_batches() -> (
     None
 ):
@@ -1252,7 +1276,7 @@ def test_cached_prefix_summary_that_keeps_the_context_size_falls_back_to_batches
         ),
         UserMessage(id="task", content=TASK, cacheable=True),
     ]
-    history[2] = history[2].model_copy(update={"content": "Old evidence"})
+    history[2] = history[2].model_copy(update={"content": "Old evidence. " * 60})
     source = _fill(model, history, 0.9)
 
     run, _ = _compact(model, source)
@@ -1759,9 +1783,42 @@ def test_compaction_drops_skill_messages_and_keeps_the_question_as_the_task() ->
     assert [
         message.text for message in working_messages(history, checkpoint, input_start=0)
     ] == [
-        f"Conversation summary:\n{checkpoint.summary}",
+        CONVERSATION_SUMMARY.format(summary=checkpoint.summary),
         TASK,
         "Child research findings",
+    ]
+
+
+def _agent_answer(index: int) -> list[Message]:
+    """A question and another agent's answer, with the label that names it."""
+    return [
+        UserMessage(id=f"question-{index}", content=f"Question {index}"),
+        UserMessage(
+            id=f"label-{index}",
+            content="<agent>\nBudget Helper\n</agent>",
+            metadata=PromptMetadata(is_input_context=True, labels_next=True),
+        ),
+        AssistantMessage(
+            id=f"answer-{index}", content=[TextContent(text=f"Answer {index}")]
+        ),
+    ]
+
+
+def test_a_long_history_of_agent_answers_keeps_a_boundary_per_turn() -> None:
+    history: list[Message] = [
+        message for index in range(40) for message in _agent_answer(index)
+    ]
+
+    boundaries = history_boundaries(history, input_start=0)
+
+    # After each answer, never between a question, its label and its answer.
+    assert boundaries == [3 * (index + 1) for index in range(40)]
+    compacted = messages_after_compaction(history, boundaries[-2], summary="Earlier")
+    # The kept answer keeps its label.
+    assert [message.id for message in compacted[-3:]] == [
+        "question-39",
+        "label-39",
+        "answer-39",
     ]
 
 
@@ -1934,7 +1991,7 @@ def test_checkpoint_cannot_cover_unanswered_input_across_system_messages() -> No
         AssistantMessage(id="answer", content=[TextContent(text="Findings")])
     )
     assert working_messages(messages, checkpoint) == [
-        SystemMessage(content="Conversation summary:\nFile reference"),
+        UserMessage(content=CONVERSATION_SUMMARY.format(summary="File reference")),
         *messages[1:],
     ]
 
@@ -1962,7 +2019,7 @@ def test_checkpoint_cannot_split_completed_tool_calls() -> None:
         CompactionCheckpoint(summary="Evidence", covered_through_message_id="result"),
     )
     assert compacted == [
-        SystemMessage(content="Conversation summary:\nEvidence"),
+        UserMessage(content=CONVERSATION_SUMMARY.format(summary="Evidence")),
         messages[-1],
     ]
 
@@ -2056,7 +2113,7 @@ def test_compaction_identity_survives_suspension_and_resume(
     assert result is not None
     assert result.id == f"{state.steps[0].message.id}:result:call-1"
     assert model.generations[-1].messages[0].text == (
-        f"Conversation summary:\n{summary}" if summary else TASK
+        CONVERSATION_SUMMARY.format(summary=summary) if summary else TASK
     )
 
 
@@ -2119,7 +2176,94 @@ def test_compaction_retains_the_user_task_instead_of_an_agent_result(
         summary="Research progress", covered_through_message_id=covered_id
     )
     assert working_messages(messages, checkpoint, input_start=input_start) == [
-        SystemMessage(content="Conversation summary:\nResearch progress"),
+        UserMessage(content=CONVERSATION_SUMMARY.format(summary="Research progress")),
         messages[0],
         *messages[covered_index + 1 :],
     ]
+
+
+# Haiku's input limit after the safety margin.
+LIMIT = int(1_000_000 * (1 - GEN_AI_INPUT_TOKEN_SAFETY_MARGIN))
+
+
+@pytest.mark.parametrize(
+    ("prompt_tokens", "token_scale", "recent"),
+    [
+        # Below the tier the tail is 20% of the limit; above it, 20% of the
+        # tier, so the compacted request costs the base rates.
+        (50_000, 1.0, int(LIMIT * 0.2)),
+        (130_000, 1.0, 20_000),
+        # At 1.2 provider tokens per counted token, the 100K tier is 83_333
+        # counted tokens.
+        (130_000, 1.2, 16_666),
+    ],
+)
+def test_context_budget_of_a_model_with_a_price_tier(
+    prompt_tokens: int, token_scale: float, recent: int
+) -> None:
+    # Claude Haiku 5.5 bills a whole request above 100K prompt tokens at 5x.
+    model = ContextModel(
+        max_input_tokens=1_000_000,
+        model_provider="anthropic",
+        model_name="claude-haiku-5-5",
+    )
+    budget = context_budget(model, prompt_tokens=prompt_tokens, token_scale=token_scale)
+    assert (budget.input_limit, budget.trigger, budget.recent) == (
+        LIMIT,
+        int(LIMIT * 0.85),
+        recent,
+    )
+
+
+class _ScriptedFirstStep(AgentFeature):
+    """A first step that the application writes: one call of `echo`."""
+
+    def bind(self) -> RunHooks:
+        return RunHooks(prepare_step=self._prepare)
+
+    def restore_state(self, state: Mapping[str, JsonValue]) -> None:  # noqa: ARG002
+        return None
+
+    def _prepare(self, step: StepInput) -> PreparedStep:
+        if step.step.index > 0:
+            return PreparedStep()
+        return PreparedStep(
+            scripted_tool_calls=[
+                ToolCall(id="scripted-0", name="echo", arguments={"value": "hi"})
+            ]
+        )
+
+
+def test_a_scripted_first_step_drops_a_checkpoint_from_another_branch() -> None:
+    """A scripted step does not compact, so it checks the checkpoint as
+    compaction does; a cutoff that the history lacks is dropped, not an
+    error before the scripted calls run."""
+    agent = Agent(
+        FakeModelClient(
+            lambda _request, _signal: AssistantMessage(
+                content=[TextContent(text="Done.")]
+            )
+        ),
+        generation_context=GenerationContext(flow=LLMFlow.CHAT_RESPONSE),
+        state=AgentState(
+            messages=[UserMessage(content="Current branch")],
+            checkpoint=CompactionCheckpoint(
+                summary="Other branch", covered_through_message_id="other-branch"
+            ),
+        ),
+        tools=[
+            AgentTool(
+                definition=ToolDefinition(
+                    name="echo", description="Echo.", parameters={}
+                ),
+                execute=lambda _: ToolResult(content="hi"),
+            )
+        ],
+        feature=_ScriptedFirstStep(),
+    )
+    run = agent.start(max_steps=2)
+    run.result()
+    assert run.wait_for_idle(2)
+    snapshot = run.snapshot()
+    assert snapshot.status is RunStatus.COMPLETE
+    assert snapshot.checkpoint is None

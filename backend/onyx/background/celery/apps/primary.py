@@ -357,6 +357,7 @@ celery_app.autodiscover_tasks(
             "onyx.background.celery.tasks.oauth_provider",
             "onyx.background.celery.tasks.integration_actions",
             "onyx.background.celery.tasks.hierarchyfetching",
+            "onyx.background.celery.tasks.hosted_pages",
             "onyx.background.celery.tasks.pruning",
             "onyx.background.celery.tasks.scheduled_tasks",
             "onyx.background.celery.tasks.shared",

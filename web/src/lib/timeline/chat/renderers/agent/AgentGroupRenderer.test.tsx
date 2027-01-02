@@ -5,7 +5,8 @@ import {
   PacketType,
 } from "@/app/app/services/streamingModels";
 import { useChatSessionStore } from "@/app/app/stores/useChatSessionStore";
-import type { ChatSessionStatus, ChatSubagent } from "@/lib/chat/types";
+import type { ChatSessionStatus } from "@/lib/chat/types";
+import type { ChatSubagent } from "@onyx-ai/shared/api";
 import { RenderType } from "@/lib/timeline/chat/message/messageComponents/types";
 import { findRenderer } from "@/lib/timeline/chat/message/messageComponents/renderMessageComponent";
 import {
@@ -155,6 +156,7 @@ function agent(
     path,
     status,
     stopped_by_user: false,
+    named_by_user: false,
     started_at: new Date(Date.now() - 5_000).toISOString(),
     latest_run_id: 1,
     stream_id: status === "running" ? 7 : null,
@@ -362,4 +364,20 @@ test("a full agents list that omits a finished spawn does not read as working", 
     expect(screen.queryByText(/working|Starting/)).toBeNull()
   );
   expect(screen.getByText("Find sources")).toBeVisible();
+});
+
+test("a card for a delegated agent shows that agent's avatar and name", async () => {
+  jest.spyOn(global, "fetch").mockImplementation(async (input) => {
+    const url = String(input);
+    const body = url.endsWith("/agents")
+      ? [{ ...agent("a-1", "/root/alpha", "complete", null), persona_id: 7 }]
+      : url.endsWith("/api/persona/7")
+        ? { id: 7, name: "Fact Checker", uploaded_image_id: "img-1" }
+        : STATUS;
+    return new Response(JSON.stringify(body), { status: 200 });
+  });
+  renderCard(spawn(0, "alpha", "Find sources"));
+  const row = await screen.findByRole("button", { name: "Open Fact Checker" });
+  expect(row).not.toHaveTextContent("alpha");
+  expect(screen.getByAltText("Fact Checker")).toBeInTheDocument();
 });

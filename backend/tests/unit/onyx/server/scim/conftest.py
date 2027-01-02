@@ -57,6 +57,7 @@ def mock_dal() -> Generator[MagicMock, None, None]:
         dal = cls.return_value
         dal.get_user.return_value = None
         dal.get_user_by_email.return_value = None
+        dal.update_user.return_value = None
         dal.get_user_mapping_by_user_id.return_value = None
         dal.get_user_mapping_by_external_id.return_value = None
         dal.get_user_mapping_by_scim_username.return_value = None

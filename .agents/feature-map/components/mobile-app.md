@@ -133,6 +133,12 @@ Expo web points readers to the web app. If the server lacks the frame runtime,
 the native app links to the web app for visuals and shows the source for Mermaid diagrams.
 On a missing runtime, the native prologue signals `unavailable` before any visual code runs.
 
+A link in an answer opens in the in-app browser
+(`chat/openSource.ts:openUrl`). The app has no view for a published artifact
+([[hosted-pages]]), so the page's path on the Onyx server
+(`/artifacts/{artifact_id}`) also opens there, as the page's full address does.
+Any other path does not open.
+
 The WebView loads a blank document with no bearer token. The host validates the
 document secret and requires a recent touch for each direct send. Keyboard
 sends and links require native confirmation. `ChatSurface` submits visual
@@ -345,8 +351,8 @@ search off clears the sources.
    `api/auth/sessionManager.ts:purgeCache` resets it by hand. A new store that holds user data must join `purgeCache`.
 5. `mmkv-snapshot-unencrypted` **The MMKV query snapshot is unencrypted.**
    `query/client.ts:isNonPersistedKey` keeps every `chat-*` key and the keys in
-   `NON_PERSISTED_KEY_PREFIXES` (identity, agents, workspace settings, projects,
-   recent files) out of it. A new key with chat content, the name of a person
+   `NON_PERSISTED_KEY_PREFIXES` (identity, agents, agent states, workspace
+   settings, projects, recent files) out of it. A new key with chat content, the name of a person
    or a file name must start with `chat-` or join that list.
 6. `token-in-secure-store` **The token stays in `expo-secure-store`.** Do not
    put it in MMKV, Query state or a store. Read and write it only through

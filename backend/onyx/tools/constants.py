@@ -27,6 +27,13 @@ WRITE_STDIN_TOOL_NAME = "write_stdin"
 SPAWN_AGENT_TOOL_NAME = "spawn_agent"
 AGENT_TOOL_NAME = "agent"
 SEND_MESSAGE_TOOL_NAME = "send_message"
+# Only the server calls it, in the first step of a turn whose question names
+# agents with `@` (subagents/mention_tools.py).
+ASK_MENTIONED_AGENT_TOOL_NAME = "ask_mentioned_agent"
+# The ID prefix of the server's own calls of ASK_MENTIONED_AGENT_TOOL_NAME; a
+# model's call of it has another ID and is refused.
+SCRIPTED_MENTION_CALL_PREFIX = "onyx_mention_"
+END_TURN_TOOL_NAME = "end_turn"
 WAIT_AGENT_TOOL_NAME = "wait_agent"
 WAIT_AGENTS_TOOL_NAME = "wait_agents"
 LIST_AGENTS_TOOL_NAME = "list_agents"

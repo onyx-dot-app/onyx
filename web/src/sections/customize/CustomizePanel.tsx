@@ -20,6 +20,7 @@ import {
 import { SvgBubbleText, SvgSettings, SvgTrash } from "@opal/icons";
 import type { IconFunctionComponent, RichStr } from "@opal/types";
 import HeaderPrimaryButton from "@/sections/customize/HeaderPrimaryButton";
+import { toPlainString } from "@opal/components/text/InlineMarkdown";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { useForgetGonePlace } from "@/lib/sidebar/hooks";
 
@@ -83,10 +84,10 @@ export interface HeaderPlainAction extends HeaderPendingAction {
 export type HeaderPrimaryAction = HeaderToggleAction | HeaderPlainAction;
 
 /** The actions of a detail page. Each slot has one place, left to right:
- * Edit, Delete, the secondary, the primary action, then More. An empty slot takes
- * no space, and the others keep their order. Try in chat places itself: a
- * labeled button when it is the header's only button, else the last item of
- * More. */
+ * Edit, Delete, the secondary, the primary action, Try in chat, then More.
+ * An empty slot takes no space, and the others keep their order. Try in chat
+ * is a labeled button when it is the header's only button or has `shown`,
+ * else the last item of More. */
 export interface DetailHeader {
   /** The gear: opens where the object is edited. */
   edit?: HeaderEditAction;
@@ -100,10 +101,10 @@ export interface DetailHeader {
     /** The open list's width. @default 40 */
     width?: DropdownWidth;
   };
-  /** One labeled button, such as Share or Test connection. Labeled buttons
-   * have no icon: only the icon buttons do. */
+  /** One labeled button, such as Share or Test connection. */
   secondary?: {
     label: string | RichStr;
+    icon?: IconFunctionComponent;
     ariaLabel?: string;
     onClick: () => void;
     disabled?: boolean;
@@ -111,9 +112,17 @@ export interface DetailHeader {
   /** The rightmost button: the toggle of a detail page, or the action of a
    * list page. */
   primary?: HeaderPrimaryAction;
-  /** Try in chat: opens a chat with the item picked. Alone it is a labeled
-   * button; beside any other button it goes in More. */
-  tryInChat?: { onClick: () => void };
+  /** Try in chat: opens a chat with the item picked. Alone, or with
+   * `shown`, it is a labeled button; otherwise it goes in More. */
+  tryInChat?: {
+    onClick: () => void;
+    /** @default "Try in chat" */
+    label?: string | RichStr;
+    /** The main action of the page: a filled button right after the
+     * primary action and before More, and that toggle is a plain
+     * secondary. */
+    shown?: boolean;
+  };
 }
 
 type CustomizePanelProps<T extends string> = (
@@ -122,8 +131,10 @@ type CustomizePanelProps<T extends string> = (
        * GitHub. The title row reads Plugins > GitHub > title, with no icon. */
       trail: SettingsTrailItem[];
       icon?: never;
+      /** The item's image before the title, such as an agent's avatar. */
+      avatar?: ReactNode;
     }
-  | { trail?: undefined; icon?: IconFunctionComponent }
+  | { trail?: undefined; icon?: IconFunctionComponent; avatar?: never }
 ) & {
   /** In place of a trail, a link back to the parent page. It asks
    * `canLeave` before it opens. */
@@ -163,6 +174,7 @@ export default function CustomizePanel<T extends string = string>({
   trail,
   back,
   icon,
+  avatar,
   title,
   onTitleSave,
   description,
@@ -211,14 +223,18 @@ export default function CustomizePanel<T extends string = string>({
   const primary = header?.primary;
   const tryInChat = header?.tryInChat;
   const overflowItems = header?.overflow?.items ?? [];
-  // Try in chat is a button of its own only when nothing else is one.
+  const tryInChatLabel = tryInChat?.label ?? headerCopy("tryInChat");
+  // Try in chat is a button of its own when it is the main action, or when
+  // nothing else is one.
+  const tryInChatShown = !!tryInChat?.shown;
   const tryInChatAlone =
     !!tryInChat &&
-    !header?.edit &&
-    !header?.remove &&
-    !header?.secondary &&
-    !primary &&
-    overflowItems.length === 0;
+    (tryInChatShown ||
+      (!header?.edit &&
+        !header?.remove &&
+        !header?.secondary &&
+        !primary &&
+        overflowItems.length === 0));
   const moreItems: DropdownMenuItem[] =
     tryInChat && !tryInChatAlone
       ? [
@@ -227,7 +243,8 @@ export default function CustomizePanel<T extends string = string>({
             kind: "action",
             id: "try-in-chat",
             icon: SvgBubbleText,
-            title: headerCopy("tryInChat"),
+            // A menu item's title is plain text.
+            title: toPlainString(tryInChatLabel),
             onSelect: tryInChat.onClick,
           },
         ]
@@ -261,6 +278,7 @@ export default function CustomizePanel<T extends string = string>({
       <Button
         key="secondary"
         prominence="secondary"
+        icon={header.secondary.icon}
         aria-label={header.secondary.ariaLabel}
         disabled={header.secondary.disabled}
         onClick={header.secondary.onClick}
@@ -268,14 +286,20 @@ export default function CustomizePanel<T extends string = string>({
         {header.secondary.label}
       </Button>
     ),
-    primary && <HeaderPrimaryButton key="primary" action={primary} />,
+    primary && (
+      <HeaderPrimaryButton
+        key="primary"
+        action={primary}
+        secondary={tryInChatShown}
+      />
+    ),
     tryInChatAlone && (
       <Button
         key="tryInChat"
-        prominence="secondary"
+        prominence={tryInChatShown ? "primary" : "secondary"}
         onClick={tryInChat.onClick}
       >
-        {headerCopy("tryInChat")}
+        {tryInChatLabel}
       </Button>
     ),
     moreItems.length > 0 && (
@@ -315,6 +339,7 @@ export default function CustomizePanel<T extends string = string>({
                   else item.onClick?.(event);
                 },
               })),
+              avatar,
             }
           : { icon })}
         actions={actions.length > 0 ? actions : undefined}

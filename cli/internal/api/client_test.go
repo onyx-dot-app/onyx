@@ -248,3 +248,23 @@ func TestApprovalPendingReachesStreamError(t *testing.T) {
 		t.Fatalf("error event = %+v", got)
 	}
 }
+
+func TestListAgents_LeavesOutAnAgentThatAnOlderOnyxUnlists(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`[{"id":1,"name":"Support","is_listed":true},{"id":2,"name":"Support draft","is_listed":false},{"id":3,"name":"Sales"}]`))
+	}))
+	defer srv.Close()
+
+	agents, err := testutil.NewClient(srv.URL).ListAgents(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []int
+	for _, agent := range agents {
+		ids = append(ids, agent.ID)
+	}
+	if !reflect.DeepEqual(ids, []int{1, 3}) {
+		t.Errorf("got agents %v, want [1 3]", ids)
+	}
+}

@@ -23,6 +23,18 @@ on:
         description: Image digest from the successful release audit.
         type: string
         required: true
+      verified:
+        description: >-
+          Set by deployment.yml after verify-sandbox-rootfs already passed
+          before audit-gate.
+        type: boolean
+        required: false
+        default: false
+      test-run:
+        description: Tag in the ephemeral ECR cache instead of Docker Hub.
+        type: boolean
+        required: false
+        default: false
     secrets:
       AWS_OIDC_ROLE_ARN:
         required: true
@@ -143,11 +155,11 @@ jobs:
         with:
           digest: ${{ needs.build.outputs.digest }}
 
-  publish:
-    name: Publish Sandbox Rootfs
+  verify:
+    name: Verify Sandbox Rootfs
     needs: [build, audit-gate]
     if: >-
-      !cancelled() &&
+      !cancelled() && !inputs.verified &&
       ((inputs.release-tag != '' && needs.build.result == 'skipped' && needs.audit-gate.result == 'skipped') ||
        (inputs.release-tag == '' && needs.build.result == 'success' && needs.audit-gate.result == 'success'))
     runs-on:
@@ -158,16 +170,60 @@ jobs:
       - nested-virt=true
       - spot=false
       - volume=100gb
-      - run-id=${{ github.run_id }}-sandbox-rootfs-publish
+      - run-id=${{ github.run_id }}-sandbox-rootfs-verify
       - extras=ecr-cache
     timeout-minutes: 90
     environment: release
     permissions:
       contents: read
       id-token: write
+    steps:
+      - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # ratchet:actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-release-registry
+        with:
+          aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
+          ecr-registry: ${{ vars.ECR_REGISTRY }}
+
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
+        with:
+          go-version-file: microvm/go.mod
+          cache: false
+
+      - uses: ./.github/actions/verify-sandbox-rootfs
+        with:
+          digest: ${{ inputs.audited-digest || needs.build.outputs.digest }}
+          template-tag: ${{ inputs.release-tag || inputs.source_image }}
+          test-run: ${{ inputs.test-run }}
+
+  publish:
+    name: Publish Sandbox Rootfs
+    needs: [build, audit-gate, verify]
+    if: >-
+      !cancelled() &&
+      ((inputs.release-tag != '' && needs.build.result == 'skipped' && needs.audit-gate.result == 'skipped' &&
+        ((inputs.verified && needs.verify.result == 'skipped') || (!inputs.verified && needs.verify.result == 'success'))) ||
+       (inputs.release-tag == '' && needs.build.result == 'success' && needs.audit-gate.result == 'success' && needs.verify.result == 'success'))
+    runs-on:
+      - runs-on
+      - runner=4cpu-linux-x64
+      - volume=80gb
+      - run-id=${{ github.run_id }}-sandbox-rootfs-publish
+      - extras=ecr-cache
+    timeout-minutes: 30
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
     env:
-      IMAGE_TAG: rootfs-${{ inputs.release-tag || inputs.version }}
+      IMAGE_TAG: ${{ inputs.test-run && format('craft-fc-rootfs-{0}', inputs.release-tag) || format('rootfs-{0}', inputs.release-tag || inputs.version) }}
       DIGEST: ${{ inputs.audited-digest || needs.build.outputs.digest }}
+      TEST_RUN: ${{ inputs.test-run }}
     steps:
       - uses: runs-on/action@4e5f72399b6b17f2e79c511c1b38a315a64d22dc
 
@@ -180,7 +236,16 @@ jobs:
         env:
           RELEASE_TAG: ${{ inputs.release-tag }}
         run: |
-          if [[ -n "${RELEASE_TAG}" && ! "${RELEASE_TAG}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$ ]]; then
+          if [ "${TEST_RUN}" = "true" ]; then
+            if ! [[ "${RELEASE_TAG}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
+              echo "::error::Expected a sanitized test-run tag."
+              exit 1
+            fi
+            if [ "${#IMAGE_TAG}" -gt 128 ]; then
+              echo "::error::Test-run image tag exceeds the 128-character Docker limit."
+              exit 1
+            fi
+          elif [[ -n "${RELEASE_TAG}" && ! "${RELEASE_TAG}" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?|nightly-latest-[0-9]{8})$ ]]; then
             echo "::error::Expected an Onyx release or nightly tag."
             exit 1
           fi
@@ -194,51 +259,12 @@ jobs:
           aws-role-arn: ${{ secrets.AWS_OIDC_ROLE_ARN }}
           ecr-registry: ${{ vars.ECR_REGISTRY }}
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # ratchet:actions/setup-go@v5
-        with:
-          go-version-file: microvm/go.mod
-          cache: false
-
-      - name: Install root drive test tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends e2fsprogs file openssl python3 xfsprogs
-
-      - name: Verify root drive installation by digest
-        run: |
-          set -euo pipefail
-          docker pull --platform linux/amd64 "${REGISTRY_IMAGE}@${DIGEST}"
-          bash "${ROOTFS_DIR}/check-image.sh" --image "${REGISTRY_IMAGE}@${DIGEST}"
-
-      - name: Boot the verified drive with the host agent
-        env:
-          # The chart sets SANDBOX_FC_TEMPLATE to the release tag. A manual
-          # drive needs SANDBOX_FC_TEMPLATE set to its source image tag.
-          TEMPLATE_TAG: ${{ inputs.release-tag || inputs.source_image }}
-        run: |
-          set -euo pipefail
-          selector="${TEMPLATE_TAG##*:}"
-          tag="$(sed -n 's/^ARG ARTIFACTS_TAG=//p' microvm/Dockerfile)"
-          cid="$(docker create --platform linux/amd64 "${REGISTRY_IMAGE}:${tag:?}" /none)"
-          trap 'docker rm "${cid}" >/dev/null' EXIT
-          mkdir -p "${RUNNER_TEMP}/artifacts"
-          docker cp "${cid}:/craft-fc" "${RUNNER_TEMP}/artifacts/"
-          sudo modprobe kvm_intel
-          sudo env "PATH=$PATH" "BASE_IMAGE_REGISTRY=${BASE_IMAGE_REGISTRY}" \
-            "DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}" "KVM_RD_TEMPLATE_TAG=${selector:?}" \
-            bash microvm/check-kvm.sh delivery "${RUNNER_TEMP}/artifacts/craft-fc" "${REGISTRY_IMAGE}@${DIGEST}"
-
-      # The boot check runs docker build as root, which leaves a root-owned
-      # buildx folder in the Docker config. The tag step runs buildx as the
-      # runner user.
-      - name: Give the Docker config back to the runner user
-        if: always()
-        run: |
-          dir="${DOCKER_CONFIG:-$HOME/.docker}"
-          if [ -e "${dir}" ]; then sudo chown -R "$(id -u):$(id -g)" "${dir}"; fi
-
       - name: Tag the checked image
         run: |
           set -euo pipefail
+          repo="${REGISTRY_IMAGE}"
+          if [ "${TEST_RUN}" = "true" ]; then
+            repo="${RUNS_ON_ECR_CACHE:?Missing test registry}"
+          fi
           source .github/scripts/runtime-tags.sh
-          tag_sandbox_image "${REGISTRY_IMAGE}:${IMAGE_TAG}" "${DIGEST:?}"
+          tag_sandbox_image "${repo}:${IMAGE_TAG}" "${DIGEST:?}"

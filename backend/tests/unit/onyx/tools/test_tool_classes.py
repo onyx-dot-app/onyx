@@ -17,6 +17,10 @@ from onyx.tools.tool_implementations.code_mode.code_mode_tool import (
 )
 from onyx.tools.tool_implementations.mcp.mcp_tool import MCPTool
 from onyx.tools.tool_implementations.question.question_tool import QuestionTool
+from onyx.tools.tool_implementations.subagents.mention_tools import (
+    AskMentionedAgentTool,
+    EndTurnTool,
+)
 from onyx.tools.tool_implementations.subagents.subagent_tools import (
     InterruptAgentTool,
     ListAgentsTool,
@@ -45,6 +49,10 @@ class DirectReason(str, Enum):
         "it renders its arguments to the user as the model writes them, and a "
         "program's call arrives whole"
     )
+    ENDS_THE_TURN = (
+        "its call alone ends the turn (`ToolResult.terminate`), and a "
+        "program's result never ends the step"
+    )
 
 
 # Every DIRECT tool class, with its reason. Each other tool is an IMMEDIATE or
@@ -54,6 +62,8 @@ DIRECT_TOOLS: dict[type[Tool], DirectReason] = {
     WaitCodeTool: DirectReason.CODE_MODE_OPERATION,
     QuestionTool: DirectReason.SUSPENDS_THE_TURN,
     SpawnAgentTool: DirectReason.CONTROLS_CHILD_AGENTS,
+    AskMentionedAgentTool: DirectReason.CONTROLS_CHILD_AGENTS,
+    EndTurnTool: DirectReason.ENDS_THE_TURN,
     ListAgentsTool: DirectReason.CONTROLS_CHILD_AGENTS,
     SendMessageTool: DirectReason.CONTROLS_CHILD_AGENTS,
     InterruptAgentTool: DirectReason.CONTROLS_CHILD_AGENTS,

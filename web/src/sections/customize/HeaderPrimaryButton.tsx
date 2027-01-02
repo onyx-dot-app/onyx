@@ -9,6 +9,8 @@ import type { HeaderPrimaryAction } from "@/sections/customize/CustomizePanel";
 
 interface HeaderPrimaryButtonProps {
   action: HeaderPrimaryAction;
+  /** A plain secondary, as another button is the page's main action. */
+  secondary?: boolean;
 }
 
 /** The rightmost button of every page header. A list page's action and a
@@ -18,6 +20,7 @@ interface HeaderPrimaryButtonProps {
  * ignores clicks, so it does not flash. */
 export default function HeaderPrimaryButton({
   action: { focusRef, pending, tooltip, onClick, ...kind },
+  secondary = false,
 }: HeaderPrimaryButtonProps) {
   const t = useTranslations("customize.catalog.placement.actions");
   const toggledOn = "on" in kind && kind.on;
@@ -37,7 +40,7 @@ export default function HeaderPrimaryButton({
   return (
     <span ref={focusRef} className="contents">
       <Button
-        prominence={on ? "secondary" : "primary"}
+        prominence={on || secondary ? "secondary" : "primary"}
         // A labeled button has no icon; only the loader shows in flight.
         icon={pending ? IconLoader : undefined}
         // The loader's own name never joins the button's.

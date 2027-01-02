@@ -30,6 +30,7 @@ from onyx.db.chat import get_owned_chat_session, set_chat_session_use_chrome
 from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.enums import Permission
 from onyx.db.models import User
+from onyx.db.scheduled_task import get_run_of_chat_session
 from onyx.db.users import fetch_user_by_id
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
@@ -116,9 +117,19 @@ def get_chrome_browser_state(
     chat_session_id: UUID,
     user: User = Depends(require_permission(Permission.BASIC_ACCESS)),
 ) -> ChromeBrowserState:
-    use_chrome = _check_access(chat_session_id, user)
+    _check_enabled(user)
+    with get_session_with_current_tenant() as db_session:
+        chat = get_owned_chat_session(chat_session_id, user.id, db_session)
+        if chat is None or chat.deleted or chat.incognito_record_mode is not None:
+            raise OnyxError(OnyxErrorCode.NOT_FOUND, "Chat not found.")
+        scheduled_run = (
+            get_run_of_chat_session(db_session, chat_session_id, user.id) is not None
+        )
+        use_chrome = False if scheduled_run else chat.use_chrome
     tenant_id = get_current_tenant_id()
-    grant = relay.load_grant(tenant_id, chat_session_id, user.id)
+    grant = (
+        None if scheduled_run else relay.load_grant(tenant_id, chat_session_id, user.id)
+    )
     return ChromeBrowserState(
         use_chrome=use_chrome,
         installations=list(relay.connected_installations(tenant_id, user.id)),
@@ -160,6 +171,12 @@ def set_chrome_switch(
         return
     _check_access(chat_session_id, user)
     with get_session_with_current_tenant() as db_session:
+        # Nobody watches an automation run, so its chat never uses Chrome.
+        if get_run_of_chat_session(db_session, chat_session_id, user.id):
+            raise OnyxError(
+                OnyxErrorCode.INVALID_INPUT,
+                "An automation's chat uses the sandbox browser.",
+            )
         set_chat_session_use_chrome(db_session, chat_session_id, user.id, True)
 
 

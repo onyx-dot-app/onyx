@@ -1,10 +1,8 @@
 import {
   CODE_MODE_TOOL_TYPE,
-  isCodeInterpreterToolType,
   MemoryToolPacket,
   Packet,
   PacketType,
-  ToolCallArgumentDelta,
 } from "@/app/app/services/streamingModels";
 
 export const isNestedPacket = (packet: Packet): boolean =>
@@ -107,17 +105,6 @@ export const isCodeModePacket = (packet: Packet): boolean =>
     packet.obj.type === PacketType.CODE_MODE_DELTA ||
     (packet.obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
       packet.obj.tool_type === CODE_MODE_TOOL_TYPE));
-
-export const isSearchToolPackets = (packets: Packet[]): boolean =>
-  packets.some((p) => p.obj.type === PacketType.SEARCH_TOOL_START);
-
-export const isPythonToolPackets = (packets: Packet[]): boolean =>
-  packets.some(
-    (p) =>
-      p.obj.type === PacketType.PYTHON_TOOL_START ||
-      (p.obj.type === PacketType.TOOL_CALL_ARGUMENT_DELTA &&
-        isCodeInterpreterToolType((p.obj as ToolCallArgumentDelta).tool_type))
-  );
 
 // Check if packets belong to a memory tool. A step holds the packets of one
 // tool call, so a memory start/no-access packet identifies the whole step.

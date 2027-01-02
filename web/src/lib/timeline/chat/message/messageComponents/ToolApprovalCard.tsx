@@ -5,9 +5,11 @@ import { cn } from "@opal/utils";
 import type { MultiModelResponse } from "@/lib/timeline/chat/message/types";
 import { useNudgedCard, useToolApprovalDecision } from "@/lib/chat/hooks";
 import type { ToolApprovalRequest } from "@/app/app/services/streamingModels";
+import { isPageRequestsApproval } from "@/lib/hostedPages/approval";
 import { isScheduledTaskApproval } from "@/lib/scheduledTasks/approval";
 import ApprovalCard from "@/sections/approvals/ApprovalCard";
 import PayloadView from "@/sections/approvals/PayloadView";
+import PageRequestsApprovalCard from "@/sections/hosted-pages/PageRequestsApprovalCard";
 import ScheduledTaskApprovalCard from "@/sections/scheduledTasks/ScheduledTaskApprovalCard";
 
 interface ToolApprovalCardProps {
@@ -39,6 +41,15 @@ function ToolApprovalCard({ request, model }: ToolApprovalCardProps) {
       {isScheduledTaskApproval(request.tool_name, request.arguments) ? (
         <ScheduledTaskApprovalCard
           task={request.arguments}
+          toolName={request.tool_name}
+          reason={request.reason}
+          requester={requester}
+          expiresAt={request.expires_at}
+          onDecide={decide}
+        />
+      ) : isPageRequestsApproval(request.tool_name, request.arguments) ? (
+        <PageRequestsApprovalCard
+          approval={request.arguments}
           toolName={request.tool_name}
           reason={request.reason}
           requester={requester}

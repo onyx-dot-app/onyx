@@ -2,7 +2,7 @@
  * Stream Parser - Processes SSE packets and updates state
  */
 
-import { Packet, Message, SearchDocument } from "@/types/api-types";
+import { Packet, SearchDocument } from "@/types/api-types";
 import { ChatMessage } from "@/types/widget-types";
 import {
   AWAITING_USER_STOP_REASON,
@@ -12,11 +12,6 @@ import { readQuestionResolution } from "@/services/questions";
 
 /** The server ended the turn with an error packet. */
 export class StreamErrorPacket extends Error {}
-
-export interface ParsedMessage {
-  message: ChatMessage;
-  isComplete: boolean;
-}
 
 /** The response a tool call's card joins; a tool call can come first. */
 function responseOf(currentMessage: ChatMessage | null): ChatMessage {
@@ -295,31 +290,4 @@ export function processPacket(
     default:
       return { message: currentMessage };
   }
-}
-
-/**
- * Convert API Message type to widget ChatMessage
- */
-export function convertMessage(msg: Message): ChatMessage {
-  return {
-    id: msg.id,
-    role: msg.role,
-    content: msg.content,
-    timestamp: msg.timestamp,
-    isStreaming: msg.isStreaming,
-  };
-}
-
-/**
- * Check if a packet is the final packet in a stream
- */
-export function isStreamComplete(packet: Packet): boolean {
-  return "type" in packet.obj && packet.obj.type === "overall_stop";
-}
-
-/**
- * Check if a packet is an error
- */
-export function isStreamError(packet: Packet): boolean {
-  return "type" in packet.obj && packet.obj.type === "error";
 }

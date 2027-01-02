@@ -1,5 +1,6 @@
 "use client";
 
+import { useSidebarHighlight } from "@/lib/agents/hooks";
 import {
   CurrentUrl,
   KeptPage,
@@ -73,7 +74,6 @@ import { SidebarLoader } from "@opal/loaders";
 import { SidebarLayouts } from "@opal/layouts";
 import BrandedSidebarHeader from "@/sections/sidebar/BrandedSidebarHeader";
 import GettingStartedFooter from "@/sections/playground-onboarding/GettingStartedFooter";
-import { Text } from "@opal/components";
 import { cn, prefersReducedMotion } from "@opal/utils";
 import { DRAG_TYPES, LOCAL_STORAGE_KEYS } from "@/lib/sidebar/constants";
 import {
@@ -86,8 +86,14 @@ import { ChatSession } from "@/app/app/types";
 import { useAppPosition } from "@/lib/navigation/hooks";
 import { useOpenedSharedChats } from "@/lib/chat/sharedChat";
 import SharedChatButton from "@/sections/sidebar/SharedChatButton";
+import PinnedRows from "@/sections/sidebar/PinnedRows";
 import { useCreateModal } from "@opal/components";
-import { SvgEditBig, SvgFolderPlus, SvgSearchMenu } from "@opal/icons";
+import {
+  SvgBubbleText,
+  SvgEditBig,
+  SvgFolderPlus,
+  SvgSearchMenu,
+} from "@opal/icons";
 import ScheduledTasksSidebarContent from "@/sections/scheduledTasks/ScheduledTasksSidebarContent";
 import ChatSearchCommandMenu, {
   ChatSearchTrigger,
@@ -97,10 +103,10 @@ import ChatShortcuts, {
 } from "@/sections/sidebar/ChatShortcuts";
 import { JUMP_TO_CHAT_SHORTCUTS } from "@/lib/shortcuts/constants";
 import { formatHotkey } from "@/lib/shortcuts/utils";
-import { useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
+import { usePins, useSidebarWindow, useWindowHomes } from "@/lib/sidebar/hooks";
 import AdminSidebarContent from "@/sections/sidebar/AdminSidebarContent";
 import AppRail from "@/sections/sidebar/AppRail";
-import AgentsSidebarContent from "@/sections/sidebar/AgentsSidebarContent";
+import PinnedAgentsSection from "@/sections/sidebar/PinnedAgentsSection";
 import CustomizeSidebarContent from "@/sections/customize/CustomizeSidebarContent";
 import SettingsSidebarContent from "@/sections/settings/SettingsSidebarContent";
 import ReadOnlyCard from "@/sections/playground-trial/ReadOnlyCard";
@@ -127,6 +133,7 @@ function RecentsSection({
     ids: shownChatIds,
     leaving: leavingSlot,
   } = useChatList(DRAG_TYPES.RECENTS, chatSessions);
+  const pins = usePins();
   const { modifier: jumpHintModifier, isMac } = useChatJumpHint();
   const appPosition = useAppPosition();
   const currentChatId = appPosition.isChat() ? appPosition.chat() : null;
@@ -182,18 +189,18 @@ function RecentsSection({
       <SidebarLayouts.Section title={t("appSidebar.recents.title")}>
         {isLoading ? (
           <SidebarLoader count={5} />
-        ) : shownChats.length === 0 ? (
-          <div className="px-3">
-            <Text as="p" color="text-01">
-              {t("appSidebar.recents.empty.text")}
-            </Text>
-          </div>
+        ) : shownChats.length === 0 && pins.length === 0 ? (
+          <SidebarLayouts.Empty
+            icon={SvgBubbleText}
+            message={t("appSidebar.recents.empty.text")}
+          />
         ) : (
           <SortableContext
             id={DRAG_TYPES.RECENTS}
             items={shownChatIds}
             strategy={chatListSortingStrategy}
           >
+            <PinnedRows pins={pins} />
             {withLeavingSlot(
               shownChats.map((chatSession, index) => (
                 <CurrentUrl
@@ -268,7 +275,7 @@ export default function AppSidebar() {
   useTrackChatRuns();
 
   const {
-    chatSessions,
+    recentChatSessions: chatSessions,
     refreshChatSessions,
     isLoading: isLoadingChatSessions,
     hasMore,
@@ -452,14 +459,10 @@ export default function AppSidebar() {
   const activeWindow = useSidebarWindow();
   const [peekWindow, setPeekWindow] = useState<string | null>(null);
   const shownWindow = peekWindow ?? activeWindow;
-  const chatShown = ![
-    "agents",
-    "scheduled",
-    "customize",
-    "settings",
-    "admin",
-  ].includes(shownWindow);
-  const activeSidebarTab = useAppPosition();
+  const chatShown = !["scheduled", "customize", "settings", "admin"].includes(
+    shownWindow
+  );
+  const highlight = useSidebarHighlight();
   const createProjectModal = useCreateModal();
 
   const newProjectButton = (
@@ -519,12 +522,7 @@ export default function AppSidebar() {
           onPeekChange={setPeekWindow}
           rail={<AppRail />}
         >
-          {shownWindow === "agents" ? (
-            <>
-              <BrandedSidebarHeader railWindow="agents" />
-              <AgentsSidebarContent sensors={sensors} />
-            </>
-          ) : shownWindow === "scheduled" ? (
+          {shownWindow === "scheduled" ? (
             <>
               <BrandedSidebarHeader railWindow="scheduled" />
               <ScheduledTasksSidebarContent />
@@ -548,7 +546,7 @@ export default function AppSidebar() {
                 <SidebarTab
                   icon={SvgEditBig}
                   {...homes.chat}
-                  selected={activeSidebarTab.isNewSession()}
+                  selected={highlight.newSession}
                 >
                   {t("appSidebar.newSession.label")}
                 </SidebarTab>
@@ -568,6 +566,7 @@ export default function AppSidebar() {
 
             <SidebarLayouts.Body scrollKey="app-sidebar">
               <>
+                <PinnedAgentsSection sensors={sensors} />
                 <DndContext
                   sensors={sensors}
                   collisionDetection={chatCollisionDetection}

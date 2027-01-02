@@ -134,6 +134,10 @@ The app keeps the session token in the credential store of the operating system:
 
 To change the server or sign out, open **Preferences**. **Change server** and **Sign out** end the session in the app and delete the saved session token. If Onyx cannot delete the token, it shows a warning. The token can then remain in the device's credential store, but Onyx does not use it again and tries to delete it at the next launch.
 
+## Connect an integration or a connector
+
+When you connect an integration, a connector account, or a search source that uses OAuth, the app opens the provider's sign-in page in your system browser. The browser uses the sign-ins that you already have there. When you approve the connection, the browser opens an `onyx://` link and the app completes the connection. If the browser asks for permission to open Onyx, allow it.
+
 ## Where the app keeps its files
 
 | Item | macOS | Windows | Linux |
@@ -155,7 +159,7 @@ The app writes its log to `onyx.log` in the log folder in the table above. On Li
 - At 1 MB, the app renames the file to `onyx_<date>.log` and starts a new `onyx.log`. It keeps the four newest renamed files.
 - The log does not contain passwords, session tokens, cookies, or sign-in codes. URLs in the log have no query or fragment.
 
-### The app says "Can't reach" the server
+### The app says "can't reach" the server
 
 The app shows this window when the server does not answer at launch, or when a page does not load and the server then fails two health checks. The window shows the reason: no network, DNS, TLS certificate, timeout, connection refused, or a server error. The app checks again on a schedule and when you select **Retry**. When the server answers, the app loads the page again.
 

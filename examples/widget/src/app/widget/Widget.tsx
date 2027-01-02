@@ -26,7 +26,7 @@ const processRawChunkString = <T extends NonEmptyObject>(
   previousPartialChunk: string | null
 ): [T[], string | null] => {
   if (!rawChunkString) {
-    return [[], null];
+    return [[], previousPartialChunk];
   }
   const chunkSections = rawChunkString
     .split("\n")
@@ -70,9 +70,6 @@ async function* handleStream<T extends NonEmptyObject>(
       decoder.decode(value, { stream: true }),
       previousPartialChunk
     );
-    if (!completedChunks.length && !partialChunk) {
-      break;
-    }
     previousPartialChunk = partialChunk as string | null;
 
     yield await Promise.resolve(completedChunks);
@@ -85,7 +82,7 @@ async function* sendMessage({
   parentMessageId,
 }: {
   message: string;
-  chatSessionId?: number;
+  chatSessionId?: string;
   parentMessageId?: number;
 }) {
   if (!chatSessionId || !parentMessageId) {
@@ -113,7 +110,7 @@ async function* sendMessage({
     chatSessionId = sessionData.chat_session_id;
   }
 
-  const sendMessageResponse = await fetch(`${API_URL}/chat/send-message`, {
+  const sendMessageResponse = await fetch(`${API_URL}/chat/send-chat-message`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -123,16 +120,6 @@ async function* sendMessage({
       chat_session_id: chatSessionId,
       parent_message_id: parentMessageId || null,
       message: message,
-      prompt_id: null,
-      search_doc_ids: null,
-      file_descriptors: [],
-      // checkout https://github.com/onyx-dot-app/onyx/blob/main/backend/onyx/search/models.py#L105 for
-      // all available options
-      retrieval_options: {
-        run_search: "always",
-        filters: null,
-      },
-      query_override: null,
     }),
   });
   if (!sendMessageResponse.ok) {
@@ -169,8 +156,15 @@ export const ChatWidget = () => {
 
         for await (const chunks of messageGenerator) {
           for (const chunk of chunks) {
-            if ("answer_piece" in chunk) {
-              fullResponse += chunk.answer_piece;
+            if (chunk.error) {
+              throw new Error(chunk.error);
+            }
+            // Metadata lines, such as the message IDs, have no "obj".
+            if (chunk.obj?.type === "message_start") {
+              // An answer has more than one section when a tool call splits it.
+              if (fullResponse) fullResponse += "\n\n";
+            } else if (chunk.obj?.type === "message_delta") {
+              fullResponse += chunk.obj.content;
               setMessages([
                 ...initialPrevMessages,
                 { text: inputText, isUser: true },

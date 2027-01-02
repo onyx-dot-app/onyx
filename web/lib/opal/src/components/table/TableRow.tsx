@@ -7,7 +7,7 @@ import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { SvgHandle } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
-import { Interactive } from "@opal/core";
+import { Surface } from "@opal/core";
 import { useAncestorDims } from "@opal/core/disabled/context";
 
 /** A body row's surface: `"primary"` on `tint-00`, `"secondary"` on `tint-01`. */
@@ -18,7 +18,7 @@ export interface TableRowProps extends WithoutStyles<
 > {
   ref?: React.Ref<HTMLTableRowElement>;
   /**
-   * A body row's surface. Given, the row is an `Interactive.Stateful`
+   * A body row's surface. Given, the row is an `Surface`
    * surface (like `AttachmentItemButton`) with hover, selected and disabled
    * states. Left out (the header row), it is a plain row.
    */
@@ -43,7 +43,7 @@ interface RowSurfaceProps {
   children: React.ReactElement;
 }
 
-/** Wraps a body row in `Interactive.Stateful`; the header row as is. */
+/** Wraps a body row in `Surface`; the header row as is. */
 function RowSurface({
   prominence,
   selected,
@@ -54,7 +54,7 @@ function RowSurface({
 }: RowSurfaceProps) {
   if (prominence === undefined) return children;
   return (
-    <Interactive.Stateful
+    <Surface
       variant="select-heavy"
       prominence={prominence}
       state={selected ? "selected" : "empty"}
@@ -63,7 +63,7 @@ function RowSurface({
       onClick={onClick}
     >
       {children}
-    </Interactive.Stateful>
+    </Surface>
   );
 }
 

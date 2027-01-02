@@ -394,10 +394,12 @@ export default function ChatShell({
               gap={0}
               className="shrink-0"
             >
-              <div className="*:pb-6">{greeting}</div>
+              {/* The greeting has 0.25rem of its own below its title, as the
+                  selector has below its buttons. With the same padding
+                  here, the title and the buttons share a line, 1.5rem over
+                  the composer. */}
+              <div className="*:pb-5">{greeting}</div>
               {composerTop && (
-                // 0.25rem less than the greeting: the selector's own padding
-                // is below its buttons, which share the greeting's line.
                 <div ref={topRowRef} className="pb-5">
                   <div ref={setSelector}>{composerTop}</div>
                 </div>
@@ -410,9 +412,8 @@ export default function ChatShell({
                 className={cn(
                   rows === "welcome"
                     ? // Out of the flow: the bar, not the row with it, is
-                      // in the middle of the page. 0.25rem less than the
-                      // greeting: the selector's own padding is below its
-                      // buttons, which share the greeting's line.
+                      // in the middle of the page. The same padding as the
+                      // greeting, so its buttons share the greeting's line.
                       "absolute bottom-full inset-x-0 pb-5"
                     : "pb-1"
                 )}
@@ -446,7 +447,7 @@ export default function ChatShell({
 
           <div className={cn("relative", flexLayout && "shrink-0")}>
             {!flexLayout && (
-              <div className="absolute bottom-full start-0 pb-6 max-w-[calc(100%-var(--app-selector-width,0px)-1rem)]">
+              <div className="absolute bottom-full start-0 pb-5 max-w-[calc(100%-var(--app-selector-width,0px)-1rem)]">
                 {greeting}
               </div>
             )}

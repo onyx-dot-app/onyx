@@ -12,7 +12,7 @@ import {
   type BadgeProps,
   type ButtonProps,
 } from "@opal/components";
-import { Fold } from "@opal/components/fold/components";
+import { Fold } from "@opal/components/animations/fold/components";
 import { SvgExpand, SvgFold } from "@opal/icons";
 import { useOpalStrings } from "@opal/strings";
 import { toPlainString } from "@opal/components/text/InlineMarkdown";

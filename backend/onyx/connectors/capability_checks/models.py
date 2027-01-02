@@ -394,11 +394,6 @@ class CheckNotRunReason(str, Enum):
     STOPPED_BY_USER = "stopped_by_user"
 
 
-USER_NOT_RUN_REASONS: frozenset[CheckNotRunReason] = frozenset(
-    {CheckNotRunReason.SKIPPED_BY_USER, CheckNotRunReason.STOPPED_BY_USER}
-)
-
-
 _INCOMPLETE_ERROR_KINDS: frozenset[CheckErrorKind] = TRANSIENT_ERROR_KINDS | {
     CheckErrorKind.INCONCLUSIVE
 }

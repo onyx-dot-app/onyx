@@ -128,8 +128,8 @@ def get_openai_model_names(chat_models: list[str] | None = None) -> list[str]:
     # TODO: remove these lists once we have a comprehensive model configuration page
     # The ideal flow should be: fetch all available models --> filter by type
     # --> allow user to modify filters and select models based on current context
-    # NOTE: deprecated-but-still-served models (e.g. gpt-3.5-turbo, gpt-4) are
-    # intentionally kept — the catalog only contains models OpenAI still serves.
+    # NOTE: deprecated-but-still-served models (e.g. gpt-4o) are intentionally
+    # kept. The catalog leaves out the models that OpenAI has shut down.
     excluded_terms = {
         "embed",
         "audio",
@@ -144,7 +144,7 @@ def get_openai_model_names(chat_models: list[str] | None = None) -> list[str]:
 
     # NOTE: We are explicitly excluding all "timestamped" models
     # because they are mostly just noise in the admin configuration panel
-    # e.g. gpt-6-sol-2025-07-16, gpt-3.5-turbo-0613, etc.
+    # e.g. gpt-6-sol-2025-07-16, gpt-5.4-2026-03-05, etc.
     date_pattern = re.compile(r"-\d{4}")
 
     def is_valid_model(model: str) -> bool:

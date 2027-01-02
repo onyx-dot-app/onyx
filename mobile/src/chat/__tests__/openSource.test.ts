@@ -1,13 +1,17 @@
 import { beforeEach, describe, expect, it, jest } from "@jest/globals";
 import * as WebBrowser from "expo-web-browser";
 
-import { documentTarget, openSource } from "@/chat/openSource";
+import { documentTarget, openSource, openUrl } from "@/chat/openSource";
 import { toast } from "@/hooks/useToast";
 
 import { makeSearchDoc } from "./fixtures";
 
 jest.mock("expo-web-browser", () => ({
   openBrowserAsync: jest.fn(() => Promise.resolve()),
+}));
+
+jest.mock("@/api/config", () => ({
+  getInstanceUrl: () => "https://onyx.example",
 }));
 
 jest.mock("@/hooks/useToast", () => ({
@@ -62,5 +66,35 @@ describe("openSource", () => {
     openSource(makeSearchDoc({ link: null, file_id: "f1" }));
     expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
     expect(toast.info).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("openUrl", () => {
+  const PAGE = "5b1d2c3e-0000-4000-8000-000000000000";
+
+  it("opens a hosted page's link in the in-app browser", () => {
+    openUrl(`https://onyx.example/artifacts/${PAGE}`);
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
+      `https://onyx.example/artifacts/${PAGE}`,
+    );
+  });
+
+  it("opens a hosted page's path on the Onyx server", () => {
+    openUrl(`/artifacts/${PAGE}`);
+    expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
+      `https://onyx.example/artifacts/${PAGE}`,
+    );
+  });
+
+  it.each([
+    "/app/settings",
+    "/artifacts/",
+    `/artifacts/${PAGE}/open`,
+    `/app/artifacts/${PAGE}`,
+    `/pages/${PAGE}`,
+    "onyx://x",
+  ])("does not open %s", (url) => {
+    openUrl(url);
+    expect(WebBrowser.openBrowserAsync).not.toHaveBeenCalled();
   });
 });

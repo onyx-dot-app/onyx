@@ -6,7 +6,7 @@ A row layout that pairs a [`Content`](../content/README.md) block with optional 
 
 ## Why ContentAction?
 
-`Content` renders icon + title + description but has no slot for actions. When you need a settings row, card header, or list item with an action on the right you would typically wrap `Content` in a manual flex-row. `ContentAction` standardises that pattern and adds padding alignment with `Interactive.Container` and `Button` via the shared `SizeVariant` scale.
+`Content` renders icon + title + description but has no slot for actions. When you need a settings row, card header, or list item with an action on the right you would typically wrap `Content` in a manual flex-row. `ContentAction` standardises that pattern and adds padding alignment with `Container` and `Button` via the shared `SizeVariant` scale.
 
 ## Props
 
@@ -15,7 +15,7 @@ Inherits **all** props from [`Content`](../content/README.md) (same discriminate
 | Prop            | Type                 | Default     | Description                                                                                                                                                                                                                                                                                                                                          |
 | --------------- | -------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `rightChildren` | `ReactNode`          | `undefined` | Content rendered on the right side. Wrapper stretches to the full height of the row.                                                                                                                                                                                                                                                                 |
-| `padding`       | `0 \| 0.5 \| 1 \| 2` | `2`         | Padding around the `Content` area, as a spacing step (`N / 4` rem). Narrowed to the paddings `Interactive.Container` uses.                                                                                                                                                                                                                           |
+| `padding`       | `0 \| 0.5 \| 1 \| 2` | `2`         | Padding around the `Content` area, as a spacing step (`N / 4` rem). Narrowed to the paddings `Container` uses.                                                                                                                                                                                                                           |
 | `gapping`       | `Spacing`            | `4`         | Gap between the `Content` area and `rightChildren`, as a spacing step (`N / 4` rem). Ignored in the `responsive` branch.                                                                                                                                                                                                                             |
 | `fillRight`     | `boolean`            | `false`     | When `true`, the `rightChildren` column grows to fill the row (capped at `--block-width-form-input-column-max`, 240px) instead of hugging its content. Use for full-width form inputs; leave off for compact controls like toggles/buttons. With `responsive`, it applies on desktop; stacked on narrow viewports, the control spans the full width. |
 
@@ -24,7 +24,7 @@ Inherits **all** props from [`Content`](../content/README.md) (same discriminate
 `padding` is a spacing step: `N` is `N / 4` rem. It is narrowed to `0 | 0.5 | 1 | 2`,
 and the default `2` is 0.5rem (8px).
 
-`Interactive.Container` still derives its padding from its `size` preset, and matching
+`Container` still derives its padding from its `size` preset, and matching
 those paddings is the point of this prop — it is what makes a `ContentAction` label line
 up with an adjacent button of the same size. The equivalents are `lg` → `2`,
 `md` and `sm` → `1`, `xs` and `2xs` → `0.5`, `fit` → `0`. Note this is a _different_

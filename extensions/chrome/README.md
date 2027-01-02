@@ -63,6 +63,7 @@ build.
 bun install
 bun run build                   # or `bun run dev` to rebuild on change
 bun run typecheck
+bun run test
 ```
 
 - Load the `extensions/chrome` folder unpacked in Chrome, after a build

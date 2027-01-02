@@ -13,9 +13,9 @@ Features include:
 - Two display modes: floating launcher or inline embed
 - Session persistence across page reloads
 
-## Deployment Options
+## Deployment options
 
-### Cloud Deployment (Recommended)
+### Cloud deployment (recommended)
 
 For Onyx Cloud users, the widget is served from Onyx's CDN. Add the following to your website:
 
@@ -33,7 +33,7 @@ For Onyx Cloud users, the widget is served from Onyx's CDN. Add the following to
 </onyx-chat-widget>
 ```
 
-### Self-Hosted Deployment
+### Self-hosted deployment
 
 For self-hosted Onyx instances, build and host the widget yourself. The widget lives in the `widget/` directory of the Onyx repository and uses the repository's [Bun](https://bun.sh) workspace.
 
@@ -96,7 +96,7 @@ For self-hosted Onyx instances, build and host the widget yourself. The widget l
   </Step>
 </Steps>
 
-### Customer Embed Code
+### Customer embed code
 
 After deployment, provide customers with the embed code:
 
@@ -125,9 +125,9 @@ After deployment, provide customers with the embed code:
 </onyx-chat-widget>
 ```
 
-## Configuration Reference
+## Configuration reference
 
-### Required Attributes
+### Required attributes
 
 | Attribute | Type | Description |
 | --- | --- | --- |
@@ -141,7 +141,7 @@ HTML attributes take priority over values baked into a self-hosted build.
 - **Onyx Cloud**: Use `https://cloud.onyx.app/api`
 - **Self-hosted**: Use your Onyx instance URL (e.g., `https://onyx.yourcompany.com/api`)
 
-### Optional Attributes
+### Optional attributes
 
 | Attribute | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -285,7 +285,7 @@ The widget calls `headersProvider` before every request. Return an object, or a 
   Any visitor can change a header that the page sets. Do not use one to control what a visitor can see. To lock a value to the signed-in visitor, set the header in the [widget proxy](#widget-proxy) instead.
 </Warning>
 
-## API Key Security
+## API key security
 
 <Warning>
   The widget's API key is in the page, so every visitor can read it and call the Onyx API with it. Anything the key can do, a visitor can do.
@@ -301,7 +301,7 @@ Create a dedicated API key for the widget, and set it up as follows:
 
 For a separate user per visitor, with that visitor's own chat history and document access, use the [`tokenProvider`](#authentication) mode.
 
-## Browser Support
+## Browser support
 
 - Chrome/Edge 90+ (Chromium)
 - Firefox 90+

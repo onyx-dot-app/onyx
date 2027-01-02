@@ -1208,6 +1208,43 @@ describe("packetProcessor", () => {
     });
   });
 
+  describe("hosted pages", () => {
+    const hostCall = (turnIndex: number, delta: Record<string, unknown>) => [
+      createPacket(
+        PacketType.CUSTOM_TOOL_START,
+        { turn_index: turnIndex },
+        { tool_name: "host_page", display_name: "Publish artifact" }
+      ),
+      createPacket(
+        PacketType.CUSTOM_TOOL_DELTA,
+        { turn_index: turnIndex },
+        { tool_name: "host_page", ...delta }
+      ),
+      createPacket(PacketType.SECTION_END, { turn_index: turnIndex }),
+    ];
+
+    test("collects the artifact of each call that hosted a page", () => {
+      const result = processPackets(createInitialState(1), [
+        ...hostCall(0, {
+          response_type: "json",
+          data: { library_file_id: "a", name: "a.html", title: null },
+        }),
+        ...hostCall(1, { response_type: "error" }),
+        createPacket(
+          PacketType.CUSTOM_TOOL_DELTA,
+          { turn_index: 2 },
+          {
+            tool_name: "another_tool",
+            response_type: "json",
+            data: { library_file_id: "b", name: "b.html", title: null },
+          }
+        ),
+      ]);
+
+      expect(result.hostedPageIds).toEqual(["a"]);
+    });
+  });
+
   describe("published files", () => {
     const published = (fileId: string, path: string) => ({
       file_id: fileId,
@@ -1846,5 +1883,27 @@ describe("nested calls", () => {
     const [afterReport] = reported.toolGroups;
     expect(afterReport!.nestedCalls).toBe(afterEnd!.nestedCalls);
     expect(afterReport!.packets).toEqual([parentStart, report]);
+  });
+});
+
+describe("context compaction", () => {
+  test("marks the response and opens no group", () => {
+    const search = createSearchToolStartPacket({ turn_index: 0 });
+    const state = processPackets(createInitialState(1), [
+      search,
+      createPacket(PacketType.CONTEXT_COMPACTION, { turn_index: 1 }),
+    ]);
+    expect(state.contextCompacted).toBe(true);
+    expect(state.seenGroupKeys.has("1-0")).toBe(false);
+    // The search step still runs: a compaction ends no group.
+    expect(state.groupKeysWithSectionEnd.size).toBe(0);
+  });
+
+  test("is false without the packet", () => {
+    const state = processPackets(createInitialState(1), [
+      createMessageStartPacket(),
+      createStopPacket(StopReason.FINISHED),
+    ]);
+    expect(state.contextCompacted).toBe(false);
   });
 });

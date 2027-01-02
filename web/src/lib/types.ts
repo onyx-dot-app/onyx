@@ -124,27 +124,12 @@ export enum Permission {
   FULL_ADMIN_PANEL_ACCESS = "admin",
 }
 
-export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
-  [AccountType.STANDARD]: "Standard",
-  [AccountType.BOT]: "Slack Bot",
-  [AccountType.EXT_PERM_USER]: "External User",
-  [AccountType.SERVICE_ACCOUNT]: "Service Account",
-  [AccountType.ANONYMOUS]: "Anonymous",
-};
-
 export enum UserStatus {
   ACTIVE = "active",
   INACTIVE = "inactive",
   INVITED = "invited",
   REQUESTED = "requested",
 }
-
-export const USER_STATUS_LABELS: Record<UserStatus, string> = {
-  [UserStatus.ACTIVE]: "Active",
-  [UserStatus.INACTIVE]: "Inactive",
-  [UserStatus.INVITED]: "Invite Pending",
-  [UserStatus.REQUESTED]: "Request to Join",
-};
 
 export interface User {
   id: string;
@@ -195,12 +180,6 @@ export interface AllUsersResponse {
   accepted_pages: number;
   invited_pages: number;
   slack_users_pages: number;
-}
-
-export interface AcceptedUserSnapshot {
-  id: string;
-  email: string;
-  is_active: boolean;
 }
 
 export type ValidInputTypes =
@@ -331,20 +310,6 @@ export interface ConnectorStatus<ConnectorConfigType, ConnectorCredentialType> {
   groups: number[];
 }
 
-export interface ConnectorIndexingStatus<
-  ConnectorConfigType,
-  ConnectorCredentialType,
-> extends ConnectorStatus<ConnectorConfigType, ConnectorCredentialType> {
-  // Inlcude data only necessary for indexing statuses in admin page
-  last_success: string | null;
-  last_status: ValidStatuses | null;
-  last_finished_status: ValidStatuses | null;
-  cc_pair_status: ConnectorCredentialPairStatus;
-  in_repeated_error_state: boolean;
-  latest_index_attempt: IndexAttemptSnapshot | null;
-  docs_indexed: number;
-}
-
 export interface ConnectorIndexingStatusLite {
   cc_pair_id: number;
   name: string;
@@ -434,16 +399,6 @@ export interface CCPairBasicInfo {
   status: ConnectorCredentialPairStatus;
 }
 
-export type ConnectorSummary = {
-  count: number;
-  active: number;
-  public: number;
-  totalDocsIndexed: number;
-  errors: number; // New field for error count
-};
-
-export type GroupedConnectorSummaries = Record<ValidSources, ConnectorSummary>;
-
 export interface DeletionAttemptSnapshot {
   connector_id: number;
   credential_id: number;
@@ -462,13 +417,6 @@ export interface CCPairDescriptor<ConnectorType, CredentialType> {
 
 export interface FederatedConnectorConfig {
   federated_connector_id: number;
-  entities: Record<string, any>;
-}
-
-export interface FederatedConnectorDescriptor {
-  id: number;
-  name: string;
-  source: string;
   entities: Record<string, any>;
 }
 
@@ -498,6 +446,8 @@ export interface DocumentSetSummary {
   // per-action affordance map for the requesting user (mirrors the write-side gate)
   permissions: PermissionsOf<"DocumentSet">;
   federated_connector_summaries: FederatedConnectorSummary[];
+  // A personal index pair is in the set; its user pairs are not listed.
+  has_personal_index_content?: boolean;
 }
 
 export interface Tag {
@@ -523,6 +473,7 @@ export interface ChannelConfig {
   channel_name: string;
   respond_tag_only?: boolean;
   respond_to_bots?: boolean;
+  require_tag_in_threads?: boolean;
   is_ephemeral?: boolean;
   show_continue_in_web_ui?: boolean;
   respond_member_group_list?: string[];
@@ -544,11 +495,6 @@ export interface SlackChannelConfig {
   is_default: boolean;
 }
 
-export interface SlackChannelDescriptor {
-  id: string;
-  name: string;
-}
-
 export type SlackBot = {
   id: number;
   name: string;
@@ -565,12 +511,6 @@ export type SlackBot = {
   app_token: string;
   user_token?: string;
 };
-
-export interface SlackBotTokens {
-  bot_token: string;
-  app_token: string;
-  user_token?: string;
-}
 
 /* EE Only Types */
 /** A member as a user group lists it: identity and access, no preferences. */
@@ -627,7 +567,11 @@ export interface SecuritySettings {
   ssrf_protection_level: SSRFProtectionLevel;
   mask_credential_prefix: boolean;
   llm_custom_config_env_injection: boolean;
+  // The domains in force: empty while email_domains_restricted is off.
   valid_email_domains: string[];
+  email_domains_restricted: boolean;
+  // The saved list, kept while the restriction is off.
+  saved_email_domains: string[];
   password_min_length: number;
   password_max_length: number;
   password_require_uppercase: boolean;
@@ -685,10 +629,6 @@ export interface ConfigurationFieldSpec {
   hidden_when?: Record<string, any>;
 }
 
-export interface ConfigurationSchemaResponse {
-  configuration: Record<string, ConfigurationFieldSpec>;
-}
-
 export interface FederatedConnectorOAuthStatus {
   federated_connector_id: number;
   source: string;
@@ -702,11 +642,6 @@ export interface FederatedConnectorCreateRequest {
   source: string;
   credentials: Record<string, any>;
   config?: Record<string, any>;
-}
-
-export interface FederatedConnectorCreateResponse {
-  id: number;
-  source: string;
 }
 
 export interface IndexingStatusRequest {

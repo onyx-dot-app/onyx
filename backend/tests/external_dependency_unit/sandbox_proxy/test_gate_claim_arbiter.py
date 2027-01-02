@@ -18,6 +18,7 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from onyx.cache.factory import get_cache_backend
+from onyx.configs.constants import DEFAULT_PERSONA_ID
 from onyx.db.chat import create_chat_session
 from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
@@ -41,7 +42,7 @@ from onyx.sandbox_proxy.matching import (
     GatedTarget,
     MatchedAction,
 )
-from onyx.sandbox_proxy.request_evaluator import RequestEvaluator
+from onyx.sandbox_proxy.request_evaluator import ChatCommandLookup, RequestEvaluator
 from onyx.sandbox_proxy.sandbox_identity.models import ResolvedSandbox, SessionContext
 from onyx.sandbox_proxy.sandbox_identity.resolution import SandboxIdentityResolver
 from shared_configs.contextvars import POSTGRES_DEFAULT_SCHEMA
@@ -113,7 +114,7 @@ class _UnusedMatcher(RequestEvaluator):
         request: Any,  # noqa: ARG002
         tenant_id: str,  # noqa: ARG002
         user_id: UUID,  # noqa: ARG002
-        session_tag: UUID | None = None,  # noqa: ARG002
+        chat_command: ChatCommandLookup | None = None,  # noqa: ARG002
     ) -> Any:
         raise AssertionError("request_evaluator.evaluate unexpectedly used")
 
@@ -177,6 +178,7 @@ def test_save_parked_approval_commits_before_announce_and_notifies(
     ctx = SessionContext(
         session_id=session_id,
         chat_command_id=command_id,
+        chat_agent_id=DEFAULT_PERSONA_ID,
         user_id=user_id,
         sandbox_id=uuid4(),
         tenant_id=POSTGRES_DEFAULT_SCHEMA,

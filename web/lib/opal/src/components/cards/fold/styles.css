@@ -19,12 +19,18 @@
   border-bottom-right-radius: var(--opal-card-radius);
 }
 
-.opal-card-fold-body:not([data-border="none"]) {
+/* The line of the frame is the ::before, which has no top edge. The body
+   has the border attributes for its colour, and no line of its own. */
+.opal-card-fold-body[data-opal-border] {
+  border-width: 0;
+}
+
+.opal-card-fold-body:not([data-opal-border="none"]) {
   margin-top: -1px;
   padding: 0 1px 1px;
 }
 
-.opal-card-fold-body:not([data-border="none"])::before {
+.opal-card-fold-body:not([data-opal-border="none"])::before {
   @apply pointer-events-none absolute inset-x-0 bottom-0 border border-t-0;
   content: "";
   top: calc(1px - var(--opal-card-radius));
@@ -33,7 +39,7 @@
   border-bottom-right-radius: inherit;
 }
 
-.opal-card-fold-body[data-border="dashed"]::before {
+.opal-card-fold-body[data-opal-border="dashed"]::before {
   @apply border-dashed;
 }
 

@@ -8,13 +8,12 @@ import { Text } from "@/components/ui/text";
 import { UNNAMED_CHAT } from "@/components/chat/ChatSessionList";
 import { timeAgo } from "@/lib/time";
 import SvgBubbleText from "@/icons/bubble-text";
-import type { MinimalAgent } from "@/chat/agents";
+import { DEFAULT_AGENT_ID, type MinimalAgent } from "@/chat/agents";
 import type { ChatSessionSummary } from "@/api/chat/sessions";
 
 interface ProjectChatSessionListProps {
   chats: ChatSessionSummary[];
   agents?: MinimalAgent[];
-  personaIdToFeatured?: Record<number, boolean>;
   isLoading?: boolean;
   onSelect: (sessionId: string) => void;
 }
@@ -23,7 +22,6 @@ interface ProjectChatSessionListProps {
 export function ProjectChatSessionList({
   chats,
   agents = [],
-  personaIdToFeatured = {},
   isLoading = false,
   onSelect,
 }: ProjectChatSessionListProps) {
@@ -49,12 +47,9 @@ export function ProjectChatSessionList({
       ) : (
         sorted.map((chat) => {
           const updated = timeAgo(chat.time_updated);
-          // agent avatar only for a non-featured custom agent; else a bubble
           const personaId = chat.persona_id;
-          const isFeatured =
-            personaId != null ? personaIdToFeatured[personaId] : undefined;
           const agent =
-            isFeatured === false && personaId != null
+            personaId != null && personaId !== DEFAULT_AGENT_ID
               ? agents.find((a) => a.id === personaId)
               : undefined;
           return (

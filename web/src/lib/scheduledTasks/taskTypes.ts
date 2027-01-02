@@ -1,9 +1,13 @@
 import type {
   AdvancedPayload,
+  RunSummary,
+  ScheduledTaskCreate,
   ScheduledTaskListItem as TaskListView,
+  ScheduledTaskPatch,
   SchedulePreviewRequest,
   ActionSettings,
   TaskActionView,
+  TaskPage,
 } from "@onyx-ai/shared/api";
 import type {
   ConnectionState,
@@ -68,6 +72,12 @@ export interface ScheduledRunSummary {
   error_class: string | null;
   revision: number;
   viewed_revision: number | null;
+  /** The version of the task's page that the run published; null for a run
+   * that published none, and for a task without a page. */
+  published_page_version?: RunSummary["published_page_version"];
+  /** The revision of the run's last write to the saved data of the task's
+   * page. Null for a run that made none. */
+  page_data_revision?: RunSummary["page_data_revision"];
 }
 
 /** Why a run cannot use an integration of the task now. Sign-in problems
@@ -92,6 +102,8 @@ export interface ScheduledTaskListItem {
   id: string;
   name: string;
   prompt: string;
+  /** What the owner picked with `/` in the prompt. */
+  mentions: TaskListView["mentions"];
   /** The schedule in words, in the task time zone. */
   human_readable_schedule: string;
   /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
@@ -107,6 +119,8 @@ export interface ScheduledTaskListItem {
   status: ScheduledTaskStatus;
   next_run_at: string | null;
   last_run: ScheduledRunSummary | null;
+  /** The hosted page that the task refreshes; null for none. */
+  page?: TaskPage | null;
   unviewed_run_count: number;
   created_at: string;
   updated_at: string;
@@ -116,6 +130,8 @@ export interface ScheduledTaskDetail {
   id: string;
   name: string;
   prompt: string;
+  /** What the owner picked with `/` in the prompt. */
+  mentions: TaskListView["mentions"];
   /** The schedule in words, in the task time zone. */
   human_readable_schedule: string;
   /** RFC 5545 rule: a DTSTART line with a local time, then RRULE lines. */
@@ -134,6 +150,8 @@ export interface ScheduledTaskDetail {
   /** When the dispatcher starts the next run; null when none is pending. */
   pending_dispatch_at: string | null;
   last_run: ScheduledRunSummary | null;
+  /** The hosted page that the task refreshes; null for none. */
+  page?: TaskPage | null;
   integration_problems: TaskIntegrationProblem[];
   integrations: TaskIntegrationLink[];
   created_at: string;
@@ -143,12 +161,15 @@ export interface ScheduledTaskDetail {
 export interface ScheduledTaskCreateBody {
   name: string;
   prompt: string;
+  mentions?: ScheduledTaskCreate["mentions"];
   editor_mode: EditorMode;
   editor_payload: EditorPayload;
   timezone: string;
   status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
   run_immediately?: boolean;
   integrations?: TaskIntegrationLink[];
+  /** The hosted page that the task refreshes. */
+  page_id?: ScheduledTaskCreate["page_id"];
 }
 
 export type SchedulePreviewBody = Omit<
@@ -159,11 +180,14 @@ export type SchedulePreviewBody = Omit<
 export interface ScheduledTaskPatchBody {
   name?: string;
   prompt?: string;
+  mentions?: ScheduledTaskPatch["mentions"];
   editor_mode?: EditorMode;
   editor_payload?: EditorPayload;
   timezone?: string;
   status?: Exclude<ScheduledTaskStatus, "COMPLETED">;
   integrations?: TaskIntegrationLink[];
+  /** Changes the page only when present: null removes it. */
+  page_id?: ScheduledTaskPatch["page_id"];
 }
 
 export interface ScheduledTaskListResponse {

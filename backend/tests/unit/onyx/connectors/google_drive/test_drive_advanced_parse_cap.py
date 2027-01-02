@@ -6,7 +6,10 @@ import json
 from unittest.mock import MagicMock, patch
 
 from onyx.connectors.credentials_provider import OnyxStaticCredentialsProvider
-from onyx.connectors.google_drive.section_extraction import get_document_sections
+from onyx.connectors.google_drive.section_extraction import (
+    _MAX_TAB_DEPTH,
+    get_document_sections,
+)
 from onyx.connectors.google_drive.source_operations import (
     GoogleDriveSourceOperations,
 )
@@ -92,3 +95,52 @@ def test_get_document_sections_parses_fetched_document() -> None:
         )
     ]
     assert get_document_sections({"tabs": []}, "doc") == []
+
+
+def _text_tab(tab_id: str, text: str, child_tabs: list[dict] | None = None) -> dict:
+    tab: dict = {
+        "tabProperties": {"tabId": tab_id},
+        "documentTab": {
+            "body": {
+                "content": [
+                    {
+                        "paragraph": {
+                            "paragraphStyle": {"namedStyleType": "NORMAL_TEXT"},
+                            "elements": [{"textRun": {"content": f"{text}\n"}}],
+                        }
+                    }
+                ]
+            }
+        },
+    }
+    if child_tabs:
+        tab["childTabs"] = child_tabs
+    return tab
+
+
+def test_get_document_sections_reads_child_tabs_in_order() -> None:
+    doc = {
+        "tabs": [
+            _text_tab("t.0", "A", [_text_tab("t.1", "B", [_text_tab("t.2", "C")])]),
+            _text_tab("t.3", "D"),
+        ]
+    }
+
+    sections = get_document_sections(doc, "doc")
+
+    assert [section.text for section in sections] == ["A", "B", "C", "D"]
+
+
+def test_get_document_sections_stops_at_the_tab_depth_limit() -> None:
+    """A Docs answer nested deeper than Python's stack must not fail the
+    document: tabs below the limit are left out."""
+    depth = 5000
+    tab = _text_tab(f"t.{depth}", str(depth))
+    for level in range(depth - 1, 0, -1):
+        tab = _text_tab(f"t.{level}", str(level), [tab])
+
+    sections = get_document_sections({"tabs": [tab]}, "doc")
+
+    assert [section.text for section in sections] == [
+        str(level) for level in range(1, _MAX_TAB_DEPTH + 1)
+    ]

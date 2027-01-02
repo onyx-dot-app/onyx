@@ -19,6 +19,7 @@ The write functions flush and never commit.
 """
 
 from collections.abc import Iterable, Mapping
+from datetime import datetime
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
@@ -243,6 +244,19 @@ def set_integration_preferences__no_commit(
                     func.now() if enabled else UserIntegrationPreference.enabled_at
                 ),
             },
+        )
+    )
+
+
+def get_integration_enabled_at(
+    db_session: Session, user_id: UUID, integration_id: int
+) -> datetime | None:
+    """When the user last turned the integration on, which each sign-in of
+    the user's own connection does. None: never, or a copied row."""
+    return db_session.scalar(
+        select(UserIntegrationPreference.enabled_at).where(
+            UserIntegrationPreference.user_id == user_id,
+            UserIntegrationPreference.integration_id == integration_id,
         )
     )
 

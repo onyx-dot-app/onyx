@@ -13,7 +13,7 @@ import type {
 import { spacingToRem } from "@opal/shared";
 import { ContentAction } from "@opal/layouts";
 import { Card } from "@opal/components/cards/card/components";
-import { Fold } from "@opal/components/fold/components";
+import { Fold } from "@opal/components/animations/fold/components";
 import { Button, Divider } from "@opal/components";
 import {
   SvgAlertCircle,
@@ -30,6 +30,9 @@ import { useOpalStrings } from "@opal/strings";
 interface MessageCardBaseProps {
   /** Visual variant controlling background, border, and icon. @default "default" */
   variant?: StatusColor;
+
+  /** `"alert"` makes screen readers announce the message when it shows. */
+  role?: "alert" | "status";
 
   /** Override the default variant icon. */
   icon?: IconFunctionComponent;
@@ -203,6 +206,7 @@ function MessageCard({
   rightChildren,
   onClose,
   rounding = 4,
+  role,
   ref,
 }: MessageCardProps) {
   const { icon: DefaultIcon, iconClass, color } = VARIANT_CONFIG[variant];
@@ -234,7 +238,12 @@ function MessageCard({
   // stretch behavior the old root class carried, since Card takes no
   // className.
   return (
-    <div className="opal-message-card" ref={ref} data-variant={variant}>
+    <div
+      className="opal-message-card"
+      ref={ref}
+      role={role}
+      data-variant={variant}
+    >
       <Card
         color={color}
         border="solid"

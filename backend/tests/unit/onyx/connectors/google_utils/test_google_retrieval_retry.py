@@ -3,6 +3,7 @@ drops (broken pipe, reset, TLS EOF, timeout) instead of letting one dropped
 socket fail the whole crawl, and must re-raise when the drop persists."""
 
 import json
+import random
 import socket
 import ssl
 from collections.abc import Callable
@@ -165,4 +166,35 @@ def test_rate_limit_retry_waits_for_the_retry_after_header(
         return {"files": []}
 
     assert google_utils._execute_with_retry(_Request(execute)) == {"files": []}
-    assert waits == [5]
+    assert len(waits) == 1
+    assert 5 <= waits[0] <= 5 + google_utils._RATE_LIMIT_JITTER_SECONDS
+
+
+def test_rate_limit_retry_jitter_breaks_phase_locked_quota_starvation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When another worker drains a 2 s rolling quota window every 4 s right
+    before this worker wakes up, identical fixed sleeps keep both workers
+    phase-locked until max_attempts is exhausted. Jitter desynchronizes them."""
+    monkeypatch.setattr(google_utils, "random", random.Random(0), raising=False)
+
+    response = httplib2.Response({"status": "429", "Retry-After": "1"})
+    content = json.dumps(
+        {"error": {"errors": [{"reason": "rateLimitExceeded"}], "code": 429}}
+    ).encode()
+
+    now = 1.0
+
+    def fake_sleep(seconds: float) -> None:
+        nonlocal now
+        now += seconds
+
+    monkeypatch.setattr(google_utils.time, "sleep", fake_sleep)
+
+    def execute() -> dict[str, list[dict[str, str]]]:
+        # Another worker drains [0, 2), [4, 6), [8, 10), ... (period 4 s).
+        if (now % 4.0) < 2.0:
+            raise HttpError(response, content)
+        return {"files": []}
+
+    assert google_utils._execute_with_retry(_Request(execute)) == {"files": []}

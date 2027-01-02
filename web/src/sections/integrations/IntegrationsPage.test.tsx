@@ -86,6 +86,50 @@ const reports = makeIntegration({
   }),
 });
 
+const SHARE = messages.chat.modals.share;
+/** The scope cards of Access: Only those invited (Restricted) or Anyone in
+ * your organization. */
+const scopeOf = (name: string) => `Access of ${name}`;
+/** The level for everyone, under the cards while it is not Restricted. */
+const LEVEL = messages.admin.integrations.access.everyoneLevel;
+
+/** One scope card of Access. */
+function scopeCard(name: string, label: string): HTMLElement {
+  return within(
+    screen.getByRole("radiogroup", { name: scopeOf(name) })
+  ).getByRole("radio", { name: label });
+}
+
+const isPicked = (card: HTMLElement) =>
+  card.getAttribute("aria-checked") === "true";
+
+/** The access for everyone, as Restricted, Available or Required. */
+function accessValue(name: string): string {
+  if (isPicked(scopeCard(name, SHARE.scope.invitedOnly.label)))
+    return "Restricted";
+  return (screen.getByRole("combobox", { name: LEVEL }) as HTMLInputElement)
+    .value;
+}
+
+/** Sets the access for everyone through the scope cards and the level. */
+async function setAccess(
+  user: ReturnType<typeof setupUser>,
+  name: string,
+  value: "Restricted" | "Available" | "Required"
+): Promise<void> {
+  if (value === "Restricted") {
+    await user.click(scopeCard(name, SHARE.scope.invitedOnly.label));
+    return;
+  }
+  const organization = scopeCard(name, SHARE.scope.organization.label);
+  if (!isPicked(organization)) await user.click(organization);
+  if (accessValue(name) === value) return;
+  await user.click(screen.getByRole("combobox", { name: LEVEL }));
+  await user.click(
+    screen.getByRole("option", { name: new RegExp(`^${value}`) })
+  );
+}
+
 function mockList(extra: Parameters<typeof mockFetch>[0] = {}) {
   return mockFetch({
     "/api/admin/integrations": [linear, reports],
@@ -266,9 +310,12 @@ test("a scoped manager sees the starting access read-only on a catalog setup, an
   render(<IntegrationsPage />);
 
   await screen.findByRole("heading", { level: 1, name: "Set up Notion" });
-  const access = screen.getByRole("combobox", { name: "Access of Notion" });
-  expect(access).toHaveValue("Restricted");
-  expect(access).toBeDisabled();
+  // The access for everyone reads as the picked card; the other is off.
+  expect(accessValue("Notion")).toBe("Restricted");
+  expect(scopeCard("Notion", SHARE.scope.organization.label)).toHaveAttribute(
+    "aria-disabled",
+    "true"
+  );
   await setupUser().click(
     screen.getByRole("button", { name: new RegExp(`^${catalogCopy.submit}$`) })
   );
@@ -437,16 +484,13 @@ test("a setup offers Required, except for one account that signs in after the se
   mockList({ "/api/integrations/catalog": [NOTION_ENTRY] });
   render(<CatalogSetupPage catalogKey="notion" from="admin" />);
   const user = setupUser();
-  const access = await screen.findByRole("combobox", {
-    name: "Access of Notion",
-  });
-  await user.click(access);
-  await user.click(screen.getByRole("option", { name: /^Required/ }));
-  expect(access).toHaveValue("Required");
+  await screen.findByRole("radiogroup", { name: scopeOf("Notion") });
+  await setAccess(user, "Notion", "Required");
+  expect(accessValue("Notion")).toBe("Required");
 
   await user.click(screen.getByRole("tab", { name: "Organization" }));
-  expect(access).toHaveValue("Available");
-  await user.click(access);
+  expect(accessValue("Notion")).toBe("Available");
+  await user.click(screen.getByRole("combobox", { name: LEVEL }));
   expect(screen.getByRole("option", { name: /^Required/ })).toHaveAttribute(
     "aria-disabled",
     "true"
@@ -470,11 +514,10 @@ test("a setup gives the groups and the users of Access with Add, with no Save of
   const section = within(
     await screen.findByRole("region", { name: copy.access.title })
   );
-  await user.click(section.getByPlaceholderText(copy.access.groups.add));
+  await user.type(section.getByPlaceholderText(copy.access.add), "Sales");
   await user.click(await screen.findByRole("option", { name: /^Sales/ }));
-  await user.click(section.getByRole("combobox", { name: "Access of Notion" }));
-  await user.click(screen.getByRole("option", { name: /^Restricted/ }));
-  await user.type(section.getByPlaceholderText(copy.access.users.add), "ana");
+  await setAccess(user, "Notion", "Restricted");
+  await user.type(section.getByPlaceholderText(copy.access.add), "ana");
   await user.click(
     await screen.findByRole("option", { name: /ana@example.com/ })
   );
@@ -522,7 +565,7 @@ test("a failed setup shows its error in the Sign-in section, above Access", asyn
   ).toBeTruthy();
   expect(
     error.compareDocumentPosition(
-      screen.getByRole("combobox", { name: "Access of Notion" })
+      screen.getByRole("radiogroup", { name: scopeOf("Notion") })
     ) & Node.DOCUMENT_POSITION_FOLLOWING
   ).toBeTruthy();
 });
@@ -846,8 +889,8 @@ test("a setup shows the details, the Apps, the sign-in and the access in that or
   });
   const apps = screen.getByRole("button", { name: /2 apps/ });
   const method = screen.getByRole("tab", { name: "Organization" });
-  const access = screen.getByRole("combobox", {
-    name: "Access of Google Workspace",
+  const access = screen.getByRole("radiogroup", {
+    name: scopeOf("Google Workspace"),
   });
   const follows = (first: Element, second: Element) =>
     first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING;
@@ -877,8 +920,8 @@ test("a setup with its own client ends with an Advanced section after Access", a
   render(<IntegrationsPage />);
   const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
 
-  const access = await screen.findByRole("combobox", {
-    name: "Access of Google Workspace",
+  const access = await screen.findByRole("radiogroup", {
+    name: scopeOf("Google Workspace"),
   });
   // Onyx's own client has nothing to set under Advanced.
   expect(
@@ -1647,6 +1690,156 @@ test("says why an integration cannot be selected for Delete", async () => {
   expect(
     screen.getByRole("checkbox", { name: "Select Shared" })
   ).toHaveAccessibleDescription(copy.selectReason.notManaged);
+});
+
+const ALPHA = makeIntegration({ id: 1, name: "Alpha", state: "available" });
+const BETA = makeIntegration({ id: 2, name: "Beta", state: "available" });
+const UNFINISHED = makeIntegration({
+  id: 3,
+  name: "Unfinished",
+  state: "off",
+  setup_reason: "organization_not_connected",
+});
+
+function mockBulk(
+  integrations: ReturnType<typeof makeIntegration>[],
+  extra: Parameters<typeof mockFetch>[0] = {}
+) {
+  return mockFetch({
+    "/api/admin/integrations": integrations,
+    "/api/admin/integrations/requested": [],
+    "/api/integrations": [],
+    ...extra,
+  });
+}
+
+async function openBulkMenu(
+  user: ReturnType<typeof setupUser>,
+  names: string[]
+) {
+  for (const name of names)
+    await user.click(
+      await screen.findByRole("checkbox", { name: `Select ${name}` })
+    );
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  return screen.findByRole("menuitem", {
+    name: new RegExp(`^${copy.access.title}`),
+  });
+}
+
+const ACCESS_ONLY = {
+  group_settings: [],
+  added_user_ids: [],
+  removed_user_ids: [],
+};
+
+test("Access in the bulk menu shows the shared access and sets it on each selected integration", async () => {
+  const toastSuccess = jest.spyOn(toast, "success");
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const fetchMock = mockBulk([ALPHA, BETA], {
+    "PUT /api/admin/integrations/1/availability": makeDetail(),
+    "PUT /api/admin/integrations/2/availability": makeDetail(),
+  });
+  render(<IntegrationsPage />);
+
+  const access = await openBulkMenu(user, ["Alpha", "Beta"]);
+  expect(access).toHaveTextContent("Available");
+  await user.click(access);
+  await user.click(
+    await screen.findByRole("menuitem", { name: /^Restricted/ })
+  );
+
+  await waitFor(() =>
+    expect(toastSuccess).toHaveBeenCalledWith(
+      "Changed the access of 2 integrations"
+    )
+  );
+  for (const id of [1, 2])
+    expect(
+      requestBody(
+        fetchMock,
+        "PUT",
+        `/api/admin/integrations/${id}/availability`
+      )
+    ).toEqual({ state: "off", ...ACCESS_ONLY });
+});
+
+test("a bulk Access change writes each selected row, including a row that shows that access, and keeps the failed rows selected", async () => {
+  const toastSuccess = jest.spyOn(toast, "success");
+  const toastError = jest.spyOn(toast, "error");
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  const gamma = makeIntegration({ id: 4, name: "Gamma", state: "required" });
+  const fetchMock = mockBulk([ALPHA, { ...BETA, state: "off" }, gamma], {
+    "PUT /api/admin/integrations/1/availability": makeDetail(),
+    "PUT /api/admin/integrations/2/availability": () =>
+      new Response(JSON.stringify({ detail: "Not saved." }), { status: 500 }),
+    "PUT /api/admin/integrations/4/availability": makeDetail(),
+  });
+  render(<IntegrationsPage />);
+
+  // The access differs, so the item shows none.
+  const access = await openBulkMenu(user, ["Alpha", "Beta", "Gamma"]);
+  expect(access).not.toHaveTextContent(/Available|Restricted|Required/);
+  await user.click(access);
+  await user.click(await screen.findByRole("menuitem", { name: /^Required/ }));
+
+  await waitFor(() =>
+    expect(toastError).toHaveBeenCalledWith(
+      "Could not change the access of 1 integration"
+    )
+  );
+  expect(toastSuccess).toHaveBeenCalledWith(
+    "Changed the access of 2 integrations"
+  );
+  // The list can be out of date, so the change also writes a row that shows Required.
+  expect(
+    requestBody(fetchMock, "PUT", "/api/admin/integrations/4/availability")
+  ).toEqual({ state: "required", ...ACCESS_ONLY });
+  expect(screen.getByRole("checkbox", { name: "Select Beta" })).toBeChecked();
+  for (const name of ["Alpha", "Gamma"])
+    expect(
+      screen.getByRole("checkbox", { name: `Select ${name}` })
+    ).not.toBeChecked();
+});
+
+test("a selection with an integration that needs setup has Access off, and Delete on", async () => {
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockBulk([ALPHA, UNFINISHED]);
+  render(<IntegrationsPage />);
+
+  const access = await openBulkMenu(user, ["Alpha", "Unfinished"]);
+  expect(access).toHaveAttribute("aria-disabled", "true");
+  expect(access).toHaveTextContent(copy.access.needsSetup);
+  expect(
+    screen.getByRole("menuitem", { name: copy.detail.overview.delete.label })
+  ).not.toHaveAttribute("aria-disabled", "true");
+});
+
+test("a scoped manager gets no Access in the bulk menu", async () => {
+  mockGlobalHolder = false;
+  mockScopedManager = true;
+  const user = setupUser({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+  mockBulk([ALPHA]);
+  render(<IntegrationsPage />);
+
+  await user.click(
+    await screen.findByRole("checkbox", { name: "Select Alpha" })
+  );
+  await user.click(
+    screen.getByRole("button", { name: messages.skills.bulk.moreActions })
+  );
+  expect(
+    await screen.findByRole("menuitem", {
+      name: copy.detail.overview.delete.label,
+    })
+  ).toBeInTheDocument();
+  expect(
+    screen.queryByRole("menuitem", {
+      name: new RegExp(`^${copy.access.title}`),
+    })
+  ).not.toBeInTheDocument();
 });
 
 test("a server that a deleted integration served goes back to Requested", async () => {

@@ -26,7 +26,7 @@ from onyx.connectors.models import (
     TabularSection,
     TextSection,
 )
-from onyx.db.enums import IndexModelStatus
+from onyx.db.enums import CCPairRole, IndexModelStatus
 from onyx.document_index.chunk_content_enrichment import (
     generate_enriched_content_for_chunk_embedding,
 )
@@ -2142,12 +2142,64 @@ def test_ancestors_come_from_the_raw_id_whenever_the_document_has_one() -> None:
         patch(f"{module}.get_ancestors_from_node_id", return_value=[42]) as from_node,
     ):
         ancestors = adapter._get_ancestor_ids_for_documents(
-            [crawled, rebuilt], "t", MagicMock()
+            [crawled, rebuilt], "t", MagicMock(), stored_parent_ids={}
         )
 
     assert ancestors == {"crawled": [7, 1], "rebuilt": [42]}
     assert from_raw.call_args.kwargs["parent_hierarchy_raw_node_id"] == "folder-abc"
     assert from_node.call_args.kwargs["node_id"] == 42
+
+
+@pytest.mark.parametrize("role", [CCPairRole.USER, CCPairRole.STANDARD])
+def test_a_user_pair_takes_its_ancestors_from_the_stored_parent(
+    role: CCPairRole,
+) -> None:
+    """A USER pair keeps a stored document's parent in Postgres
+    (keep_existing_parent), so the index takes the ancestors from that
+    parent, not from the user's partial listing. A document with no stored
+    parent, and any other pair, use the listing."""
+    adapter = DocumentIndexingBatchAdapter(
+        connector_id=1,
+        credential_id=1,
+        tenant_id="t",
+        index_attempt_metadata=MagicMock(connector_id=1, credential_id=1),
+    )
+    stored = MagicMock(
+        id="stored",
+        source=DocumentSource.GOOGLE_DRIVE,
+        parent_hierarchy_raw_node_id="users-view",
+    )
+    new = MagicMock(
+        id="new",
+        source=DocumentSource.GOOGLE_DRIVE,
+        parent_hierarchy_raw_node_id="users-view",
+    )
+    module = "onyx.indexing.adapters.document_indexing_adapter"
+    with (
+        patch(
+            f"{module}.get_connector_credential_pair",
+            return_value=MagicMock(role=role),
+        ),
+        patch(
+            f"{module}.get_document_parent_hierarchy_node_ids",
+            return_value={"stored": 42, "new": None},
+        ),
+        patch(f"{module}.get_redis_client"),
+        patch(f"{module}.get_ancestors_from_raw_id", return_value=[7, 1]),
+        patch(f"{module}.get_ancestors_from_node_id", return_value=[42, 1]),
+    ):
+        db_session = MagicMock()
+        ancestors = adapter._get_ancestor_ids_for_documents(
+            [stored, new],
+            "t",
+            db_session,
+            stored_parent_ids=adapter._kept_parent_ids(db_session, ["stored", "new"]),
+        )
+
+    if role == CCPairRole.USER:
+        assert ancestors == {"stored": [42, 1], "new": [7, 1]}
+    else:
+        assert ancestors == {"stored": [7, 1], "new": [7, 1]}
 
 
 def test_content_hash_is_blind_to_tabular_content() -> None:

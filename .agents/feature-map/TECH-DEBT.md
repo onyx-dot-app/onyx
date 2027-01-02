@@ -29,6 +29,19 @@ link here from **Known issues** and do not restate the entry.
   `api_app_id`, and make `_shapes` read `api_app.api_type`.
 - **Owner:** rohoswagger. **Added:** 2026-11-24.
 
+## Deprecated agent listed route
+
+- **What:** `PATCH /admin/persona/{id}/listed` stays after Onyx removed agent
+  unlisting. `is_listed: false` makes the agent private and deletes its user
+  and group shares; `is_listed: true` changes nothing.
+- **Why:** Terraform provider 0.3.0 and 0.4.0 write an agent with
+  `is_listed = false` as public (`is_public` defaults to true), then call this
+  route. A 404 would leave the agent public.
+- **Where:** `backend/onyx/server/features/persona/api.py:patch_persona_visibility`.
+- **Ends when:** Provider 0.3.0 and 0.4.0 are out of support. Then remove the
+  route, its integration tests and its access matrix row.
+- **Owner:** rohoswagger. **Added:** 2026-12-28.
+
 ## App type null in task views
 
 - **What:** `ApprovalIntegration.app_type` and `TaskIntegrationView.app_type`
@@ -107,3 +120,39 @@ link here from **Known issues** and do not restate the entry.
   copy in `backend/onyx/utils/url.py` and keep one guard.
 - **Owner:** rohoswagger. **Added:** 2026-12-03.
 
+
+## Agents keep their own copies of knowledge files
+
+- **What:** An agent stores its own uploaded files (`Persona.user_files`).
+  They are copies, separate from the user's Library and chat attachments.
+- **Why:** Agent knowledge was built before the Library. Two places to keep
+  files means two sources of truth.
+- **Where:** `Persona.user_files`, the agent editor's file upload,
+  `backend/onyx/chat/files.py:resolve_context_user_files`.
+- **Ends when:** My Library ships and agents link to Library files or folders
+  (Linear ENG-4896). Move each agent's files into its owner's Library and link
+  them in one migration, then remove the agent file upload.
+- **Owner:** rohoswagger. **Added:** 2026-12-18.
+
+
+## Legacy Slack bot answer path behind `SLACKBOT_V2_ENABLED`
+
+- **What:** With `SLACKBOT_V2_ENABLED` off (the default), the Slack bot
+  answers through the old answer path: one `run_chat_turn` per
+  tagged question, an emoji reaction, Helpful/Not helpful buttons and the
+  feedback reminder DM.
+- **Why:** The new agent bot (thread sessions, untagged replies, approvals,
+  files, Stop) needs QA before it replaces the old one.
+- **Where:** `backend/onyx/onyxbot/slack/handlers/handle_regular_answer.py`;
+  the flag checks in `backend/onyx/onyxbot/slack/listener.py`,
+  `backend/onyx/onyxbot/slack/handlers/handle_message.py`,
+  `backend/onyx/onyxbot/slack/handlers/handle_buttons.py` and
+  `backend/ee/onyx/onyxbot/slack/handlers/handle_standard_answers.py`; the
+  feedback blocks in `backend/onyx/onyxbot/slack/blocks.py`; `ONYX_BOT_REACT_EMOJI`,
+  `ONYX_BOT_FEEDBACK_VISIBILITY` and `ONYX_BOT_FEEDBACK_REMINDER`;
+  `backend/tests/unit/onyx/onyxbot/test_handle_regular_answer.py`.
+- **Ends when:** The new bot is on by default and verified. Then delete the
+  old module (keep `load_answer_setup`, `usable_search_tool_id`,
+  `resolve_channel_references`, `rate_limits` and the denial
+  text, which `backend/onyx/onyxbot/slack/handlers/handle_agent_answer.py` imports), the feedback buttons and reminder, those env vars and the flag.
+- **Owner:** rohoswagger. **Added:** 2026-12-21.

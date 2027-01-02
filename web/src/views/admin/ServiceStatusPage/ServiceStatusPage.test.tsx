@@ -78,6 +78,10 @@ test("warns when the workers' Refresh fails, before the other reads finish", asy
     if (url.startsWith(SWR_KEYS.serviceStatusWorkers)) {
       return Promise.resolve(respond(false, { detail: "Redis is down." }));
     }
+    // Only the cluster read waits below; the sandbox reads on its own.
+    if (url === SWR_KEYS.sandboxStatus) {
+      return Promise.resolve(respond(false, { detail: "No sandbox." }));
+    }
     if (!clicked) {
       return Promise.resolve(respond(false, { detail: "No cluster." }));
     }

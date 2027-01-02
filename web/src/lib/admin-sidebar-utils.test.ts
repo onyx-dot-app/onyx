@@ -4,7 +4,7 @@ import {
   type AdminRouteEntry,
   type FeatureFlags,
 } from "@/lib/admin-routes";
-import { buildItems } from "@/lib/admin-sidebar-utils";
+import { buildItems, groupBySection } from "@/lib/admin-sidebar-utils";
 import { PlaygroundRestrictedFeature } from "@/lib/playground/types";
 import type { Settings } from "@/lib/settings/types";
 import { Permission } from "@/lib/types";
@@ -98,6 +98,26 @@ test("Agents & Plugins holds Agents, Skills, Integrations and Plugins", () => {
     "/admin/integrations",
     "/admin/plugins",
   ]);
+});
+
+test("Apps and Artifacts follows Agents & Plugins and holds Artifacts", () => {
+  const items = buildItems([Permission.FULL_ADMIN_PANEL_ACCESS], flags, null);
+  const sections = groupBySection(items).map((group) => group.sectionId);
+  expect(sections[sections.indexOf("agentsAndPlugins") + 1]).toBe(
+    "appsAndArtifacts"
+  );
+  expect(
+    items
+      .filter((item) => item.sectionId === "appsAndArtifacts")
+      .map((item) => ({ nameId: item.nameId, link: item.link }))
+  ).toEqual([{ nameId: "artifacts", link: "/admin/artifacts" }]);
+});
+
+test("omits Artifacts without full admin access", () => {
+  const links = buildItems([Permission.MANAGE_AGENTS], flags, null).map(
+    (item) => item.link
+  );
+  expect(links).not.toContain("/admin/artifacts");
 });
 
 test("has no MCP Actions or OpenAPI Actions entries", () => {

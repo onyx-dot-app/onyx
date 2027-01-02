@@ -3,7 +3,6 @@ built-in, external-app or invalid skills."""
 
 import io
 import zipfile
-from collections.abc import Iterator
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -11,7 +10,6 @@ import pytest
 from fastapi import UploadFile
 from sqlalchemy.orm import Session
 
-from onyx.db.engine.sql_engine import get_session_with_tenant
 from onyx.db.enums import (
     IntegrationAuthMethod,
     IntegrationAuthMode,
@@ -34,7 +32,6 @@ from onyx.db.skill import (
     set_skill_installation_policy,
     transfer_private_plugins__no_commit,
 )
-from onyx.db.users import delete_user_from_db__no_commit
 from onyx.error_handling.error_codes import OnyxErrorCode
 from onyx.error_handling.exceptions import OnyxError
 from onyx.file_store.file_store import get_default_file_store
@@ -53,10 +50,9 @@ from onyx.skills.built_in import (
     BuiltInSkillDefinition,
 )
 from onyx.skills.content import read_chat_skills_md, read_versions_skill_md
-from onyx.skills.ingest import delete_bundle_blob, ingest_skill_bundle
+from onyx.skills.ingest import ingest_skill_bundle
 from onyx.skills.models import ChatSkill, ChatSkillFiles
 from onyx.skills.skill_files import build_chat_skill_files
-from shared_configs.configs import POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
 from tests.external_dependency_unit.craft.db_helpers import (
     add_user_to_group,
     make_chat_custom_skill,
@@ -87,31 +83,6 @@ def _bundle(name: str, version: str, short_description: str | None = None) -> by
             f"Instructions {version}\n",
         )
     return output.getvalue()
-
-
-@pytest.fixture
-def bundle_ids() -> Iterator[list[str]]:
-    ids: list[str] = []
-    yield ids
-    file_store = get_default_file_store()
-    for bundle_file_id in ids:
-        delete_bundle_blob(file_store, bundle_file_id)
-
-
-@pytest.fixture(scope="module")
-def created_user_ids() -> Iterator[list[UUID]]:
-    """Users the module made. They go after the last test, once the skill
-    table restore has removed the plugins that their marketplaces hold."""
-    ids: list[UUID] = []
-    yield ids
-    with get_session_with_tenant(
-        tenant_id=POSTGRES_DEFAULT_SCHEMA_STANDARD_VALUE
-    ) as session:
-        for user_id in ids:
-            user = session.get(User, user_id)
-            if user is not None:
-                delete_user_from_db__no_commit(user, session)
-        session.commit()
 
 
 @pytest.fixture

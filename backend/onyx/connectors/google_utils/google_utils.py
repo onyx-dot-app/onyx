@@ -1,3 +1,5 @@
+import json
+import random
 import re
 import socket
 import ssl
@@ -18,7 +20,48 @@ from onyx.utils.threadpool_concurrency import record_pushback
 
 logger = setup_logger()
 
-_RATE_LIMIT_REASONS = {"userRateLimitExceeded", "rateLimitExceeded"}
+# A rate limit, as the classic ``errors[].reason`` or as the ``details[]``
+# ErrorInfo reason that newer Google errors add.
+GOOGLE_RATE_LIMIT_REASONS = frozenset(
+    {"userRateLimitExceeded", "rateLimitExceeded", "RATE_LIMIT_EXCEEDED"}
+)
+
+
+def _error_reasons(error_details: object) -> tuple[str, ...]:
+    if not isinstance(error_details, list):
+        return ()
+    reasons: list[str] = []
+    for detail in error_details:
+        reason = detail.get("reason") if isinstance(detail, dict) else None
+        if reason:
+            reasons.append(str(reason))
+    return tuple(reasons)
+
+
+def google_body_error_reasons(body: Any) -> tuple[str, ...]:
+    """The reasons in a parsed Google error body: ``errors[]`` and
+    ``details[]``. A batch answer can be a list of error bodies."""
+    if isinstance(body, list) and body:
+        body = body[0]
+    error_body = body.get("error") if isinstance(body, dict) else None
+    if not isinstance(error_body, dict):
+        return ()
+    return _error_reasons(error_body.get("errors")) + _error_reasons(
+        error_body.get("details")
+    )
+
+
+def google_error_reasons(error: HttpError) -> tuple[str, ...]:
+    """Every reason in a Google error. googleapiclient keeps only one list in
+    ``error_details`` (``details[]`` before ``errors[]``), so a 403 rate
+    limit can show only RATE_LIMIT_EXCEEDED, and a quota reason can be lost.
+    The body has both."""
+    content: bytes | str = error.content or b""
+    try:
+        reasons = google_body_error_reasons(json.loads(content))
+    except ValueError:
+        reasons = ()
+    return reasons or _error_reasons(error.error_details)
 
 
 def _is_rate_limit_error(error: HttpError) -> bool:
@@ -28,10 +71,8 @@ def _is_rate_limit_error(error: HttpError) -> bool:
         return True
     if error.resp.status != 403:
         return False
-    error_details = getattr(error, "error_details", None) or []  # ods: ignore[getattr]
-    for detail in error_details:
-        if isinstance(detail, dict) and detail.get("reason") in _RATE_LIMIT_REASONS:
-            return True
+    if GOOGLE_RATE_LIMIT_REASONS.intersection(google_error_reasons(error)):
+        return True
     return "userRateLimitExceeded" in str(error) or "rateLimitExceeded" in str(error)
 
 
@@ -70,7 +111,14 @@ class GoogleFields(str, Enum):
     PARENTS = "parents"
 
 
-def _execute_with_retry(request: Any) -> Any:
+_RATE_LIMIT_BUFFER_SECONDS = 3.0
+_RATE_LIMIT_JITTER_SECONDS = 3.0
+
+
+def _execute_with_retry(request: Any, first_error: HttpError | None = None) -> Any:
+    """Execute the request, and wait out rate limits. Raises the last rate-limit
+    error when it persists. ``first_error`` is the answer to a try that the
+    caller made: it counts as one, so the wait comes before the next request."""
     max_attempts = 6
     attempt = 1
 
@@ -83,11 +131,17 @@ def _execute_with_retry(request: Any) -> Any:
         # 3. The retry-after has a maximum and we've already hit the limit for the day
         # or it's something else...
         try:
+            if first_error is not None:
+                raise first_error
             return retry_transient_connection_errors(request.execute)()
         except HttpError as error:
+            first_error = None
             attempt += 1
 
             if _is_rate_limit_error(error):
+                if attempt >= max_attempts:
+                    record_pushback()
+                    raise
                 # httplib2 stores header names in lowercase.
                 retry_after = parse_retry_after_seconds(error.resp.get("retry-after"))
                 if retry_after is not None:
@@ -115,11 +169,15 @@ def _execute_with_retry(request: Any) -> Any:
                         )
                         sleep_time = 60
 
-                sleep_time += 3  # Add a buffer to be safe
+                # Jitter breaks lockstep retries when parallel workers hit the
+                # same rolling quota window together.
+                sleep_time += _RATE_LIMIT_BUFFER_SECONDS + random.uniform(
+                    0, _RATE_LIMIT_JITTER_SECONDS
+                )
                 record_pushback()
 
                 logger.info(
-                    "Rate limit exceeded. Attempt %s/%s. Sleeping for %s seconds.",
+                    "Rate limit exceeded. Attempt %s/%s. Sleeping for %.2f seconds.",
                     attempt,
                     max_attempts,
                     sleep_time,
@@ -132,8 +190,7 @@ def _execute_with_retry(request: Any) -> Any:
                     record_pushback()
                 raise
 
-    # If we've exhausted all attempts
-    raise Exception(f"Failed to execute request after {max_attempts} attempts")
+    raise RuntimeError("Bug: the last attempt returns or raises")
 
 
 _ACCESS_PROBE_SERVER_ERROR_TRIES = 3
@@ -213,8 +270,7 @@ def _execute_single_retrieval(
             logger.error("Error executing request: %s", e)
             raise e
         elif _is_rate_limit_error(e):
-            record_pushback()
-            results = _execute_with_retry(retrieval_function(**request_kwargs))
+            results = _execute_with_retry(retrieval_function(**request_kwargs), e)
         elif e.resp.status == 404 or e.resp.status == 403:
             if continue_on_404_or_403:
                 logger.debug("Error executing request: %s", e)

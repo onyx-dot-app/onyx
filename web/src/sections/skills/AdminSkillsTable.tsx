@@ -11,6 +11,7 @@ import {
 import AdminTable, {
   AdminNameCell,
   AdminSourceFilter,
+  phoneColumns,
 } from "@/sections/customize/AdminTable";
 import MoreMenu from "@/sections/customize/MoreMenu";
 import { pluginSearchText } from "@/lib/customize/plugins";
@@ -424,24 +425,13 @@ export default function AdminSkillsTable({
         });
   }
 
-  const phoneColumns = columns
-    .filter(
-      (column) =>
-        column.kind === "qualifier" ||
-        column.kind === "actions" ||
-        (column.kind === "data" && "field" in column && column.field === "name")
-    )
-    .map((column) =>
-      column.kind === "data" ? { ...column, weight: 100 } : column
-    );
-
   return (
     <>
       {bulk.failures}
       <AdminTable
         label={label ?? t("label")}
         items={[...rows]}
-        columns={isMobile ? phoneColumns : columns}
+        columns={isMobile ? phoneColumns(columns) : columns}
         getRowId={(skill) => skill.id}
         initialColumnVisibility={{ updated: false }}
         selectionBehavior="multi-select"

@@ -84,16 +84,33 @@ export default function WebSearchPage() {
     (provider) => provider.is_active
   );
 
+  const hasGooglePse = searchProviders.some(
+    (provider) =>
+      provider.provider_type === "google_pse" &&
+      isSearchProviderConfigured("google_pse", provider)
+  );
+
   const hasConfiguredSearchProvider = searchProviders.some((provider) =>
     isSearchProviderConfigured(provider.provider_type, provider)
   );
 
   function buildCombinedSearchProviders() {
+    // The last entry of a type wins, so configured entries go last.
     const byType = new Map(
-      searchProviders.map((p) => [p.provider_type, p] as const)
+      [false, true].flatMap((configured) =>
+        searchProviders
+          .filter(
+            (p) => isSearchProviderConfigured(p.provider_type, p) === configured
+          )
+          .map((p) => [p.provider_type, p] as const)
+      )
     );
 
-    const ordered = SEARCH_PROVIDER_ORDER.map((providerType) => {
+    const ordered = SEARCH_PROVIDER_ORDER.filter(
+      (providerType) =>
+        !SEARCH_PROVIDER_DETAILS[providerType].retired ||
+        isSearchProviderConfigured(providerType, byType.get(providerType))
+    ).map((providerType) => {
       const provider = byType.get(providerType);
       const details = SEARCH_PROVIDER_DETAILS[providerType];
       return {
@@ -363,6 +380,14 @@ export default function WebSearchPage() {
                     ? t("searchEngine.selectPrompt.title")
                     : t("searchEngine.connectPrompt.title")
                 }
+              />
+            )}
+
+            {hasGooglePse && (
+              <MessageCard
+                variant="warning"
+                title={t("searchEngine.googlePseShutdown.title")}
+                description={t("searchEngine.googlePseShutdown.description")}
               />
             )}
 

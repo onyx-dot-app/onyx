@@ -5,13 +5,7 @@ import { useTranslations } from "next-intl";
 import { SidebarTab } from "@opal/components";
 import { SidebarLayouts, useSidebarState } from "@opal/layouts";
 import { isPlainClick, type LinkProps } from "@opal/navigation";
-import {
-  SvgClock,
-  SvgBubbleText,
-  SvgOnyxOctagon,
-  SvgSettings,
-  SvgActions,
-} from "@opal/icons";
+import { SvgClock, SvgBubbleText, SvgSettings, SvgActions } from "@opal/icons";
 import type { IconProps } from "@opal/types";
 import { AccountPopover, SidebarLogoMark } from "@/lib/app/components";
 import { useUnviewedChatScheduledTaskCount } from "@/lib/scheduledTasks/hooks";
@@ -41,14 +35,12 @@ function ScheduledUnseenIcon(props: IconProps) {
   );
 }
 
-/** The app's window rail: Chats, Agents, Scheduled and Customize, then
+/** The app's window rail: Chats, Automations and Customize, then
  * admin and account. */
 export default function AppRail() {
   const t = useTranslations("sidebar");
   const activeWindow = useSidebarWindow();
-  const { hasAdminAccess, user } = useUser();
-  // Customize holds the user's own settings; an anonymous user has none.
-  const anonymous = !!user?.is_anonymous_user;
+  const { hasAdminAccess } = useUser();
   const railLink = useRailLink();
   useRecordWindowPlace();
   const unviewedTaskCount = useUnviewedChatScheduledTaskCount();
@@ -121,16 +113,6 @@ export default function AppRail() {
         </SidebarTab>
       )}
       {peekTab(
-        "agents",
-        <SidebarTab
-          icon={SvgOnyxOctagon}
-          {...tab("agents")}
-          selected={activeWindow === "agents"}
-        >
-          {t("appRail.agents.label")}
-        </SidebarTab>
-      )}
-      {peekTab(
         "scheduled",
         <SidebarTab
           icon={unviewedTaskCount > 0 ? ScheduledUnseenIcon : SvgClock}
@@ -140,17 +122,17 @@ export default function AppRail() {
           {t("appRail.scheduled.label")}
         </SidebarTab>
       )}
-      {!anonymous &&
-        peekTab(
-          "customize",
-          <SidebarTab
-            icon={SvgActions}
-            {...tab("customize")}
-            selected={activeWindow === "customize"}
-          >
-            {t("appSidebar.customize.label")}
-          </SidebarTab>
-        )}
+      {/* A guest's Customize shows only the agent catalog. */}
+      {peekTab(
+        "customize",
+        <SidebarTab
+          icon={SvgActions}
+          {...tab("customize")}
+          selected={activeWindow === "customize"}
+        >
+          {t("appSidebar.customize.label")}
+        </SidebarTab>
+      )}
     </SidebarLayouts.Rail>
   );
 }

@@ -222,12 +222,14 @@ test("warns with the last read's time after a failed Refresh", async () => {
 });
 
 test("calls onRead after a request, not when cached data shows", async () => {
-  serve(status());
+  const fetchSpy = serve(status());
   const onRead = jest.fn();
   function Host({ show }: { show: boolean }) {
     return show ? <WorkersSection onRead={onRead} /> : null;
   }
-  const { rerender } = render(<Host show />);
+  const { rerender } = render(<Host show />, {
+    swrConfig: { dedupingInterval: 60_000 },
+  });
   expect(await screen.findByText("heavy@pod-1")).toBeInTheDocument();
   await waitFor(() => expect(onRead).toHaveBeenCalledTimes(1));
 
@@ -235,5 +237,6 @@ test("calls onRead after a request, not when cached data shows", async () => {
   rerender(<Host show={false} />);
   rerender(<Host show />);
   expect(await screen.findByText("heavy@pod-1")).toBeInTheDocument();
+  expect(fetchSpy).toHaveBeenCalledTimes(1);
   expect(onRead).toHaveBeenCalledTimes(1);
 });

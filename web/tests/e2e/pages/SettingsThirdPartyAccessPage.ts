@@ -28,8 +28,11 @@ export class SettingsThirdPartyAccessPage {
     this.newTokenButton = page.getByRole("button", {
       name: "New Access Token",
     });
-    this.nameInput = page.locator('input[placeholder*="Name your token"]');
-    this.createButton = page.locator('button:has-text("Create Token")');
+    this.nameInput = page.getByPlaceholder("Name your token");
+    this.createButton = page.getByRole("button", {
+      name: "Create Token",
+      exact: true,
+    });
     this.tokenDisplay = page.locator("code").filter({ hasText: TOKEN_PREFIX });
     this.accessTokensTitle = page.getByText("Access Tokens", { exact: true });
     this.connectorsTitle = page
@@ -39,17 +42,6 @@ export class SettingsThirdPartyAccessPage {
       name: "Connect",
       exact: true,
     });
-  }
-
-  /** Open Settings from the user dropdown and switch to the 3rd Party Access tab. */
-  async goto(): Promise<void> {
-    await this.page.locator("#onyx-user-dropdown").click();
-    await this.page.getByText("Settings").first().click();
-    await expect(this.page.getByText("Full Name")).toBeVisible();
-    await this.page
-      .locator(`a[href="${THIRD_PARTY_ACCESS_PATH}"]`)
-      .click({ force: true });
-    await expect(this.newTokenButton).toBeVisible({ timeout: 10000 });
   }
 
   /**
@@ -65,70 +57,81 @@ export class SettingsThirdPartyAccessPage {
   }
 
   async openCreateModal(): Promise<void> {
-    await this.newTokenButton.first().click();
+    await this.newTokenButton.click();
+    await expect(this.nameInput).toBeVisible();
   }
 
   async fillName(name: string): Promise<void> {
-    await this.nameInput.first().fill(name);
+    await this.nameInput.fill(name);
   }
 
-  /** Pick an expiration; the combobox defaults to "30 days". */
+  /** Pick an expiration; the select defaults to "30 days". */
   async selectExpiration(optionLabel: string): Promise<void> {
     await this.page
-      .getByRole("combobox")
-      .and(this.page.locator('[value="30 days"]'))
+      .getByRole("combobox", { name: "Select expiration" })
       .click();
-    await this.page.getByRole("option", { name: optionLabel }).click();
+    await this.page
+      .getByRole("option", { name: optionLabel, exact: true })
+      .click();
   }
 
-  /** Switch the permissions selector from its "Full access" default to Limited. */
+  /** Switch the permissions select from its "Full access" default to Limited. */
   async chooseLimitedAccess(): Promise<void> {
     await this.page
-      .getByRole("combobox")
-      .and(this.page.locator('[value="Full access"]'))
+      .getByRole("combobox", { name: "Select permissions" })
       .click();
-    await this.page.getByRole("option", { name: "Limited access" }).click();
+    await this.page
+      .getByRole("option", { name: "Limited access", exact: true })
+      .click();
   }
 
   /** Toggle a scope checkbox by its accessible name, e.g. "Search Read". */
   async toggleScope(name: string): Promise<void> {
-    await this.page.getByRole("checkbox", { name }).click();
+    await this.page.getByRole("checkbox", { name, exact: true }).click();
   }
 
-  async submit(): Promise<void> {
-    await this.createButton.first().click();
+  /** Create the token and return its value, which the modal shows once. */
+  async submit(): Promise<string> {
+    await this.createButton.click();
+    await expect(this.tokenDisplay).toBeVisible();
+    return (await this.tokenDisplay.textContent()) ?? "";
   }
 
-  async waitForCreatedToken(): Promise<string> {
-    const display = this.tokenDisplay.first();
-    await display.waitFor({ state: "visible", timeout: 5000 });
-    return (await display.textContent()) ?? "";
-  }
-
-  async copyCreatedToken(): Promise<void> {
+  /** Needs the clipboard-read permission. */
+  async copyCreatedToken(expected: string): Promise<void> {
     await this.page.getByRole("button", { name: "Copy Token" }).click();
+    await expect
+      .poll(() => this.page.evaluate(() => navigator.clipboard.readText()))
+      .toBe(expected);
   }
 
-  async close(): Promise<void> {
+  async closeCreatedToken(): Promise<void> {
     await this.page.keyboard.press("Escape");
+    await expect(this.tokenDisplay).toBeHidden();
   }
 
-  async expectListed(name: string): Promise<void> {
-    await expect(this.page.getByText(name).first()).toBeVisible({
-      timeout: 5000,
+  private revokeButton(name: string): Locator {
+    return this.page.getByRole("button", {
+      name: `Delete token ${name}`,
+      exact: true,
     });
   }
 
-  async expectNotListed(name: string): Promise<void> {
-    await expect(this.page.locator(`p:text-is("${name}")`)).not.toBeVisible({
-      timeout: 5000,
-    });
+  /** The list row of a token. */
+  tokenRow(name: string): Locator {
+    return this.page
+      .locator(".opal-attachment-item-button")
+      .filter({ has: this.revokeButton(name) });
   }
 
-  async expectRowText(pattern: RegExp): Promise<void> {
-    await expect(this.page.getByText(pattern).first()).toBeVisible({
-      timeout: 5000,
+  async revokeToken(name: string): Promise<void> {
+    await this.revokeButton(name).click();
+    const dialog = this.page.getByRole("dialog", {
+      name: "Revoke Access Token",
     });
+    await expect(dialog).toContainText(name);
+    await dialog.getByRole("button", { name: "Revoke", exact: true }).click();
+    await expect(dialog).toBeHidden();
   }
 
   async expectFederatedConnector(
@@ -138,15 +141,5 @@ export class SettingsThirdPartyAccessPage {
     await expect(this.connectorsTitle).toBeVisible();
     await expect(this.page.getByText(name)).toBeVisible();
     await expect(this.page.getByText(status, { exact: true })).toBeVisible();
-  }
-
-  async revokeToken(name: string): Promise<void> {
-    await this.page
-      .locator(`button[aria-label="Delete token ${name}"]`)
-      .click();
-    const confirm = this.page.locator('button:has-text("Revoke")').first();
-    await confirm.waitFor({ state: "visible", timeout: 3000 });
-    await confirm.click();
-    await expect(confirm).not.toBeVisible({ timeout: 3000 });
   }
 }

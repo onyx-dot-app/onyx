@@ -30,6 +30,12 @@ from onyx.connectors.confluence.source_operations import (
     ConfluenceRestSpacePermissionsNotAvailableError,
     ConfluenceSpacePermissionsVariant,
 )
+from onyx.connectors.dealcloud.models import (
+    DealCloudEntryType,
+    DealCloudUser,
+    DealCloudUserGroup,
+    DealCloudUserGroupRef,
+)
 from onyx.connectors.egnyte.models import (
     EgnyteFile,
     EgnyteFolder,
@@ -156,7 +162,9 @@ def _configure_slack_spy(spy: MagicMock) -> None:
     member and one user, so the checks that read an item after they find one
     run. The account has an Org Admin token for the same org that can search
     its one private channel."""
-    spy.check_auth.return_value = SlackAuthTestResponse(ok=True, enterprise_id="E1")
+    spy.check_auth.return_value = SlackAuthTestResponse(
+        ok=True, enterprise_id="E1", is_enterprise_install=True
+    )
     spy.check_org_admin_auth.return_value = SlackAuthTestResponse(
         ok=True,
         enterprise_id="E1",
@@ -483,6 +491,28 @@ def _configure_asana_spy(spy: MagicMock) -> None:
     )
 
 
+def _configure_dealcloud_spy(spy: MagicMock) -> None:
+    """One object holding one entry, and one group that reads everything, so
+    the checks reach the row read and the group read."""
+    spy.list_entry_types.return_value = [
+        DealCloudEntryType(
+            id=2014, api_name="Company", plural_name="Companies", entry_list_type=1
+        )
+    ]
+    spy.list_entry_ids.return_value = [7]
+    spy.list_active_users.return_value = [DealCloudUser(id=1, email="a@example.com")]
+    spy.list_user_groups.return_value = [DealCloudUserGroupRef(id=5)]
+    spy.get_user_group.return_value = DealCloudUserGroup.model_validate(
+        {
+            "id": 5,
+            "name": "All",
+            "readData": "All",
+            "entryLevelCapabilities": {"read": {"allEntryListsAllowed": True}},
+            "users": [1],
+        }
+    )
+
+
 def _configure_egnyte_spy(spy: MagicMock) -> None:
     """A folder holding one file, so the files check reaches the download."""
     folder = EgnyteFolder(name="Docs", path="/Shared/Docs", folder_id="f1")
@@ -586,6 +616,7 @@ _SPY_CONFIGURATIONS: dict[DocumentSource, list[Callable[[MagicMock], None]]] = {
     DocumentSource.AZURE_DATALAKE: [_configure_azure_datalake_spy],
     DocumentSource.EGNYTE: [_configure_egnyte_spy],
     DocumentSource.SMB: [_configure_smb_spy],
+    DocumentSource.DEALCLOUD: [_configure_dealcloud_spy],
 }
 
 # The connector config the checks read, per source (default: empty). Every
@@ -625,6 +656,9 @@ _CONNECTOR_CONFIGS: dict[DocumentSource, list[dict[str, Any]]] = {
             "path_prefix": "docs",
             "share_permissions_confirmed": True,
         }
+    ],
+    DocumentSource.DEALCLOUD: [
+        {"base_url": "https://example.dealcloud.com", "entry_types": ["Company"]}
     ],
 }
 

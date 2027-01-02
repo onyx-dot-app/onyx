@@ -256,6 +256,19 @@ def cleanup_cc_pair(db_session: Session, pair: ConnectorCredentialPair) -> None:
     db_session.commit()
 
 
+def cleanup_cc_pair_and_attempts(
+    db_session: Session, pair: ConnectorCredentialPair
+) -> None:
+    """Rolls back first, so a failed test's aborted transaction does not block
+    the cleanup queries."""
+    db_session.rollback()
+    db_session.query(IndexAttempt).filter(
+        IndexAttempt.connector_credential_pair_id == pair.id
+    ).delete(synchronize_session="fetch")
+    db_session.commit()
+    cleanup_cc_pair(db_session, pair)
+
+
 def make_future_search_settings(
     db_session: Session,
     *,

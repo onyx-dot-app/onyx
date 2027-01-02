@@ -1,4 +1,5 @@
 import json
+from collections.abc import Callable
 from typing import cast
 
 from onyx.cache.interface import CacheBackend
@@ -6,8 +7,10 @@ from onyx.db.engine.sql_engine import get_session_with_current_tenant
 from onyx.db.kv_store import (
     delete_kv_store_row__no_commit,
     fetch_kv_store_row,
+    lock_kv_store_row__no_commit,
     upsert_kv_store_row__no_commit,
 )
+from onyx.db.models import KVStore
 from onyx.key_value_store.interface import KeyValueStore, KvKeyNotFoundError
 from onyx.utils.logger import setup_logger
 from onyx.utils.special_types import JSON_ro
@@ -17,6 +20,14 @@ logger = setup_logger()
 
 REDIS_KEY_PREFIX = "onyx_kv_store:"
 KV_REDIS_KEY_EXPIRATION = 60 * 60 * 24  # 1 Day
+
+
+def _row_value(row: KVStore) -> JSON_ro | None:
+    if row.value is not None:
+        return cast(JSON_ro, row.value)
+    if row.encrypted_value is not None:
+        return cast(JSON_ro, row.encrypted_value.get_value(apply_mask=False))
+    return None
 
 
 class PgRedisKVStore(KeyValueStore):
@@ -30,7 +41,7 @@ class PgRedisKVStore(KeyValueStore):
             self._cache = get_cache_backend()
         return self._cache
 
-    def store(self, key: str, val: JSON_ro) -> None:
+    def _cache_value(self, key: str, val: JSON_ro | None) -> None:
         # Not encrypted in Cache backend (typically Redis)
         try:
             self._get_cache().set(
@@ -42,6 +53,8 @@ class PgRedisKVStore(KeyValueStore):
                 "Failed to set value in Cache backend for key '%s': %s", key, str(e)
             )
 
+    def store(self, key: str, val: JSON_ro) -> None:
+        self._cache_value(key, val)
         with get_session_with_current_tenant() as db_session:
             upsert_kv_store_row__no_commit(db_session, key, val)
             db_session.commit()
@@ -62,27 +75,22 @@ class PgRedisKVStore(KeyValueStore):
             if not obj:
                 raise KvKeyNotFoundError
 
-            if obj.value is not None:
-                value = obj.value
-            elif obj.encrypted_value is not None:
-                value = obj.encrypted_value.get_value(apply_mask=False)
-            else:
-                value = None
+            value = _row_value(obj)
+        self._cache_value(key, value)
+        return cast(JSON_ro, value)
 
-            try:
-                self._get_cache().set(
-                    REDIS_KEY_PREFIX + key,
-                    json.dumps(value),
-                    ex=KV_REDIS_KEY_EXPIRATION,
-                )
-            except Exception as e:
-                logger.error(
-                    "Failed to set value in cache for key '%s': %s", key, str(e)
-                )
+    def update(self, key: str, change: Callable[[JSON_ro | None], JSON_ro]) -> JSON_ro:
+        with get_session_with_current_tenant() as db_session:
+            value = change(_row_value(lock_kv_store_row__no_commit(db_session, key)))
+            upsert_kv_store_row__no_commit(db_session, key, value)
+            db_session.commit()
+        # After the session gives its connection back: the Postgres cache takes one
+        # of its own. A delete, because two updates could set their values in the
+        # wrong order here.
+        self._uncache(key)
+        return value
 
-            return cast(JSON_ro, value)
-
-    def delete(self, key: str) -> None:
+    def _uncache(self, key: str) -> None:
         try:
             self._get_cache().delete(REDIS_KEY_PREFIX + key)
         except Exception as e:
@@ -90,6 +98,8 @@ class PgRedisKVStore(KeyValueStore):
                 "Failed to delete value from cache for key '%s': %s", key, str(e)
             )
 
+    def delete(self, key: str) -> None:
+        self._uncache(key)
         with get_session_with_current_tenant() as db_session:
             result = delete_kv_store_row__no_commit(db_session, key)
             if result == 0:

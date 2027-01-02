@@ -6,10 +6,13 @@ from uuid import uuid4
 
 import pytest
 
+from onyx.configs.constants import KV_LIFECYCLE_EMAILS_KEY
 from onyx.server.features.lifecycle_emails.models import SentRecord
 from onyx.server.features.lifecycle_emails.sent_record import (
     claim,
+    load_opt_out,
     load_sent_record,
+    opt_out,
     release,
     store_next_check,
 )
@@ -91,3 +94,28 @@ def test_none_marks_a_sequence_finished(kv: FakeKvStore) -> None:
 
     assert not load_sent_record(USER_ID).due("trial", NOW + 100 * GAP)
     assert kv.writes == writes
+
+
+def test_an_opt_out_keeps_the_first_time() -> None:
+    assert load_opt_out(USER_ID) is None
+
+    opt_out(USER_ID, NOW)
+    opt_out(USER_ID, NOW + GAP)
+
+    assert load_opt_out(USER_ID) == NOW
+
+
+def test_an_opt_out_survives_a_rewrite_of_the_sent_record(kv: FakeKvStore) -> None:
+    """Older code rewrites the sent record without knowing about opt-outs."""
+    opt_out(USER_ID, NOW)
+
+    kv.store(KV_LIFECYCLE_EMAILS_KEY.format(USER_ID), {"sent": {}, "next_checks": {}})
+
+    assert load_opt_out(USER_ID) == NOW
+
+
+def test_an_optional_email_is_not_claimed_after_an_opt_out() -> None:
+    opt_out(USER_ID, NOW)
+
+    assert not claim(USER_ID, "nudge", NOW, GAP, optional=True)
+    assert claim(USER_ID, "notice", NOW, GAP)

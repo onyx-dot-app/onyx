@@ -24,7 +24,7 @@ function renderLocked() {
         name="groups"
         label="Groups"
         placeholder="Add groups"
-        requiredTier={Tier.BUSINESS}
+        requiredTier={Tier.ENTERPRISE}
         lockedRows={[
           {
             id: "admins",
@@ -64,7 +64,7 @@ describe("GroupShareList below its required tier", () => {
     await user.click(screen.getByPlaceholderText("Add groups"));
 
     expect(
-      await screen.findByText("Available for Business Plan")
+      await screen.findByText("Available for Enterprise Plan")
     ).toBeInTheDocument();
     expect(screen.getByRole("option", { name: /Admins/ })).toHaveAttribute(
       "aria-disabled",

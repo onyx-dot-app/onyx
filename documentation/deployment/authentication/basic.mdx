@@ -1,6 +1,6 @@
 ---
 title: "Basic Auth"
-description: "Email and password authentication in Onyx"
+description: "Set up email and password sign-in, sign-up controls, password rules, and email verification"
 icon: "user-lock"
 ---
 
@@ -14,15 +14,21 @@ Email and password sign-in is on in Onyx by default. On self-hosted Onyx, settin
   The `AUTH_TYPE` environment variable is no longer used. Onyx ignores it and logs a warning at startup. Remove it from your deployment. SSO is configured in the admin panel, not with `AUTH_TYPE`.
 </Note>
 
-## Sign-Up Controls
+## Sign-up controls
 
 Set these in **Admin Panel → Organization → Security & Hardening**, in the **Authentication** section:
 
 - **Restrict Open Sign-Up**: only invited users can create an account.
 - **Allowed Email Domains**: only emails on these domains can sign up or sign in. You can also set `VALID_EMAIL_DOMAINS` as a comma-separated list in the environment.
-- **Disable Password Login & Signup**: everyone signs in and registers through SSO only. Requires at least one enabled SSO provider. On self-hosted Onyx, it turns on by default at the first admin sign-in through your first SSO provider. It does not turn on if an admin set it before that sign-in, or if the deployment had a provider before this default was added. See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login). To set it at deploy time, set `PASSWORD_AUTH_ENABLED=false` in the environment. The environment value wins over the admin setting, and Onyx does not check for an enabled SSO provider. Configure an SSO provider and test sign-in through it first. See [Security & Hardening](/admins/advanced_configs/security_hardening#disable-password-login--signup) for the accepted values.
+- **Disable Password Login & Signup**: everyone signs in and registers through SSO only. Requires at least one enabled SSO provider. On self-hosted Onyx, it turns on by default at the first admin sign-in through your first SSO provider, unless an admin set it before then. See [SSO Providers](/deployment/authentication/sso_providers#turning-off-password-login).
 
-## Password Requirements
+To pin password login at deploy time on self-hosted Onyx, set `PASSWORD_AUTH_ENABLED=false` (or `true`) in the environment. An invalid value counts as `false`. The environment variable wins over the Admin Panel setting, turns off the toggle in the UI, and skips the check for an enabled SSO provider.
+
+<Warning>
+  Before you set `PASSWORD_AUTH_ENABLED=false`, configure an SSO provider and test sign-in through it. Otherwise nobody can sign in. See [Security & Hardening](/admins/advanced_configs/security_hardening#disable-password-login-&amp;-signup) for the accepted values.
+</Warning>
+
+## Password requirements
 
 Set the password policy in **Admin Panel → Organization → Security & Hardening**, in the **Password Policy** section. The policy applies to new passwords for email and password accounts only.
 
@@ -37,15 +43,17 @@ Set the password policy in **Admin Panel → Organization → Security & Hardeni
 
 A value you set in the admin panel overrides the environment variable. An empty setting falls back to the environment value.
 
-## Email Verification
+## Email verification
 
-Set `REQUIRE_EMAIL_VERIFICATION=true` to make new users confirm their email address before they can sign in. Onyx needs an SMTP server, SendGrid or Amazon SES to send the verification email.
+Set `REQUIRE_EMAIL_VERIFICATION=true` to make new users confirm their email address before they can sign in. The user opens the link in the email and types the password of their account. Onyx needs an SMTP server, SendGrid or Amazon SES to send the verification email.
 
 With verification on, a self-hosted deployment gives admin access only to a verified account:
 
 - An account that is not verified cannot use Onyx or the API, and it is not an admin.
 - The first account to verify its email address becomes the admin. An account that verifies after an admin exists becomes a basic user.
+- Seeded admin emails (`admin_user_emails` in `ENV_SEED_CONFIGURATION`) also receive admin access only after verification. SSO accounts are verified at creation.
 - Onyx checks the **Allowed Email Domains** again when a user verifies.
+- If a person signs in through SSO or an email link to an account that is not verified, Onyx replaces the password of the account and ends its sessions. Somebody else may have created that account.
 
 Without verification, the first account to sign up becomes the admin, even if the person does not own that email address. Turn verification on, or create the admin account before you make the deployment reachable.
 
@@ -83,27 +91,35 @@ Without verification, the first account to sign up becomes the admin, even if th
 
 If you use Gmail, create an [App Password](https://support.google.com/accounts/answer/185833) and use it as `SMTP_PASS`. Set `SMTP_STARTTLS=false` if your server does not support STARTTLS.
 
-### Send Email Through Amazon SES
+### Send email through Amazon SES
 
-On AWS, Onyx can send email through Amazon SES with the AWS credentials of the API server, for example an IAM role for the service account (IRSA) on EKS. You do not store an SMTP password or a SendGrid key.
+On AWS, Onyx can send email through Amazon SES using the default AWS credential chain of the API server, such as an IAM role for the service account (IRSA) on EKS or an EC2 instance role. You do not store an SMTP password or a SendGrid key.
 
-1. In Amazon SES, verify the domain or the address that you use as the sender. If the SES account is in the sandbox, also verify each recipient, or request production access.
-2. Give the API server role permission for `ses:SendEmail` on the sender identity. If you use a configuration set, give the permission on the configuration set too.
-3. Set these variables:
+<Steps>
+  <Step title="Verify the sender identity in Amazon SES">
+    Verify the domain or email address that you use as `EMAIL_FROM`. If your SES account is in the sandbox, verify each recipient or request production access.
+  </Step>
+  <Step title="Grant IAM permissions to the API server role">
+    Grant `ses:SendEmail` on the sender identity. If you use a configuration set, grant `ses:SendEmail` on the configuration set as well.
+  </Step>
+  <Step title="Configure the environment variables">
+    Set these variables on the API server:
 
-```yaml
-REQUIRE_EMAIL_VERIFICATION: "true"
-EMAIL_PROVIDER: ses
-SES_REGION: us-east-1                      # Region of the SES identity
-EMAIL_FROM: noreply@your-domain.com        # A verified SES identity
-SES_CONFIGURATION_SET: your-configuration-set  # Optional
-```
+    ```yaml
+    REQUIRE_EMAIL_VERIFICATION: "true"
+    EMAIL_PROVIDER: ses
+    EMAIL_FROM: noreply@your-domain.com        # A verified SES identity
+    SES_REGION: us-east-1                      # Optional; falls back to AWS_REGION or AWS_DEFAULT_REGION
+    SES_CONFIGURATION_SET: your-configuration-set  # Optional
+    ```
+  </Step>
+</Steps>
 
-When `EMAIL_PROVIDER` is `ses`, Onyx ignores the SMTP and SendGrid settings.
+When `EMAIL_PROVIDER` is `ses`, Onyx ignores the SMTP and SendGrid settings. If `EMAIL_PROVIDER` is unset, Onyx uses SendGrid (when `SENDGRID_API_KEY` is set) or SMTP.
 
 The same email settings send invitation emails. Set `ENABLE_EMAIL_INVITES=true` to email new users when an admin invites them.
 
-## Sign In With an Email Link
+## Sign in with an email link
 
 Set `MAGIC_LINK_ENABLED=true` to add **Get a link by email** to the sign-in page. A user types their email address and Onyx sends a link. One click signs them in. No password is needed.
 
@@ -124,7 +140,7 @@ A session lasts 7 days by default. Set `SESSION_EXPIRE_TIME_SECONDS` to change t
 
 Turn on **Sync Session Expiry with Identity Provider** in **Security & Hardening** to end Onyx sessions when the identity provider session ends. This applies to SSO sign-ins only.
 
-## Next Steps
+## Next steps
 
 - [SSO Providers](/deployment/authentication/sso_providers): add Google, OIDC, or SAML sign-in.
 - [JWT Header Auth](/deployment/authentication/jwt): accept tokens from your own identity provider on API requests.

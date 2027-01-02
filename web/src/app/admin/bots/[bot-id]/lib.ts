@@ -12,6 +12,7 @@ interface SlackChannelConfigCreationRequest {
   respond_tag_only: boolean;
   is_ephemeral: boolean;
   respond_to_bots: boolean;
+  require_tag_in_threads: boolean;
   show_continue_in_web_ui: boolean;
   respond_member_group_list: string[];
   follow_up_tags?: string[];
@@ -42,6 +43,7 @@ const buildRequestBodyFromCreationRequest = (
     channel_name: creationRequest.channel_name,
     respond_tag_only: creationRequest.respond_tag_only,
     respond_to_bots: creationRequest.respond_to_bots,
+    require_tag_in_threads: creationRequest.require_tag_in_threads,
     is_ephemeral: creationRequest.is_ephemeral,
     show_continue_in_web_ui: creationRequest.show_continue_in_web_ui,
     enable_auto_filters: creationRequest.enable_auto_filters,

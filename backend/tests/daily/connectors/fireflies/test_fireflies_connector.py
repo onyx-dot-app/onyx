@@ -31,7 +31,8 @@ def fireflies_connector(
 
 
 @pytest.mark.xfail(
-    reason="We don't have the key that is stored in GitHub Secrets and the returned data is different than expected",
+    reason="The account of the stored API key does not hold the expected transcript.",
+    strict=True,
 )
 def test_fireflies_connector_basic(fireflies_connector: FirefliesConnector) -> None:
     test_data = load_test_data()

@@ -22,6 +22,7 @@ class LicenseSource(str, Enum):
 class CustomerTier(str, Enum):
     """Paid-tier wire format from the control plane (no COMMUNITY)."""
 
+    # The control plane and signed licenses in the field carry this value.
     BUSINESS = "BUSINESS"
     ENTERPRISE = "ENTERPRISE"
 

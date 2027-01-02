@@ -3,6 +3,8 @@ import type { MemberIntegration } from "@/lib/integrations/types";
 import { needUnmet } from "@/lib/plugins/needs";
 import { skillOrigin } from "@/lib/customize/sources";
 import type { Skill } from "@/lib/skills/types";
+import type { AgentUserState } from "@onyx-ai/shared/api";
+import type { MinimalAgent } from "@/lib/agents/types";
 
 /** The sections of a Customize tab, in order. */
 export const PLACEMENT_SECTIONS = [
@@ -64,8 +66,8 @@ export interface Placement {
   source: PlacementSource;
   notes: PlacementNote[];
   primary: PlacementAction | null;
-  /** The user can turn it off for themself: Disable for a skill or plugin,
-   * Disconnect for an integration. */
+  /** The user can turn it off for themself: Disable for a skill, plugin or
+   * agent, Disconnect for an integration. */
   removable: boolean;
 }
 
@@ -73,7 +75,16 @@ export interface Placement {
 type PlacementItem =
   | { kind: "skill"; skill: Skill }
   | { kind: "plugin"; skill: Skill }
-  | { kind: "integration"; integration: MemberIntegration };
+  | { kind: "integration"; integration: MemberIntegration }
+  /** `mine`: the user owns it. `state`: none when the user cannot add it.
+   * `guest`: an anonymous user, who has no states and turns nothing on. */
+  | {
+      kind: "agent";
+      agent: MinimalAgent;
+      mine: boolean;
+      state: AgentUserState | undefined;
+      guest?: boolean;
+    };
 
 /** The organization's item, also for its owner: its library's, or a
  * company marketplace's. */
@@ -290,6 +301,56 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
   };
 }
 
+/** An agent, placed as a plugin is. Your agents also holds the user's own
+ * agents that are off. A guest sees each agent they can read in its From
+ * section, with no action and no state. */
+function placeAgent(
+  agent: MinimalAgent,
+  mine: boolean,
+  state: AgentUserState | undefined,
+  guest: boolean
+): Placement | null {
+  // The API blanks the email of an owner it hides from the user.
+  const source: PlacementSource = mine
+    ? { kind: "you" }
+    : agent.owner?.email
+      ? { kind: "sharedBy", name: agent.owner.email }
+      : agent.owner || agent.owner_group
+        ? { kind: "organization" }
+        : { kind: "onyx" };
+  if (guest)
+    return {
+      section: source.kind === "onyx" ? "onyx" : "organization",
+      active: false,
+      needsYou: false,
+      source,
+      notes: [],
+      primary: null,
+      removable: false,
+    };
+  if (!state && !mine) return null;
+  const active = state?.active ?? false;
+  const required = state?.installation_policy === "REQUIRED";
+  const notes: PlacementNote[] = [
+    ...(required ? [{ kind: "required" as const }] : []),
+    ...(mine && (agent.is_public || agent.is_shared)
+      ? [{ kind: "shared" as const }]
+      : []),
+    ...(mine && !active ? [{ kind: "off" as const }] : []),
+  ];
+  const section: PlacementSection =
+    mine || active ? "yours" : source.kind === "onyx" ? "onyx" : "organization";
+  return {
+    section,
+    active,
+    needsYou: false,
+    source,
+    notes,
+    primary: !active && state?.can_toggle ? "enable" : null,
+    removable: active && !!state?.can_toggle,
+  };
+}
+
 /** Where an item of a Customize tab shows, and how its row reads: its
  * section, whether it is active, its source and states, and the one action
  * the user takes on it. Null hides the item. Every item is in exactly one
@@ -304,6 +365,8 @@ function placeIntegration(integration: MemberIntegration): Placement | null {
  * - From Onyx: what the user can add themself from Onyx. Catalog entries
  *   are not API items of a tab, so the Integrations tab places them there. */
 export function placeItem(item: PlacementItem): Placement | null {
+  if (item.kind === "agent")
+    return placeAgent(item.agent, item.mine, item.state, !!item.guest);
   return item.kind === "integration"
     ? placeIntegration(item.integration)
     : placeSkill(item.skill, item.kind === "plugin");

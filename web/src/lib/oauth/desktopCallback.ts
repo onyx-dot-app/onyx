@@ -9,7 +9,8 @@ const CALLBACK_PATHS = new Set([
   "/oauth-config/callback",
 ]);
 const CALLBACK_PATTERNS = [
-  /^\/admin\/connectors\/[A-Za-z0-9_-]+\/oauth\/callback$/,
+  // `auth` is the Google sign-in with an uploaded OAuth app.
+  /^\/admin\/connectors\/[A-Za-z0-9_-]+\/(oauth|auth)\/callback$/,
   /^\/connector\/oauth\/callback\/[A-Za-z0-9_-]+$/,
 ];
 

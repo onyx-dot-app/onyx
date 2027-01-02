@@ -273,7 +273,8 @@
         "output": 4.4
       },
       "limit": {
-        "context": 1048576
+        "context": 1048576,
+        "output": 131072
       },
       "modalities": {
         "input": [
@@ -285,6 +286,7 @@
       },
       "mode": "chat",
       "name": "glm-5-latest",
+      "reasoning": true,
       "structured_output": true,
       "tool_call": true
     },
@@ -655,6 +657,120 @@
       "temperature": true,
       "tool_call": true
     },
+    "mistral-5-0-flash": {
+      "cost": {
+        "cache_read": 0.024999999999999998,
+        "input": 0.21,
+        "output": 0.6
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 256000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "mistral-5-0-flash",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "mistral-5-0-nano": {
+      "cost": {
+        "cache_read": 0.012499999999999999,
+        "input": 0.105,
+        "output": 0.3
+      },
+      "limit": {
+        "context": 1048576,
+        "output": 256000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "mistral-5-0-nano",
+      "reasoning": true,
+      "structured_output": true,
+      "tool_call": true
+    },
+    "mistral-5-flash": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.025,
+        "input": 0.21,
+        "output": 0.6
+      },
+      "family": "mistral-flash",
+      "limit": {
+        "context": 1048576,
+        "output": 256000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Mistral 5 Flash",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-17",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
+    "mistral-5-nano": {
+      "attachment": true,
+      "cost": {
+        "cache_read": 0.0125,
+        "input": 0.105,
+        "output": 0.3
+      },
+      "family": "mistral-nano",
+      "limit": {
+        "context": 1048576,
+        "output": 256000
+      },
+      "modalities": {
+        "input": [
+          "text",
+          "image",
+          "pdf"
+        ],
+        "output": [
+          "text"
+        ]
+      },
+      "mode": "chat",
+      "name": "Mistral 5 Nano",
+      "open_weights": true,
+      "reasoning": true,
+      "release_date": "2026-12-17",
+      "status": "beta",
+      "structured_output": true,
+      "temperature": true,
+      "tool_call": true
+    },
     "mistral-code-agent-latest": {
       "cost": {
         "cache_read": 0.04,
@@ -686,7 +802,7 @@
         "output": 0.8999999999999999
       },
       "limit": {
-        "context": 128000,
+        "context": 256000,
         "output": 128000
       },
       "modalities": {
@@ -709,7 +825,7 @@
         "output": 0.8999999999999999
       },
       "limit": {
-        "context": 128000,
+        "context": 256000,
         "output": 128000
       },
       "modalities": {
@@ -859,7 +975,7 @@
       },
       "limit": {
         "context": 1048576,
-        "output": 1048576
+        "output": 262144
       },
       "modalities": {
         "input": [
@@ -1545,6 +1661,16 @@
       "mode": "audio_transcription",
       "name": "voxtral-mini-transcribe-3-0"
     },
+    "voxtral-mini-transcribe-3-1": {
+      "cost": {
+        "second_input": 5.83333e-05
+      },
+      "limit": {
+        "context": 65536
+      },
+      "mode": "audio_transcription",
+      "name": "voxtral-mini-transcribe-3-1"
+    },
     "voxtral-mini-transcribe-latest": {
       "cost": {
         "second_input": 5.83333e-05
@@ -1573,6 +1699,16 @@
       "mode": "audio_transcription",
       "name": "voxtral-mini-transcribe-realtime-3-0"
     },
+    "voxtral-mini-transcribe-realtime-3-1": {
+      "cost": {
+        "second_input": 0.000133333
+      },
+      "limit": {
+        "context": 65536
+      },
+      "mode": "audio_transcription",
+      "name": "voxtral-mini-transcribe-realtime-3-1"
+    },
     "voxtral-mini-transcribe-realtime-latest": {
       "cost": {
         "second_input": 0.000133333
@@ -1591,6 +1727,13 @@
     "voxtral-mini-tts-3-0": {
       "mode": "audio_speech",
       "name": "voxtral-mini-tts-3-0"
+    },
+    "voxtral-mini-tts-3-1": {
+      "limit": {
+        "context": 4096
+      },
+      "mode": "audio_speech",
+      "name": "voxtral-mini-tts-3-1"
     },
     "voxtral-mini-tts-latest": {
       "attachment": false,
@@ -1691,6 +1834,16 @@
       },
       "mode": "audio_transcription",
       "name": "voxtral-small-transcribe-3-0"
+    },
+    "voxtral-small-transcribe-3-1": {
+      "cost": {
+        "second_input": 6.66667e-05
+      },
+      "limit": {
+        "context": 65536
+      },
+      "mode": "audio_transcription",
+      "name": "voxtral-small-transcribe-3-1"
     },
     "voxtral-small-transcribe-latest": {
       "cost": {
@@ -1816,7 +1969,7 @@
     "zai-glm-5-4": {
       "attachment": true,
       "cost": {
-        "cache_read": 0.14,
+        "cache_read": 0.18,
         "input": 1.4,
         "output": 4.4
       },
@@ -1836,7 +1989,7 @@
       },
       "mode": "chat",
       "name": "GLM-5.4",
-      "open_weights": false,
+      "open_weights": true,
       "reasoning": true,
       "release_date": "2026-11-23",
       "structured_output": true,

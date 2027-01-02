@@ -285,8 +285,13 @@ class SandboxTool(Tool):
     # changes nothing.
     RUNS_AGAIN = False
 
-    def __init__(self, turn: SandboxTurn) -> None:
+    def __init__(self, turn: SandboxTurn, agent_id: int | None = None) -> None:
+        """`agent_id` is the agent that calls the tool: the egress proxy
+        applies its app policies to the commands that it starts. Agents that
+        share the turn each get their own tools. None: a tool of no agent,
+        whose commands get no app access."""
         self._turn = turn
+        self._agent_id = agent_id
         self.interrupted_result = (
             None
             if self.RUNS_AGAIN
@@ -385,6 +390,7 @@ class ExecCommandTool(SandboxTool):
                 workdir=request.workdir,
                 yield_time_ms=request.yield_time_ms,
                 hold=hold,
+                agent_id=self._agent_id,
             ),
         )
 
@@ -420,6 +426,7 @@ class WriteStdinTool(SandboxTool):
                 request.chars,
                 yield_time_ms=request.yield_time_ms,
                 hold=hold,
+                agent_id=self._agent_id,
             ),
         )
 
@@ -499,12 +506,15 @@ def _write_file(
     )
 
 
+# File changes of one step read and write the same files, so all file tools
+# take turns, and so does each tool that publishes a file.
+FILE_CHANGES_SEQUENCE = "sandbox_file_changes"
+
+
 class _FileTool(SandboxTool):
     """What the file tools share: the order of calls."""
 
-    # File changes of one step read and write the same files, so all file
-    # tools take turns.
-    sequence_group = "sandbox_file_changes"
+    sequence_group = FILE_CHANGES_SEQUENCE
 
     @property
     def execution_mode(self) -> ToolExecutionMode:
