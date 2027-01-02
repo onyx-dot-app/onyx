@@ -342,9 +342,7 @@ class HubPeriodicTask(bootsteps.StartStopStep):
 
 celery_app.steps["worker"].add(HubPeriodicTask)
 
-base_bootsteps = app_base.get_bootsteps()
-for bootstep in base_bootsteps:
-    celery_app.steps["worker"].add(bootstep)
+app_base.register_bootsteps(celery_app)
 
 celery_app.autodiscover_tasks(
     app_base.filter_task_modules(
