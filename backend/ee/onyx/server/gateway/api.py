@@ -257,8 +257,17 @@ def _drop_empty_text(message: ChatCompletionMessage) -> ChatCompletionMessage | 
     return message
 
 
+def _has_cache_marker(tool: dict[str, Any]) -> bool:
+    function = tool.get("function")
+    return bool(tool.get("cache_control")) or (
+        isinstance(function, dict) and bool(function.get("cache_control"))
+    )
+
+
 def _prepare_messages(
-    llm: LLM, raw_messages: list[dict[str, Any]]
+    llm: LLM,
+    raw_messages: list[dict[str, Any]],
+    tools: list[dict[str, Any]] | None,
 ) -> list[ChatCompletionMessage]:
     try:
         messages = _MESSAGES_ADAPTER.validate_python(raw_messages)
@@ -284,6 +293,7 @@ def _prepare_messages(
         cacheable_prefix=cacheable_prefix,
         suffix=messages[-1:],
         continuation=False,
+        tool_markers=sum(map(_has_cache_marker, tools or [])),
     )
 
 
@@ -393,7 +403,7 @@ def handle_chat_completion(
         llm_provider=provider,
         temperature=request.temperature,
     )
-    messages = _prepare_messages(llm, request.messages)
+    messages = _prepare_messages(llm, request.messages, request.tools)
     tool_choice = _parse_tool_choice(request.tool_choice)
     _require_named_tool(tool_choice, request.tools)
     reasoning_effort = _parse_reasoning_effort(request.reasoning_effort)
@@ -767,8 +777,8 @@ def handle_responses_request(
         temperature=request.temperature,
     )
     raw_messages = _responses_input_to_raw_messages(request)
-    messages = _prepare_messages(llm, raw_messages)
     tools = _responses_tools(request)
+    messages = _prepare_messages(llm, raw_messages, tools)
     tool_choice = _parse_tool_choice(request.tool_choice)
     _require_named_tool(tool_choice, tools)
     reasoning_effort = _parse_reasoning_effort(
@@ -1325,8 +1335,8 @@ def handle_anthropic_messages(
         temperature=request.temperature,
     )
     raw_messages = _anthropic_messages_to_raw_messages(request.messages, request.system)
-    messages = _prepare_messages(llm, raw_messages)
     tools = _anthropic_tools(request.tools)
+    messages = _prepare_messages(llm, raw_messages, tools)
     tool_choice = _anthropic_tool_choice(request.tool_choice)
     _require_named_tool(tool_choice, tools)
     reasoning_effort = _anthropic_reasoning_effort(

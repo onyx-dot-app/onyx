@@ -16,6 +16,7 @@ def process_with_prompt_cache(
     cacheable_prefix: list[ChatCompletionMessage] | None,
     suffix: list[ChatCompletionMessage],
     continuation: bool = False,
+    tool_markers: int = 0,
 ) -> list[ChatCompletionMessage]:
     """Combine a cacheable prefix and a suffix with the provider's cache markers.
 
@@ -25,6 +26,8 @@ def process_with_prompt_cache(
         suffix: The non-cacheable suffix to append
         continuation: If True, suffix should be appended to the last message
             of cacheable_prefix rather than being separate messages
+        tool_markers: Caller cache markers on the request's tools, which count
+            against the provider's marker limit
 
     Returns:
         Combined and transformed messages ready for the LLM API call
@@ -37,6 +40,7 @@ def process_with_prompt_cache(
             cacheable_prefix=cacheable_prefix,
             suffix=suffix,
             continuation=continuation,
+            tool_markers=tool_markers,
         )
     except Exception as e:
         # Best-effort: fall back to the messages without cache markers.

@@ -159,13 +159,13 @@ processed_prompt = process_with_prompt_cache(
 
 ### Anthropic, Claude on Vertex AI and Azure AI Foundry, and Bedrock
 - **Caching Type**: Explicit (requires `cache_control` parameter)
-- **Behavior**: Adds breakpoints at the head, before the newest user message, and at the tail. List-valued messages carry the marker on their final content block.
+- **Behavior**: Adds breakpoints at the head, before the newest user message, at the tail, and at the end of the user messages that open the newest answered turn (its question, or the last cacheable reminder after it). Claude models that do not get an earlier turn's thinking back share only the prefix up to there with the turn before. List-valued messages carry the marker on their final content block.
   Claude on Vertex AI uses the Anthropic Messages API, so it gets the same markers. So does Claude on Azure AI Foundry.
   An `azure` provider's Claude deployment (by its base model when set, else by "claude" in its name) is served as `anthropic`
   (`api_surfaces.py:resolve_serving_provider`); a custom `azure_ai` provider gets them when the deployment name, or the model
   name if no deployment name is set, contains "claude" (`uses_anthropic_messages_route`). Other Foundry models use chat completions. Bedrock gets them for models that LiteLLM marks cache-capable, as Converse `cachePoint` blocks.
 - **Cache Lifetime**: 5 minutes by default, refreshed on each hit
-- **Limitations**: Supports up to 4 cache breakpoints. Added breakpoints go only after the last caller breakpoint with a 1-hour TTL, because Anthropic rejects a 5-minute breakpoint ahead of a 1-hour one.
+- **Limitations**: Supports up to 4 cache breakpoints, with those of the caller on messages and tools and a top-level `cache_control` in `LITELLM_EXTRA_BODY`. Added breakpoints go only after the last caller breakpoint with a 1-hour TTL, because Anthropic rejects a 5-minute breakpoint ahead of a 1-hour one.
 
 ### Gemini on Vertex AI and OpenRouter
 - **Caching Type**: Implicit

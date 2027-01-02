@@ -419,7 +419,7 @@ def test_prepare_messages_marks_stable_prefix_for_prompt_cache() -> None:
         "process_with_prompt_cache",
         return_value=processed,
     ) as process_prompt:
-        result = gateway_api._prepare_messages(llm, raw_messages)
+        result = gateway_api._prepare_messages(llm, raw_messages, None)
 
     assert result is processed
     process_prompt.assert_called_once_with(
@@ -427,7 +427,41 @@ def test_prepare_messages_marks_stable_prefix_for_prompt_cache() -> None:
         cacheable_prefix=messages[:-1],
         suffix=messages[-1:],
         continuation=False,
+        tool_markers=0,
     )
+
+
+@pytest.mark.parametrize("on_function", [False, True])
+def test_prepare_messages_leaves_room_for_the_callers_tool_marker(
+    on_function: bool,
+) -> None:
+    llm = _ConfigOnlyLLM(
+        LLMConfig(
+            model_provider="anthropic",
+            model_name="claude-sonnet",
+            temperature=0,
+            max_input_tokens=200_000,
+        )
+    )
+    marker = {"cache_control": {"type": "ephemeral"}}
+    function: dict[str, Any] = {"name": "lookup", "parameters": {"type": "object"}}
+    tool: dict[str, Any] = {"type": "function", "function": function}
+    (function if on_function else tool).update(marker)
+    raw_messages = [
+        {"role": "system", "content": "instructions"},
+        {"role": "user", "content": "first question"},
+        {"role": "assistant", "content": "answer"},
+        {"role": "user", "content": "second question"},
+        {"role": "assistant", "content": "answer"},
+        {"role": "user", "content": "third question"},
+    ]
+
+    def markers(tools: list[dict[str, Any]] | None) -> int:
+        messages = gateway_api._prepare_messages(llm, raw_messages, tools)
+        return sum(message.cache_control is not None for message in messages)
+
+    assert markers(None) == 4
+    assert markers([tool]) == 3
 
 
 def test_prepare_messages_uses_no_cacheable_prefix_for_single_message() -> None:
@@ -446,7 +480,7 @@ def test_prepare_messages_uses_no_cacheable_prefix_for_single_message() -> None:
         return_value=messages,
     ) as process_prompt:
         gateway_api._prepare_messages(
-            llm, [{"role": "user", "content": "only message"}]
+            llm, [{"role": "user", "content": "only message"}], None
         )
 
     assert process_prompt.call_args.kwargs["cacheable_prefix"] is None
@@ -491,7 +525,7 @@ def test_prepare_messages_rejects_all_empty_messages() -> None:
         )
     )
     with pytest.raises(OnyxError) as exc_info:
-        gateway_api._prepare_messages(llm, [{"role": "user", "content": ""}])
+        gateway_api._prepare_messages(llm, [{"role": "user", "content": ""}], None)
     assert exc_info.value.error_code == OnyxErrorCode.INVALID_INPUT
 
 
@@ -505,7 +539,7 @@ def test_prepare_messages_rejects_invalid_messages() -> None:
         )
     )
     with pytest.raises(OnyxError) as exc_info:
-        gateway_api._prepare_messages(llm, [{"role": "not-a-role"}])
+        gateway_api._prepare_messages(llm, [{"role": "not-a-role"}], None)
     assert exc_info.value.error_code == OnyxErrorCode.INVALID_INPUT
 
 
@@ -1377,7 +1411,7 @@ def test_responses_input_items_become_messages() -> None:
             max_input_tokens=1_000,
         )
     )
-    messages = gateway_api._prepare_messages(llm, raw)
+    messages = gateway_api._prepare_messages(llm, raw, None)
 
     assert messages == [UserMessage(content="hello there")]
 
