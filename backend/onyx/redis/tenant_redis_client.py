@@ -30,6 +30,11 @@ _BuiltinSet = set
 
 _DELETE_NAMESPACE_BATCH_SIZE = 100
 
+# A scan reads the keys of every tenant, so a small page costs many round trips.
+# Redis serves nothing else during one page: 1000 keys take about 0.5 ms, 4096
+# take about 2 ms.
+_SCAN_COUNT_DEFAULT = 1000
+
 
 def _prefix_key(prefix: str, key: KeyArg) -> KeyArg:
     """Idempotently prepends the tenant prefix to a key.
@@ -1073,7 +1078,7 @@ class TenantRedisClient:
     def scan_iter(
         self,
         match: str | bytes | None = None,
-        count: int | None = None,
+        count: int = _SCAN_COUNT_DEFAULT,
         _type: str | None = None,
     ) -> Generator[bytes, None, None]:
         """Iterates every tenant-scoped key matching ``match``.
