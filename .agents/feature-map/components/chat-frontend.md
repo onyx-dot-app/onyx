@@ -165,7 +165,7 @@
   callout titles are marked `data-chat-find-ignore`; footnotes are left out.
   A closed ```` ```mermaid ```` fence renders as a diagram, so find skips it
   like math (`data-chat-find-ignore` on the panel); a fence that has not
-  closed yet shows, and is found, as code.
+  closed yet shows, and is found, as code. A `dil` card is not found, also while its fence is open.
   It searches every answer of a multi-model turn and the user messages a
   reply shows in place. A match in a closed `<details>` opens it, and one
   below a long question's fold unfolds the bubble (`data-chat-find-fold`).
@@ -842,7 +842,7 @@
   frame (the bridge keeps that state), and the page accepts it only while the
   frame has focus and the page's user activation is active, at most once a
   second, with invisible characters removed and blank runs collapsed,
-  through `WidgetSendContext`, which `views/AppPage.tsx` and the extension's
+  through `lib/widgets/sendContext.ts:WidgetSendContext`, which `views/AppPage.tsx` and the extension's
   `app/nrf/NRFPage.tsx` provide from
   `web/src/lib/chat/submitUserText.ts:useWidgetSend`, a stable callback over
   `useSubmitUserText`, the entry the composer also uses (answer a waiting question, send, or queue). It sends with

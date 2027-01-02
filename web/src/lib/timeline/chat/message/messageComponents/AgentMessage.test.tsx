@@ -2601,6 +2601,47 @@ test("copy preserves paragraph boundaries across an accepted user follow-up", as
   );
 });
 
+test("a card after an accepted user message checks its amounts against that message", async () => {
+  seedSessionAwaitingAnswer();
+  const packets: Packet[] = [
+    {
+      placement: { turn_index: 0, tab_index: 0 },
+      obj: {
+        type: PacketType.USER_MESSAGE,
+        id: "accepted",
+        message: "Revenue was $4k and $8k",
+        mentions: [],
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: {
+        type: PacketType.MESSAGE_START,
+        id: "answer",
+        final_documents: null,
+        content:
+          '~~~dil\n<card title="T"><chart labels={["A","B"]} unit="usd"><series data={[4,8]}/></chart></card>\n~~~',
+      },
+    },
+    {
+      placement: { turn_index: 1, tab_index: 0 },
+      obj: { type: PacketType.STOP, stop_reason: StopReason.FINISHED },
+    },
+  ];
+  render(
+    <AgentMessage
+      rawPackets={packets}
+      packetCount={packets.length}
+      restoredPacketCount={packets.length}
+      chatState={chatState}
+      nodeId={NEW_ANSWER_NODE_ID}
+      llmManager={null}
+      disableTTS
+    />
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(/scale|1,000/i);
+});
+
 test("a tool step after an accepted user message follows that message", async () => {
   seedSessionAwaitingAnswer();
   const search = (turn_index: number, query: string): Packet[] => [

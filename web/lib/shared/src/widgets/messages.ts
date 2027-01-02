@@ -66,6 +66,24 @@ const MAX_LINK_CHARACTERS = 2048;
 
 export const WIDGET_PROMPT_INTERVAL_MS = 1000;
 
+/**
+ * The text of a message that a visual sends as the user: what the user can
+ * read, with blank runs collapsed. Null when it is empty or too long.
+ */
+export function cleanWidgetPrompt(text: string): string | null {
+  if (text.length > MAX_RAW_PROMPT_CHARACTERS) return null;
+  const cleaned = text
+    .replace(/\r\n?/g, "\n")
+    .replace(INVISIBLE, "")
+    .replace(/[ \t]+/g, " ")
+    .replace(/ ?\n ?/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return cleaned.length === 0 || cleaned.length > WIDGET_PROMPT_MAX_CHARACTERS
+    ? null
+    : cleaned;
+}
+
 /** Validate a bridge payload. Both hosts supply their platform URL parser. */
 export function parseWidgetPayload(
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- Validates untrusted frame messages at the I/O boundary.
@@ -123,20 +141,13 @@ export function parseWidgetPayload(
       const { text } = fields;
       if (
         !hasKeys("type", "text", ...Object.keys(keyboard)) ||
-        typeof text !== "string" ||
-        text.length > MAX_RAW_PROMPT_CHARACTERS
+        typeof text !== "string"
       )
         return null;
-      const cleaned = text
-        .replace(/\r\n?/g, "\n")
-        .replace(INVISIBLE, "")
-        .replace(/[ \t]+/g, " ")
-        .replace(/ ?\n ?/g, "\n")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
-      if (cleaned.length === 0 || cleaned.length > WIDGET_PROMPT_MAX_CHARACTERS)
-        return null;
-      return { type: "prompt", text: cleaned, ...keyboard };
+      const cleaned = cleanWidgetPrompt(text);
+      return cleaned === null
+        ? null
+        : { type: "prompt", text: cleaned, ...keyboard };
     }
     case "link": {
       const { url } = fields;

@@ -90,6 +90,10 @@ describe("answerFindSegments", () => {
   });
 
   it("skips a mermaid diagram but keeps a fence that is still open", () => {
+    expect(answerFindSegments("Card:\n\n```dil\n<card>\n</card>\n```")).toEqual(
+      ["Card:"]
+    );
+    expect(answerFindSegments("Card:\n\n```dil\n<card>")).toEqual(["Card:"]);
     expect(
       answerFindSegments("Flow:\n\n```mermaid\ngraph TD\n  A --> B\n```")
     ).toEqual(["Flow:"]);

@@ -188,10 +188,13 @@ export function answerFindSegments(
     }
     if (node.type === "code") {
       flush();
-      // A closed Mermaid fence shows as a diagram, which find skips like math.
+      // A closed Mermaid fence shows as a diagram and a card fence, also an open
+      // one, as a card. Find skips them like math.
       if (
         !includeRenderedSource &&
-        readMermaidFenceState(node.data?.hProperties?.dataMermaid) === "closed"
+        (readMermaidFenceState(node.data?.hProperties?.dataMermaid) ===
+          "closed" ||
+          Boolean(node.data?.hProperties?.dataInteractive))
       )
         return;
       // A code block shows one row per line.
