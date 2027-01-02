@@ -205,7 +205,7 @@ describe("useLlmManager override persistence", () => {
     expect(result.current.reasoningEffort).toBe("high");
   });
 
-  test("a model picked in a chat does not follow the user to a new session", () => {
+  test("a model picked in a chat does not follow the user to a new session", async () => {
     const picked = { name: "Provider", provider: "openai", modelName: "m2" };
     const { result, rerender } = renderHook(
       ({ session }: HookProps) => useLlmManager(session),
@@ -214,9 +214,12 @@ describe("useLlmManager override persistence", () => {
     act(() => result.current.updateCurrentLlm(picked));
     expect(result.current.currentLlm.modelName).toBe("m2");
 
-    expect(updateLlmOverrideForChatSession).toHaveBeenCalledWith(
-      "session-1",
-      expect.stringContaining("m2")
+    // The save goes through the queue of override writes.
+    await waitFor(() =>
+      expect(updateLlmOverrideForChatSession).toHaveBeenCalledWith(
+        "session-1",
+        expect.stringContaining("m2")
+      )
     );
 
     rerender({ session: undefined });
